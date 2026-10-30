@@ -582,6 +582,7 @@ export function tocRows(doc: BmlDocument, opts: RenderOptions): TocRow[] {
         number,
         subtitle: componentText(b.children, "subtitle"),
       });
+      if (opts.numbering?.chapters?.["per-part"]) chapterNo = 0;
       for (const c of b.children) if (c.kind === "chapter") chapterRow(c, true);
     } else {
       chapterRow(b, false);
@@ -782,6 +783,7 @@ function piecesOf(doc: BmlDocument, opts: RenderOptions): Piece[] {
       opensPart: b.slug,
       html: partOpener(b, ++partNo, opts, "body", i === 0),
     });
+    if (opts.numbering?.chapters?.["per-part"]) chapterNo = 0;
     for (const ch of partChapters(b)) {
       pieces.push({
         id: ch.slug,

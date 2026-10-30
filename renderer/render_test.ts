@@ -5,6 +5,7 @@ import {
   formatNumber,
   render as renderLined,
   renderSegments,
+  tocRows,
 } from "./render.ts";
 
 // Existing tests assert markup shape; data-line has its own test at the bottom.
@@ -997,4 +998,22 @@ Deno.test("renderSegments: run-on chapters merge into the segment before", () =>
     '</div><div class="zone-body"><section class="chapter body-start" id="prelude"',
   );
   assertStringIncludes(one[0]!.html, '<section class="part" id="one"');
+});
+
+Deno.test("per-part chapter numbers restart in each part, in the text and the contents", () => {
+  const doc = parse(SEGMENT_BOOK);
+  const opts = {
+    numbering: { chapters: { style: "arabic" as const, "per-part": true } },
+  };
+  const numbers = [
+    ...render(doc, opts).matchAll(
+      /<section class="chapter[^"]*" id="([^"]*)"><div class="number">(\d+)/g,
+    ),
+  ].map((m) => `${m[1]} ${m[2]}`);
+  assertEquals(numbers, ["prelude 1", "thaw 1", "crossing 2"]);
+  assertEquals(
+    tocRows(doc, opts).filter((r) => r.cls.startsWith("toc-chapter"))
+      .map((r) => r.number),
+    ["1", "1", "2"],
+  );
 });

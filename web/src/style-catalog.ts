@@ -67,7 +67,7 @@ const FACETS_OF: Record<string, Facets> = {
   part: OPENER,
   chapter: OPENER,
   "part.number": { kind: "block", extras: ["numerals"] },
-  "chapter.number": { kind: "block", extras: ["numerals"] },
+  "chapter.number": { kind: "block", extras: ["numerals", "perpart"] },
   "chapter.book-title": { kind: "block", extras: ["show"] },
   break: { kind: "block", extras: ["ornament"] },
   quote: { kind: "block", extras: ["indent"] },

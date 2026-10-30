@@ -34,6 +34,7 @@ export type FacetId =
   | "between"
   | "emph"
   | "numerals"
+  | "perpart"
   | "show"
   | "notes"
   | "ornament"
@@ -426,6 +427,17 @@ const TABLE: Facet[] = [
         control: { type: "custom", name: "label" },
       },
     ],
+  },
+  {
+    id: "perpart",
+    label: "Restart each part",
+    kinds: ["block"],
+    section: "numbering",
+    rows: [{
+      label: "Restart each part",
+      path: ["numbering", "chapters", "per-part"],
+      control: on(true, false),
+    }],
   },
   {
     id: "show",

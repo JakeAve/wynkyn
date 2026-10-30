@@ -177,6 +177,7 @@ section.matter-colophon p,
    Bible's does. */
 :where(.bml .part) > .number,
 :where(.bml .part) > .title,
+:where(.bml .part) > .subtitle,
 :where(.bml .placement-half-page) {
   column-span: all;
 }

@@ -1541,6 +1541,9 @@ them there.
   at all.
 - `prefix`/`suffix` wrap the number: `"Chapter "` + `1` + `""` → "Chapter 1", or
   `""` + `IV` + `"."` → "IV."
+- `"per-part": true` on chapters starts the count again in each part, as the
+  books of a Bible do; unset, chapters count through the whole book. A chapter
+  before the first part counts from 1 as usual.
 - `show` on pages toggles page numbers on/off per section.
 - Page counting follows the Chicago Manual of Style: front matter counts from 1
   in its own style, the body restarts at 1, and back matter continues the body's
