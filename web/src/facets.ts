@@ -238,8 +238,8 @@ const TABLE: Facet[] = [
     id: "columns",
     label: "Columns",
     group: "Layout",
-    // Fits nothing until Body text's columns land (feat/body-columns); they
-    // live on the page zone, not the entry, so they'd show on every block.
+    // Body text's extra only: they live on the page zone (§4.5), not the
+    // entry, so on any other block they'd set the whole body's columns.
     kinds: [],
     section: "elements",
     rows: [
@@ -251,7 +251,7 @@ const TABLE: Facet[] = [
       {
         label: "Gap",
         path: ["elements", "zone-body", "column-gap"],
-        control: stepper({ unit: "pt" }),
+        control: stepper({ unit: "em" }),
       },
       {
         label: "Rule",

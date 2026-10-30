@@ -249,6 +249,8 @@ const UNSET: Record<string, string> = {
   opacity: "100%",
   orphans: "2",
   widows: "2",
+  "column-count": "1",
+  "column-gap": "1em",
 };
 const INHERITED = new Set(["font-size", "line-height", "letter-spacing"]);
 
@@ -336,15 +338,15 @@ function facetSection(
     s: Stepper,
     name: string,
   ): StepperOpts {
-    const key = r.prop!;
+    const key = r.prop ?? rowPath(entry, r)!.at(-1)!;
     return {
-      value: props()[key],
+      value: get(r) as string | undefined,
       placeholder: placeholder(key, s.unit),
       label: `${label} ${name.toLowerCase()}`,
       unit: s.unit,
       step: s.step ? () => s.step! : undefined,
       allowNegative: s.allowNegative,
-      onChange: write(f, r, key),
+      onChange: write(f, r),
     };
   }
 

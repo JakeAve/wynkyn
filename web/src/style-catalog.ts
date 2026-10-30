@@ -43,7 +43,7 @@ const OPENER: Facets = {
 
 // design.md → Style entries. Unlisted keys are plain blocks.
 const FACETS_OF: Record<string, Facets> = {
-  body: { kind: "block", extras: ["hyphen", "language"] },
+  body: { kind: "block", extras: ["hyphen", "language", "columns"] },
   paragraph: { kind: "block", own: ["separate", "findent", "between"] },
   em: { kind: "span", own: ["emph"] },
   dropcap: SPAN, // base.css floats it: Align and Space do nothing

@@ -820,10 +820,11 @@ absence determines which of two modes applies.
 
 **Flow mode (default, no `{col}`)** — the content is a single stream of prose
 that the renderer reflows across the declared number of columns wherever it
-decides to break. This is the common case: a Bible or reference work set in two
-columns purely to fit more text per page, where there is no meaningful "break
-point" for a human to choose. The renderer decides all visual treatment —
-widths, gutters, and where the text divides.
+decides to break: a glossary, a word list, a passage inside a chapter set in
+columns to fit more on the page, where there is no meaningful "break point" for
+a human to choose. The renderer decides all visual treatment — widths, gutters,
+and where the text divides. A whole book set in columns, like a Bible, is
+styling, not markup: `elements.zone-body` (§4.5), which chapters flow through.
 
 ```
 {columns: 2}
@@ -1475,7 +1476,22 @@ Notes on specific keys:
   per-slug override mechanism added in Plan 4 (§7.4, §9) — the same way any
   other slugged sentinel gets a one-off or per-kind style.
 - `verses.number` styles the auto-assigned verse numbers; `illustration.caption`
-  styles the caption line.
+  styles the caption line. A verse number takes no line height of its own, so a
+  raised one (`vertical-align: super`) leaves the line spacing even.
+- `zone-body` (and `zone-front`, `zone-back`) styles a zone's text block: the
+  body's chapters and parts, or the front or back matter. Its usual keys are
+  `column-count`, `column-gap` and `column-rule`, which set the body in columns
+  the way a Bible is: sections that run on into each other
+  (`"chapter": { "break-before": "auto" }`) share one set of columns, so a
+  chapter starts in the column where the last one ended. A section that opens a
+  page takes its own. Set in columns, a part's number and title and a
+  `half-page` illustration cross all of them (`column-span: all`); a chapter's
+  number stays in its column. A heading that would leave too little room for the
+  columns under it moves to the next page.
+
+  ```json
+  "zone-body": { "column-count": "2", "column-gap": "1.2em", "column-rule": "0.4pt solid" }
+  ```
 - This list mirrors the tag reference in §3.9 but is not yet exhaustive — per
   the living-document rule (§4 intro), keys are added as books need them.
 

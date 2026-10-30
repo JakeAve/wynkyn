@@ -422,10 +422,10 @@ function numberDiv(
   return t ? `<div class="number">${escapeHtml(t)}</div>` : "";
 }
 
-// The zone class sits on each top-level block, never on a wrapper: an empty
-// zone wrapper would be the first node on the zone's page, and Paged.js counts
-// any element as content, so the first chapter's break-before would strand it
-// on a blank page. A chapter inside a part gets no zone; the part carries it.
+// The zone class sits on each top-level block, or on the wrapper of a run of
+// them (runsOf), never on an empty wrapper: that would be the first node on the
+// zone's page, and Paged.js counts any element as content, so the first
+// chapter's break-before would strand it on a blank page. A chapter inside a part gets no zone; the part carries it.
 // A block's endnotes follow it as a top-level sibling and need the zone too:
 // an element with no page name after one with `page: body` is a page-name
 // change, which Paged.js breaks on, stranding the notes on a page of their own.
@@ -621,41 +621,12 @@ function partOpener(
 const partChapters = (part: Part) =>
   part.children.filter((c): c is Chapter => c.kind === "chapter");
 
-function renderPart(
-  part: Part,
-  partNo: number,
-  chapterNo: { n: number },
-  opts: RenderOptions,
-  zone: Zone,
-  start = false,
-): string {
-  const chapters = partChapters(part)
-    .map((ch) => renderChapter(ch, ++chapterNo.n, opts))
-    .join("");
-  return `${partOpener(part, partNo, opts, zone, start)}${chapters}</section>`;
-}
-
 export function render(doc: BmlDocument, opts: RenderOptions = {}): string {
+  const all = piecesOf(doc, opts);
   const lang = opts.language ? ` lang="${escapeHtml(opts.language)}"` : "";
-  const out: string[] = [`<article class="bml"${lang}>`];
-  const ids = matterIds(doc);
-  for (const m of doc.frontMatter) {
-    out.push(renderMatter(m, doc, opts, "front", ids.get(m)!));
-  }
-  let partNo = 0;
-  const chapterNo = { n: 0 };
-  doc.body.forEach((b, i) => {
-    // The first body block carries `body-start` too: base.css opens the body
-    // on a recto, and no selector can pick it out (Paged.js drops `+`).
-    if (b.kind === "part") {
-      out.push(renderPart(b, ++partNo, chapterNo, opts, "body", i === 0));
-    } else out.push(renderChapter(b, ++chapterNo.n, opts, "body", i === 0));
-  });
-  for (const m of doc.backMatter) {
-    out.push(renderMatter(m, doc, opts, "back", ids.get(m)!));
-  }
-  out.push(`</article>`);
-  return out.join("");
+  return `<article class="bml"${lang}>${
+    assemble(all, runsOf(all, groupsOf(all, opts).forced))
+  }</article>`;
 }
 
 // ── segments ────────────────────────────────────────────────────────────────
@@ -778,14 +749,7 @@ const matchAll = (html: string, re: RegExp) => [
   ...new Set([...html.matchAll(re)].map((m) => unescapeHtml(m[1]!))),
 ];
 
-/** The book cut where pages are forced to break (each section's `opens`),
- * in book order; joined, their sections are render()'s. A chapter in a part
- * sits in a `.part` wrapper marked `data-split-from`, which the page map
- * doesn't count as an opener. `data-line`s stay absolute. */
-export function renderSegments(
-  doc: BmlDocument,
-  opts: RenderOptions = {},
-): Segment[] {
+function piecesOf(doc: BmlDocument, opts: RenderOptions): Piece[] {
   const pieces: Piece[] = [];
   const ids = matterIds(doc);
   const matter = (blocks: MatterBlock[], zone: Zone) => {
@@ -802,6 +766,8 @@ export function renderSegments(
   let partNo = 0;
   let chapterNo = 0;
   doc.body.forEach((b, i) => {
+    // The first body block carries `body-start` too: base.css opens the body
+    // on a recto, and no selector can pick it out (Paged.js drops `+`).
     if (b.kind === "chapter") {
       pieces.push({
         id: b.slug,
@@ -826,8 +792,18 @@ export function renderSegments(
     }
   });
   matter(doc.backMatter, "back");
+  return pieces;
+}
 
-  const groups: { opens: Segment["opens"]; pieces: Piece[] }[] = [];
+// Each piece's group, cut where a page break is forced (`forced`), and the
+// side each group opens on.
+function groupsOf(
+  pieces: Piece[],
+  opts: RenderOptions,
+): { group: number[]; opens: Segment["opens"][]; forced: boolean[] } {
+  const group: number[] = [];
+  const forced: boolean[] = [];
+  const opens: Segment["opens"][] = [];
   // ponytail: a deep forced break-after merges the whole book into one
   // segment; check whether the previous piece ends in what it reaches if such
   // books need the speed.
@@ -844,7 +820,7 @@ export function renderSegments(
       baseOpens(cls),
     );
     // A forced side beats a plain page break, from either end.
-    const opens = before && before !== "page" ? before : after ?? before;
+    const side = before && before !== "page" ? before : after ?? before;
     // Paged.js puts a break-after before the next displayed element: the
     // section's lands on its endnotes, when it has some, and theirs on the
     // next piece. A part's waits for the part's end.
@@ -855,32 +831,104 @@ export function renderSegments(
       : null;
     if (p.opensPart) [partAfter, after] = [own, notesAfter];
     else after = notes ? notesAfter : own;
-    const last = groups.at(-1);
-    if ((deep || !opens) && last) last.pieces.push(p);
-    else groups.push({ opens: opens ?? "page", pieces: [p] });
+    forced.push(!!side);
+    if ((deep || !side) && opens.length) group.push(opens.length - 1);
+    else group.push(opens.push(side ?? "page") - 1);
   }
+  return { group, opens, forced };
+}
 
-  const lang = opts.language ? ` lang="${escapeHtml(opts.language)}"` : "";
-  return groups.map(({ opens, pieces }) => {
-    let body = "";
-    let inPart: string | undefined; // the part whose section is open
-    for (const p of pieces) {
-      if (inPart !== undefined && p.part !== inPart) body += "</section>";
-      if (p.part !== undefined && p.part !== inPart) {
-        body += `<section class="part zone-body" data-split-from="${
-          escapeHtml(p.part)
-        }">`;
-      }
-      body += p.html;
-      inPart = p.opensPart ?? p.part;
+// Top-level sections that run on into each other in one zone share one zone
+// wrapper, so a zone's columns (`elements.zone-body`) flow from one chapter
+// into the next instead of each chapter balancing its own. Only sections with
+// no forced break inside join, so a run never straddles a segment cut and
+// render() and renderSegments() wrap alike. A lone section keeps its zone.
+function runsOf(pieces: Piece[], forced: boolean[]): Map<Piece, number> {
+  const sections: {
+    pieces: Piece[];
+    opens: boolean;
+    whole: boolean;
+    zone?: string;
+  }[] = [];
+  pieces.forEach((p, i) => {
+    const last = sections.at(-1);
+    if (p.part !== undefined && last) {
+      last.pieces.push(p);
+      if (forced[i]) last.whole = false;
+      return;
     }
-    if (inPart !== undefined) body += "</section>";
-    const first = pieces[0]!;
+    const zone = [...classesOf(p.html)].find((c) => ZONE_CLASS.test(c));
+    sections.push({ pieces: [p], opens: forced[i]!, whole: true, zone });
+  });
+  const run = new Map<Piece, number>();
+  sections.forEach((s, i) => {
+    const prev = sections[i - 1];
+    const joins = (a?: typeof s, b?: typeof s) =>
+      !!a && !!b && a.whole && b.whole && !b.opens && !!a.zone &&
+      a.zone === b.zone;
+    if (!joins(prev, s) && !joins(s, sections[i + 1])) return;
+    const id = joins(prev, s) ? run.get(prev!.pieces[0]!)! : i;
+    for (const p of s.pieces) run.set(p, id);
+  });
+  return run;
+}
+
+const ZONE_CLASS = /^zone-(?:front|body|back)$/;
+
+// Pieces joined in book order, each part's section closed after its last
+// chapter (a group that starts inside a part reopens it as a `data-split-from`
+// shell) and each run in one wrapper carrying the zone its sections give up.
+function assemble(pieces: Piece[], run: Map<Piece, number>): string {
+  let body = "";
+  let inPart: string | undefined; // the part whose section is open
+  let inRun: number | undefined;
+  for (const p of pieces) {
+    if (inPart !== undefined && p.part !== inPart) body += "</section>";
+    const r = run.get(p);
+    if (inRun !== undefined && r !== inRun) body += "</div>";
+    if (r !== undefined && r !== inRun) {
+      const zone = [...classesOf(p.html)].find((c) => ZONE_CLASS.test(c))!;
+      body += `<div class="${zone}">`;
+    }
+    inRun = r;
+    if (p.part !== undefined && p.part !== inPart) {
+      body += `<section class="part zone-body" data-split-from="${
+        escapeHtml(p.part)
+      }">`;
+    }
+    body += r === undefined ? p.html : p.html.replace(
+      / class="([^"]*)"/g,
+      (_, c: string) =>
+        ` class="${c.split(" ").filter((x) => !ZONE_CLASS.test(x)).join(" ")}"`,
+    );
+    inPart = p.opensPart ?? p.part;
+  }
+  if (inPart !== undefined) body += "</section>";
+  if (inRun !== undefined) body += "</div>";
+  return body;
+}
+
+/** The book cut where pages are forced to break (each section's `opens`),
+ * in book order; joined, their sections are render()'s. A chapter in a part
+ * sits in a `.part` wrapper marked `data-split-from`, which the page map
+ * doesn't count as an opener. `data-line`s stay absolute. */
+export function renderSegments(
+  doc: BmlDocument,
+  opts: RenderOptions = {},
+): Segment[] {
+  const pieces = piecesOf(doc, opts);
+  const { group, opens, forced } = groupsOf(pieces, opts);
+  const run = runsOf(pieces, forced);
+  const lang = opts.language ? ` lang="${escapeHtml(opts.language)}"` : "";
+  return opens.map((side, g) => {
+    const mine = pieces.filter((_, i) => group[i] === g);
+    const body = assemble(mine, run);
+    const first = mine[0]!;
     return {
       id: first.id,
       html: `<article class="bml"${lang}>${body}</article>`,
       line: first.line,
-      opens,
+      opens: side,
       reads: matchAll(body, /<a class="(?:page|ref)" href="#([^"]*)"/g),
       ids: matchAll(body, / id="([^"]*)"/g),
     };
