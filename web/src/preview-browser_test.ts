@@ -6,6 +6,30 @@ import { assert, assertEquals } from "@std/assert";
 import { appTest, book, openApp } from "../../testing/app.ts";
 import { newPage } from "../../testing/chrome.ts";
 import { laidOut, until } from "../../testing/wait.ts";
+import type { Page } from "playwright";
+
+// The book's cache manifest's segment keys, once one is saved.
+const cachedKeys = (page: Page) =>
+  page.evaluate(() =>
+    new Promise<string | null>((resolve) => {
+      const req = indexedDB.open("preview-cache");
+      req.onsuccess = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("books")) return resolve(null);
+        const get = db.transaction("books").objectStore("books").getAll();
+        get.onsuccess = () =>
+          resolve(
+            get.result.length
+              ? JSON.stringify(
+                get.result.map((b) =>
+                  b.segments.map((s: { key: string }) => s.key)
+                ),
+              )
+              : null,
+          );
+      };
+    })
+  );
 
 appTest({
   name: "preview: renders with no animation frames; edits dim the old pages",
@@ -91,28 +115,7 @@ appTest({
       ].join("\n"),
     });
     const page = await newPage();
-    // The book's cache manifest's segment keys, once one is saved.
-    const savedKeys = () =>
-      page.evaluate(() =>
-        new Promise<string | null>((resolve) => {
-          const req = indexedDB.open("preview-cache");
-          req.onsuccess = () => {
-            const db = req.result;
-            if (!db.objectStoreNames.contains("books")) return resolve(null);
-            const get = db.transaction("books").objectStore("books").getAll();
-            get.onsuccess = () =>
-              resolve(
-                get.result.length
-                  ? JSON.stringify(
-                    get.result.map((b) =>
-                      b.segments.map((s: { key: string }) => s.key)
-                    ),
-                  )
-                  : null,
-              );
-          };
-        })
-      );
+    const savedKeys = () => cachedKeys(page);
     const laid = () =>
       page.locator("#preview").evaluate((el) =>
         Number((el as HTMLElement).dataset.segmentsLaid ?? 0)
@@ -215,6 +218,145 @@ appTest({
     assert(
       await other!.evaluate((el) => el.isConnected),
       "the chapter's page is the one that was on screen",
+    );
+  },
+});
+
+appTest({
+  name:
+    "preview: an edit in a long chapter lays out its tail, a page added moves the next chapter, a reload restores it",
+  async fn() {
+    // One-line paragraphs: none splits across pages, so every page starts
+    // with a block of its own and the restart page is the edited one.
+    const lines = (n: number, of: string) =>
+      Array.from({ length: n }, (_, i) => `Line ${i + 1} of ${of}, plain.`);
+    const b = await book({
+      manuscript: [
+        "{matter: title-page}\n{title}\nDemo Book\n",
+        "{chapter: one}\n{title}\nChapter One\n\nSome words in one.\n",
+        `{chapter: two}\n{title}\nChapter Two\n\n${
+          lines(100, "two").join("\n\n")
+        }\n\nThe end of two.\n`,
+        "{chapter: three}\n{title}\nChapter Three\n\nSome words in three.\n",
+      ].join("\n"),
+    });
+    const page = await openApp(b);
+    let n = await laidOut(page);
+    const pages = (segment: string) =>
+      page.locator(`#preview .pagedjs_page[data-segment="${segment}"]`);
+    const folios = (segment: string) =>
+      pages(segment).evaluateAll((ps) =>
+        ps.map((p) => Number((p as HTMLElement).dataset.folio))
+      );
+    const texts = (segment: string) =>
+      pages(segment).evaluateAll((ps) =>
+        ps.map((p) => p.querySelector(".pagedjs_area")!.textContent)
+      );
+    const pagesLaid = () =>
+      page.locator("#preview").evaluate((el) =>
+        Number((el as HTMLElement).dataset.pagesLaid ?? 0)
+      );
+    const savedKeys = () => cachedKeys(page);
+    let keys: string | null = null;
+    await until(async () => (keys = await savedKeys()) !== null, "a save");
+    const twoPages = await pages("two").count();
+    assert(twoPages >= 3, `a chapter of several pages: ${twoPages}`);
+    const total = await page.locator("#preview .pagedjs_page").count();
+    const threeFolios = await folios("three");
+    await pages("two").evaluateAll((ps) =>
+      ps.forEach((p) => p.setAttribute("data-kept", ""))
+    );
+    const kept = () =>
+      page.locator('#preview .pagedjs_page[data-segment="two"][data-kept]')
+        .count();
+    const perPage = await pages("two").nth(1).locator("p").count();
+    const saved = async () => {
+      await until(async () => await savedKeys() !== keys, "the edit's save");
+      keys = await savedKeys();
+    };
+    // A word in a line on the second page: the tail is that page, and ends
+    // where the page did; the pages around it stay, in place.
+    let laid = await pagesLaid();
+    // A page click puts the cursor at the paragraph's line (Write mode); the
+    // editor draws only the lines near its viewport, so a click there can't.
+    await page.locator("#preview p", { hasText: `Line ${perPage + 3} of two,` })
+      .click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" edited");
+    await page.locator("#preview[data-stale]").waitFor();
+    n = await laidOut(page, n);
+    assertEquals(await pagesLaid() - laid, 1, "the edited page alone");
+    assertEquals(await kept(), twoPages, "every page is the one on screen");
+    assertEquals(await page.locator("#preview .pagedjs_page").count(), total);
+    assertEquals(await folios("three"), threeFolios, "nothing after moved");
+    assert(
+      (await texts("two"))[1]!.includes(
+        `Line ${perPage + 3} of two, plain. edited`,
+      ),
+      "the edit is on the second page",
+    );
+    await saved();
+
+    // A word on the last page: that page alone, to the chapter's end.
+    laid = await pagesLaid();
+    await page.keyboard.press("ControlOrMeta+End");
+    await page.locator("#editor .cm-line", { hasText: "The end of two." })
+      .click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" edited");
+    await page.locator("#preview[data-stale]").waitFor();
+    n = await laidOut(page, n);
+    assertEquals(await pagesLaid() - laid, 1, "the last page alone");
+    assertEquals(await kept(), twoPages);
+    assertEquals(await page.locator("#preview .pagedjs_page").count(), total);
+    assertEquals(await folios("three"), threeFolios, "nothing after moved");
+    assert(
+      (await texts("two")).at(-1)!.includes("The end of two. edited"),
+      "the edit is on the last page",
+    );
+    await saved();
+
+    // A page's worth of paragraphs pasted after it: the chapter grows a page
+    // and the chapter after it moves by one.
+    laid = await pagesLaid();
+    await page.locator("#editor .cm-content").evaluate((el, text) => {
+      const dt = new DataTransfer();
+      dt.setData("text/plain", text);
+      el.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: dt,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }, `\n\n${lines(perPage, "more").join("\n\n")}`);
+    await page.locator("#preview[data-stale]").waitFor();
+    n = await laidOut(page, n);
+    assert(await pagesLaid() - laid < twoPages, "not the whole chapter");
+    assertEquals(await pages("two").count(), twoPages + 1);
+    assertEquals(await kept(), twoPages - 1, "the pages before it stay");
+    assertEquals(
+      await folios("three"),
+      threeFolios.map((f) => f + 1),
+      "the next chapter moved by one page",
+    );
+    await saved();
+    const before = {
+      total: await page.locator("#preview .pagedjs_page").count(),
+      three: await folios("three"),
+      two: await texts("two"),
+    };
+
+    await page.reload();
+    await laidOut(page, 1);
+    assertEquals(
+      {
+        total: await page.locator("#preview .pagedjs_page").count(),
+        three: await folios("three"),
+        two: await texts("two"),
+      },
+      before,
+      "the cache holds the pages as laid",
     );
   },
 });
