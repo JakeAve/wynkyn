@@ -12,6 +12,7 @@ import { parseSentinelLine } from "../../parser/sentinel.ts";
 import {
   type CachedBook,
   clearPreview,
+  clearStale,
   fitPreview,
   installPageIndicator,
   installPreviewClicks,
@@ -26,6 +27,7 @@ import {
   restoreCachedRender,
   scrollPreviewTo,
   setPaperStock,
+  staleFrom,
   type UpdateMessage,
 } from "./preview.ts";
 import type { ServerMessage } from "../../server/pipeline.ts";
@@ -253,7 +255,11 @@ let switcher: Switcher; // the crumb and the book/edition switcher, from main
 let versions: Versions | undefined; // History, once a book is open
 
 function onDocChanged(text: string): void {
-  $("preview").dataset.stale = ""; // dimmed until the render catches up
+  // From the editor: cursorLine moves after this, in the same update.
+  const { head } = editor.state.selection.main;
+  if (mode === "write" && !versions?.at()) {
+    staleFrom($("preview"), editor.state.doc.lineAt(head).number);
+  } else $("preview").dataset.stale = ""; // dimmed until the render catches up
   clearTimeout(parseTimer);
   parseTimer = setTimeout(() => reparse(text), PARSE_DEBOUNCE_MS);
   sync.editManuscript(text);
@@ -1156,7 +1162,7 @@ async function main(): Promise<void> {
     }
     behind = null;
     setPageTurns(editor, pageTurns(previewEl));
-    delete previewEl.dataset.stale;
+    clearStale(previewEl);
     countLayout();
   };
   // Counts layouts that hold the buffer and that everything above has read:
@@ -1181,7 +1187,7 @@ async function main(): Promise<void> {
   // What is restored is what should show, so it counts whatever its text;
   // its page turns, like a painted layout's, only if it is the buffer's.
   restore = (cached, version) => {
-    delete previewEl.dataset.stale;
+    clearStale(previewEl);
     behind = null;
     // None: the pages clear, and the book's first build paints when it lands.
     if (cached) restoreCachedRender(cached, previewEl, cached.imageUrl);

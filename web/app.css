@@ -1772,9 +1772,11 @@ body.typing #editor .pane-head {
   background: var(--desk);
 }
 /* The pages on screen no longer match the text: an edit is on its way
-   (data-stale, set by app.ts) or the new render is staged behind them. */
+   (data-stale: on the pane, or on only the pages a text edit can move,
+   spec §7.6) or the new render is staged behind them. Never dimmed twice. */
 #preview[data-stale] > :not(.preview-stage),
-#preview[data-rendering] > :not(.preview-stage) {
+#preview[data-rendering] > :not(.preview-stage),
+#preview:not([data-stale], [data-rendering]) > :not(.preview-stage) .pagedjs_page[data-stale] {
   opacity: .5;
   filter: blur(1px);
   transition: opacity .2s;

@@ -31,10 +31,25 @@ const cachedKeys = (page: Page) =>
     })
   );
 
+// An edit dims the preview, or only the pages it can move.
+const dimmed = (page: Page) =>
+  page.locator("#preview[data-stale], #preview .pagedjs_page[data-stale]")
+    .first().waitFor();
+
 appTest({
   name: "preview: renders with no animation frames; edits dim the old pages",
   async fn() {
-    const b = await book();
+    const lines = Array.from(
+      { length: 100 },
+      (_, i) => `Line ${i + 1} of two, plain.`,
+    );
+    const b = await book({
+      manuscript: [
+        "{chapter: one}\n{title}\nChapter One\n\nSome words in one.\n",
+        `{chapter: two}\n{title}\nChapter Two\n\n${lines.join("\n\n")}\n`,
+        "{chapter: three}\n{title}\nChapter Three\n\nSome words.\n",
+      ].join("\n"),
+    });
     const page = await newPage();
     // Like a hidden tab: animation frames never come. Only Paged.js must
     // not depend on them; the editor and chrome keep working regardless.
@@ -44,12 +59,40 @@ appTest({
     await page.goto(b.url());
     const first = await laidOut(page);
 
-    await page.locator("#editor .cm-content").click();
+    // Which pages the edit dims, recorded in the page as they first dim, so
+    // a render that lands before the next poll can't hide them.
+    await page.locator("#preview").evaluate((el) => {
+      const LIVE = ":scope > :not(.preview-stage) .pagedjs_page";
+      const seen: boolean[] = [];
+      Object.assign(globalThis, { seen });
+      new MutationObserver(() => {
+        if (seen.length) return;
+        for (const p of el.querySelectorAll(LIVE)) {
+          seen.push(p.hasAttribute("data-stale"));
+        }
+      }).observe(el, { subtree: true, attributeFilter: ["data-stale"] });
+    });
+    const segments = await page.locator("#preview .pagedjs_page").evaluateAll(
+      (ps) => ps.map((p) => (p as HTMLElement).dataset.segment!),
+    );
+    const [two, three] = [segments.indexOf("two"), segments.indexOf("three")];
+    const perPage = await page.locator(
+      '#preview .pagedjs_page[data-segment="two"]',
+    ).first().locator("p").count();
+    // A page click puts the cursor at the paragraph's line (Write mode).
+    await page.locator("#preview p", { hasText: `Line ${perPage + 3} of two,` })
+      .click();
     await page.keyboard.press("End");
     await page.keyboard.type(" edited");
-    await page.locator("#preview[data-stale]").waitFor();
-    // The save lands, the server rebuilds, the render swaps in: undimmed.
+    // The save lands, the server rebuilds, the render lands: undimmed.
     await laidOut(page, first);
+    assertEquals(
+      // deno-lint-ignore no-explicit-any
+      await page.evaluate(() => (globalThis as any).seen),
+      segments.map((_, i) => two + 1 <= i && i < three),
+      "dimmed from the edited page to its chapter's end",
+    );
+    assertEquals(await page.locator("#preview [data-stale]").count(), 0);
   },
 });
 
@@ -143,7 +186,7 @@ appTest({
     await page.locator("#editor .cm-content").click();
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.type(" edited");
-    await page.locator("#preview[data-stale]").waitFor();
+    await dimmed(page);
     await laidOut(page, first);
     assertEquals(await laid(), cold + 1, "only the edited chapter");
     assertEquals(
@@ -186,11 +229,11 @@ appTest({
     await page.locator("#editor .cm-content").click();
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.type(" again");
-    await page.locator("#preview[data-stale]").waitFor();
+    await dimmed(page);
     n = await laidOut(page, n);
     assertEquals(await laid(), 2, "only the edited chapter");
     await page.keyboard.press("ControlOrMeta+z");
-    await page.locator("#preview[data-stale]").waitFor();
+    await dimmed(page);
     n = await laidOut(page, n);
     assertEquals(await laid(), 2, "the undo lays out nothing");
     assertEquals(
@@ -208,7 +251,7 @@ appTest({
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("End");
     await page.keyboard.type(" Revised");
-    await page.locator("#preview[data-stale]").waitFor();
+    await dimmed(page);
     await laidOut(page, n);
     assertEquals(await laid(), 3, "only the title page");
     assertEquals(
@@ -283,7 +326,7 @@ appTest({
       .click();
     await page.keyboard.press("End");
     await page.keyboard.type(" edited");
-    await page.locator("#preview[data-stale]").waitFor();
+    await dimmed(page);
     n = await laidOut(page, n);
     assertEquals(await pagesLaid() - laid, 1, "the edited page alone");
     assertEquals(await kept(), twoPages, "every page is the one on screen");
@@ -304,7 +347,7 @@ appTest({
       .click();
     await page.keyboard.press("End");
     await page.keyboard.type(" edited");
-    await page.locator("#preview[data-stale]").waitFor();
+    await dimmed(page);
     n = await laidOut(page, n);
     assertEquals(await pagesLaid() - laid, 1, "the last page alone");
     assertEquals(await kept(), twoPages);
@@ -330,7 +373,7 @@ appTest({
         }),
       );
     }, `\n\n${lines(perPage, "more").join("\n\n")}`);
-    await page.locator("#preview[data-stale]").waitFor();
+    await dimmed(page);
     n = await laidOut(page, n);
     assert(await pagesLaid() - laid < twoPages, "not the whole chapter");
     assertEquals(await pages("two").count(), twoPages + 1);

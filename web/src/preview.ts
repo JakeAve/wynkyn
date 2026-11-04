@@ -863,6 +863,9 @@ async function runRender(
           p.setAttribute("data-segment", unit.segment.id);
         }
         landedIds.add(unit.segment.id);
+        for (const p of [...old, ...laid.pages]) {
+          p.removeAttribute("data-stale");
+        }
         // The pages kept around a tail hold lines the edit moved.
         if (unit.tail) {
           shiftBy(old.slice(0, unit.tail.restart), unit.tail.head);
@@ -1267,6 +1270,33 @@ export function markEdited(container: HTMLElement, line: number | null): void {
     container.scrollTop += r.top - c.top - 24;
   } else if (r.bottom > c.bottom) {
     container.scrollTop += r.bottom - c.bottom + 24;
+  }
+}
+
+// Spec §7.6: an edit can move only the pages from its own to its chapter's
+// end, so only those dim. With no page holding the line, the whole preview
+// dims.
+export function staleFrom(container: HTMLElement, line: number): void {
+  const pages = [...container.querySelectorAll<HTMLElement>(LIVE_PAGE)];
+  const blocks = [...container.querySelectorAll(`${LIVE_PAGE} [data-line]`)];
+  const at = (el: Element) => Number(el.getAttribute("data-line"));
+  const best = Math.max(0, ...blocks.map(at).filter((n) => n <= line));
+  const hit = blocks.find((el) => at(el) === best)?.closest(".pagedjs_page");
+  const from = hit ? pages.indexOf(hit as HTMLElement) : -1;
+  if (!best || from < 0) {
+    container.dataset.stale = "";
+    return;
+  }
+  for (let i = from; pages[i]; i++) {
+    if (i > from && pages[i]!.querySelector(OPENER)) break;
+    pages[i]!.dataset.stale = "";
+  }
+}
+
+export function clearStale(container: HTMLElement): void {
+  delete container.dataset.stale;
+  for (const p of container.querySelectorAll("[data-stale]")) {
+    p.removeAttribute("data-stale");
   }
 }
 
