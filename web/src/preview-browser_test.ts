@@ -117,6 +117,10 @@ appTest({
       page.locator("#preview").evaluate((el) =>
         Number((el as HTMLElement).dataset.segmentsLaid ?? 0)
       );
+    const pagesLaid = () =>
+      page.locator("#preview").evaluate((el) =>
+        Number((el as HTMLElement).dataset.pagesLaid ?? 0)
+      );
     await page.goto(b.url());
     const first = await laidOut(page);
     // Every segment, then the contents again with the folios it read.
@@ -125,12 +129,32 @@ appTest({
     let keys: string | null = null;
     await until(async () => (keys = await savedKeys()) !== null, "a save");
 
+    // A page of another chapter, marked so its element can be told apart.
+    await page.locator("#one").evaluate((el) =>
+      el.closest(".pagedjs_page")!.setAttribute("data-kept", "")
+    );
+    const pagesBefore = await pagesLaid();
+    const threePages = await page.locator(
+      '#preview .pagedjs_page[data-segment="three"]',
+    ).count();
     await page.locator("#editor .cm-content").click();
     await page.keyboard.press("ControlOrMeta+End");
     await page.keyboard.type(" edited");
     await page.locator("#preview[data-stale]").waitFor();
     await laidOut(page, first);
     assertEquals(await laid(), cold + 1, "only the edited chapter");
+    assertEquals(
+      await pagesLaid() - pagesBefore,
+      threePages,
+      "only the edited chapter's pages",
+    );
+    assertEquals(
+      await page.locator("#preview .pagedjs_page[data-kept]", {
+        has: page.locator("#one"),
+      }).count(),
+      1,
+      "the other chapter's page is the one that was on screen",
+    );
     await until(async () => await savedKeys() !== keys, "the edit's save");
 
     await page.reload();
