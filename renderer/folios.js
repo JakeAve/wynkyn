@@ -28,6 +28,7 @@
  * @typedef {{ items: import("../metadata/ornaments.ts").PageOrnaments; urls: Record<string, string> }} OrnamentConfig
  * @typedef {import("./page-map-types.ts").Segment} Segment
  * @typedef {import("./page-map-types.ts").Laid} Laid
+ * @typedef {import("./page-map-types.ts").PageEnd} PageEnd
  * @typedef {import("./page-map-types.ts").AssemblyPlan} AssemblyPlan
  */
 
@@ -950,6 +951,66 @@
     was.replaceWith(area);
   }
 
+  /**
+   * `html` cut from the top-level block at `line` on, its ancestors continued
+   * as Paged.js's rebuildAncestors continues them; null when no block starts
+   * there or it is the segment's first.
+   * @param {string} html @param {number} line @returns {string | null}
+   */
+  function tailOf(html, line) {
+    const t = document.createElement("template");
+    t.innerHTML = html;
+    const article = t.content.firstElementChild;
+    const top = "section > [data-line]:not(section)";
+    const block = article?.querySelector(
+      `section > [data-line="${line}"]:not(section)`,
+    );
+    if (!article || !block || block === article.querySelector(top)) {
+      return null;
+    }
+    // A section's first block cut is the section itself, whole: Paged.js only
+    // continues an element it has split.
+    let cut = block;
+    for (
+      let up = cut.parentElement;
+      up && up !== article && up.querySelector(":scope > [data-line]") === cut;
+      up = cut.parentElement
+    ) cut = up;
+    for (
+      let x = /** @type {Element | null} */ (cut);
+      x && x !== article;
+      x = x.parentElement
+    ) {
+      while (x.previousSibling) x.previousSibling.remove();
+      if (x === cut || x.hasAttribute("data-split-from")) continue;
+      x.setAttribute("data-split-from", x.getAttribute("data-ref") ?? x.id);
+      if (x.id) {
+        x.setAttribute("data-id", x.id);
+        x.removeAttribute("id");
+      }
+      x.removeAttribute("data-break-before");
+      x.removeAttribute("data-previous-break-after");
+    }
+    return t.innerHTML;
+  }
+
+  // The last section in document order is the innermost: a part's chapters
+  // follow its opener.
+  /** @param {Element} page @returns {PageEnd | null} */
+  function pageEnd(page) {
+    const sections = page.querySelectorAll(
+      ".pagedjs_page_content > div > .bml section",
+    );
+    const block = [...sections.item(sections.length - 1)?.children ?? []]
+      .findLast((el) => el.hasAttribute("data-line"));
+    return block
+      ? {
+        line: Number(block.getAttribute("data-line")),
+        text: block.textContent ?? "",
+      }
+      : null;
+  }
+
   /** @type {CanvasRenderingContext2D | null} */
   let measurer = null;
 
@@ -1050,6 +1111,8 @@
 
   Object.assign(/** @type {any} */ (globalThis).BookPageMap, {
     replaceArea,
+    tailOf,
+    pageEnd,
     pageProblems,
     pageFacts,
   });
