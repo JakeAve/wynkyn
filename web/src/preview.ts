@@ -135,7 +135,7 @@ declare const BookPageMap: {
   setOrnaments(page: Element, config: OrnamentConfig): void;
   loadOrnaments(config: OrnamentConfig): Promise<void>;
   replaceArea(live: Element, laid: Element): void;
-  pageProblems(page: Element, n: number): PageProblem[];
+  pageProblems(pages: Element[], first: number): PageProblem[];
 };
 
 export type UpdateMessage = Extract<ServerMessage, { type: "update" }>;
@@ -401,7 +401,7 @@ async function reOrnament(
   // Only what the check itself reports: a layout's own problem ("the rest is
   // cut") stays. A page newly ornamented repeats what it had, hence the Set.
   const gone = new Set(
-    had.flatMap((p) => BookPageMap.pageProblems(p, n(p)))
+    had.flatMap((p) => BookPageMap.pageProblems([p], n(p)))
       .map((p) => JSON.stringify(p)),
   );
   for (const p of pages) BookPageMap.setOrnaments(p, ornaments);
@@ -420,7 +420,7 @@ async function reOrnament(
     ...new Set(
       [
         ...problems.filter((p) => !gone.has(JSON.stringify(p))),
-        ...affected.flatMap((p) => BookPageMap.pageProblems(p, n(p))),
+        ...affected.flatMap((p) => BookPageMap.pageProblems([p], n(p))),
       ].map((p) => JSON.stringify(p)),
     ),
   ].map((p) => JSON.parse(p) as PageProblem);
@@ -578,8 +578,7 @@ function put(
   const n = Number(swap.first.dataset.pageNumber);
   const on = (list: PageProblem[]) =>
     list.map((p) => p.page === null ? p : { ...p, page: p.page - 1 + n });
-  const checked = () =>
-    live.flatMap((p, i) => BookPageMap.pageProblems(p, n + i));
+  const checked = () => BookPageMap.pageProblems(live, n);
   const gone = new Set(
     [...on(old.problems), ...checked()].map((p) => JSON.stringify(p)),
   );

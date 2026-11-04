@@ -618,37 +618,44 @@
   // or line-height, untrimmed (base.css) so each line counts whole. A warning:
   // it's a typographic flaw the preview shows, and never moves the text.
   /**
-   * @param {Element} page @param {number} pageNumber
-   * @returns {PageProblem[]}
+   * @param {Element[]} pages @param {number} first
+   * @returns {PageProblem[][]} each page's
    */
-  function wrappedMargins(page, pageNumber) {
-    /** @type {PageProblem[]} */
-    const problems = [];
-    for (const box of page.querySelectorAll(".pagedjs_margin.hasContent")) {
-      const content = /** @type {HTMLElement | null} */ (
-        box.querySelector(".pagedjs_margin-content")
-      );
-      if (!content) continue;
-      content.dataset.measuring = "";
-      const height = content.offsetHeight;
-      content.style.whiteSpace = "nowrap";
-      const line = content.offsetHeight;
-      content.style.whiteSpace = "";
-      delete content.dataset.measuring;
-      if (line > 0 && height > line * 1.5) {
+  function wrappedMargins(pages, first) {
+    const boxes = pages.map((page) =>
+      [...page.querySelectorAll(".pagedjs_margin.hasContent")].flatMap(
+        (box) => {
+          const content = /** @type {HTMLElement | null} */ (
+            box.querySelector(".pagedjs_margin-content")
+          );
+          return content ? [{ box, content, height: 0, line: 0 }] : [];
+        },
+      )
+    );
+    const all = boxes.flat();
+    for (const b of all) b.content.dataset.measuring = "";
+    for (const b of all) b.height = b.content.offsetHeight;
+    for (const b of all) b.content.style.whiteSpace = "nowrap";
+    for (const b of all) b.line = b.content.offsetHeight;
+    for (const b of all) {
+      b.content.style.whiteSpace = "";
+      delete b.content.dataset.measuring;
+    }
+    return boxes.map((list, i) =>
+      list.flatMap(({ box, height, line }) => {
+        if (!(line > 0 && height > line * 1.5)) return [];
         const area = [...box.classList].find((c) =>
           c.startsWith("pagedjs_margin-") && c !== "pagedjs_margin-content"
         )?.slice("pagedjs_margin-".length);
-        problems.push({
-          page: pageNumber,
-          warn: true,
+        return [{
+          page: first + i,
+          warn: /** @type {const} */ (true),
           message: `${area} margin box runs to ${
             Math.round(height / line)
           } lines`,
-        });
-      }
-    }
-    return problems;
+        }];
+      })
+    );
   }
 
   // Warnings, not errors: a proof is worth printing anyway.
@@ -796,18 +803,30 @@
   // ponytail: assumes margin boxes with no width or height, as css-generator
   // writes them, and gives a row with both side boxes and no centre 1fr 0 1fr
   // where Paged.js measures the two; port that if a book needs it.
+  /** @param {Element[]} pages */
+  function redoMargins(pages) {
+    const boxes = pages.map((page) =>
+      [...page.querySelectorAll(".pagedjs_margin")].map((box) => {
+        const inner = box.querySelector(".pagedjs_margin-content");
+        const content = inner
+          ? getComputedStyle(inner, "::after").content
+          : "none";
+        return /** @type {const} */ ([
+          box,
+          content !== "none" && content !== "normal",
+        ]);
+      })
+    );
+    pages.forEach((page, i) => {
+      for (const [box, has] of boxes[i] ?? []) {
+        box.classList.toggle("hasContent", has);
+      }
+      redoTemplates(page);
+    });
+  }
+
   /** @param {Element} page */
-  function redoMargins(page) {
-    for (const box of page.querySelectorAll(".pagedjs_margin")) {
-      const inner = box.querySelector(".pagedjs_margin-content");
-      const content = inner
-        ? getComputedStyle(inner, "::after").content
-        : "none";
-      box.classList.toggle(
-        "hasContent",
-        content !== "none" && content !== "normal",
-      );
-    }
+  function redoTemplates(page) {
     for (
       const [group, prop, boxes] of /** @type {const} */ ([
         ["top", "grid-template-columns", ["left", "center", "right"]],
@@ -895,9 +914,9 @@
         : blankPage(pageTemplate, like)
     );
     pagesArea.replaceChildren(...pages);
-    /** @type {PageProblem[]} */
-    const problems = [...plan.problems];
-    pages.forEach((page, i) => {
+    // Writes first, then reads: a read after a write lays out every page
+    // again, so interleaved per page assembly is O(pages²).
+    const redo = pages.filter((page, i) => {
       const was = page.className;
       page.classList.toggle("pagedjs_first_page", i === 0);
       page.classList.toggle("pagedjs_right_page", i % 2 === 0);
@@ -905,12 +924,11 @@
       page.id = `page-${i + 1}`;
       /** @type {HTMLElement} */ (page).dataset.pageNumber = String(i + 1);
       writeEntry(page, /** @type {PageEntry} */ (plan.map[i]), numbering);
-      if (!plan.slots[i] || page.className !== was) redoMargins(page);
       if (ornaments) setOrnaments(page, ornaments);
-      problems.push(
-        ...pageProblems(page, i + 1),
-      );
+      return !plan.slots[i] || page.className !== was;
     });
+    redoMargins(redo);
+    const problems = [...plan.problems, ...pageProblems(pages, 1)];
     return { map: plan.map, seed: plan.seed, problems };
   }
 
@@ -1017,16 +1035,23 @@
     return [];
   }
 
-  /** @param {Element} page @param {number} n @returns {PageProblem[]} */
-  const pageProblems = (page, n) => [
-    ...wrappedMargins(page, n),
-    ...ornamentCollisions(page, n),
-    ...imageProblems(page, n),
-  ];
+  /**
+   * Page `i` is page `first + i`.
+   * @param {Element[]} pages @param {number} first @returns {PageProblem[]}
+   */
+  function pageProblems(pages, first) {
+    const wrapped = wrappedMargins(pages, first);
+    return pages.flatMap((page, i) => [
+      ...wrapped[i] ?? [],
+      ...ornamentCollisions(page, first + i),
+      ...imageProblems(page, first + i),
+    ]);
+  }
 
   Object.assign(/** @type {any} */ (globalThis).BookPageMap, {
     replaceArea,
     pageProblems,
+    pageFacts,
   });
 
   Paged.registerHandlers(
@@ -1211,12 +1236,11 @@
           else {
             this.problems.push({ page: i + 1, message: "no page-map entry" });
           }
-          if (this.segment) return;
-          if (this.ornaments) setOrnaments(page, this.ornaments);
-          this.problems.push(
-            ...pageProblems(page, i + 1),
-          );
+          if (this.ornaments && !this.segment) {
+            setOrnaments(page, this.ornaments);
+          }
         });
+        if (!this.segment) this.problems.push(...pageProblems([...pages], 1));
         /** @type {RenderResult & { facts: PageFacts[] }} */
         this.chunker.pageMapResult = {
           map,
