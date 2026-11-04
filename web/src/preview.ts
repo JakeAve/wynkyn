@@ -478,9 +478,6 @@ const shiftBy = (pages: Element[], by: number) => {
   }
 };
 
-// The first id a segment renders is its own section's.
-const idOf = (s: CachedRender["segments"][number]) => s.ids[0] ?? s.key;
-
 // Lays out the dirty segments (key not on screen) as a queue of units,
 // nearest the pages in view first, each from the cache when its key is there,
 // else by its own Previewer in its own stage, and lands each among the live
@@ -518,7 +515,7 @@ async function runRender(
   const shown = manifest && root?.dataset.scope === manifest.scope
     ? manifest
     : null;
-  const was = new Map(shown?.segments.map((x) => [idOf(x), x]));
+  const was = new Map(shown?.segments.map((x) => [x.id, x]));
   // A segment's pages on screen, in order, marked as they land.
   const live = (id: string) => [
     ...container.querySelectorAll<HTMLElement>(
@@ -944,6 +941,7 @@ async function runRender(
           segments: update.segments.flatMap((s) => {
             if (landedIds.has(s.id)) {
               return [{
+                id: s.id,
                 key: keys.get(s)!,
                 line: s.line,
                 opens: s.opens,
@@ -1151,9 +1149,9 @@ export function restoreCachedRender(
   const laid = render.segments.map((s, i): Laid => {
     const row = cached.segments[i]!;
     const pages = pagesOf(row, s.line, imageUrl);
-    for (const p of pages) p.setAttribute("data-segment", idOf(s));
+    for (const p of pages) p.setAttribute("data-segment", s.id);
     return {
-      segment: { ...s, id: idOf(s), html: "", reads: [] },
+      segment: { ...s, html: "", reads: [] },
       pages,
       facts: row.facts,
       problems: row.problems,
@@ -1253,13 +1251,7 @@ export function markEdited(container: HTMLElement, line: number | null): void {
     el.removeAttribute("data-edit-hl");
   }
   if (line === null) return;
-  const live = [...container.querySelectorAll("[data-line]")].filter((el) =>
-    !el.closest(".preview-stage")
-  );
-  const at = (el: Element) => Number(el.getAttribute("data-line"));
-  const best = Math.max(0, ...live.map(at).filter((n) => n <= line));
-  if (!best) return;
-  const hits = live.filter((el) => at(el) === best);
+  const hits = blocksAt(container, line);
   for (const el of hits) el.setAttribute("data-edit-hl", "");
   // By hand, not scrollIntoView: the pages are CSS-zoomed (fitPreview), and
   // Chrome scrolls a zoomed element to the wrong place.
@@ -1278,12 +1270,9 @@ export function markEdited(container: HTMLElement, line: number | null): void {
 // dims.
 export function staleFrom(container: HTMLElement, line: number): void {
   const pages = [...container.querySelectorAll<HTMLElement>(LIVE_PAGE)];
-  const blocks = [...container.querySelectorAll(`${LIVE_PAGE} [data-line]`)];
-  const at = (el: Element) => Number(el.getAttribute("data-line"));
-  const best = Math.max(0, ...blocks.map(at).filter((n) => n <= line));
-  const hit = blocks.find((el) => at(el) === best)?.closest(".pagedjs_page");
+  const hit = blocksAt(container, line)[0]?.closest(".pagedjs_page");
   const from = hit ? pages.indexOf(hit as HTMLElement) : -1;
-  if (!best || from < 0) {
+  if (from < 0) {
     container.dataset.stale = "";
     return;
   }
@@ -1291,6 +1280,14 @@ export function staleFrom(container: HTMLElement, line: number): void {
     if (i > from && pages[i]!.querySelector(OPENER)) break;
     pages[i]!.dataset.stale = "";
   }
+}
+
+// The live block the editor's line is part of: the nearest `data-line` at
+// or above it, every fragment of it when a page break splits it.
+function blocksAt(container: HTMLElement, line: number): Element[] {
+  const live = [...container.querySelectorAll(`${LIVE_PAGE} [data-line]`)];
+  const best = Math.max(0, ...live.map(lineOf).filter((n) => n <= line));
+  return best ? live.filter((el) => lineOf(el) === best) : [];
 }
 
 export function clearStale(container: HTMLElement): void {

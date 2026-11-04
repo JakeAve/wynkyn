@@ -917,7 +917,9 @@
     pagesArea.replaceChildren(...pages);
     // Writes first, then reads: a read after a write lays out every page
     // again, so interleaved per page assembly is O(pages²).
-    const redo = pages.filter((page, i) => {
+    /** @type {Element[]} */
+    const redo = [];
+    pages.forEach((page, i) => {
       const was = page.className;
       page.classList.toggle("pagedjs_first_page", i === 0);
       page.classList.toggle("pagedjs_right_page", i % 2 === 0);
@@ -926,7 +928,7 @@
       /** @type {HTMLElement} */ (page).dataset.pageNumber = String(i + 1);
       writeEntry(page, /** @type {PageEntry} */ (plan.map[i]), numbering);
       if (ornaments) setOrnaments(page, ornaments);
-      return !plan.slots[i] || page.className !== was;
+      if (!plan.slots[i] || page.className !== was) redo.push(page);
     });
     redoMargins(redo);
     const problems = [...plan.problems, ...pageProblems(pages, 1)];

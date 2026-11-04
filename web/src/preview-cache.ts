@@ -39,7 +39,13 @@ export interface CachedRender {
   // load, so it can't judge them itself.
   problems: PageProblem[];
   segments: Array<
-    { key: string; line: number; opens: Segment["opens"]; ids: string[] }
+    {
+      id: string;
+      key: string;
+      line: number;
+      opens: Segment["opens"];
+      ids: string[];
+    }
   >;
   // Keys the book named before, newest first: the sweep spares their rows so
   // undoing an edit finds its pages. saveCachedRender keeps it.
@@ -272,6 +278,8 @@ export async function loadCachedRender(
     };
     return () => {
       const render = book.result as CachedRender | undefined;
+      // Manifests saved before segments carried their id.
+      render?.segments.forEach((s) => s.id ??= s.ids[0] ?? s.key);
       const segments: CachedSegment[] = [];
       for (const r of rows) {
         if (!r.result) return null;
