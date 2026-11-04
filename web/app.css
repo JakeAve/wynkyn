@@ -1771,12 +1771,12 @@ body.typing #editor .pane-head {
   corner-shape: var(--corner);
   background: var(--desk);
 }
-/* The pages on screen no longer match the text: an edit is on its way
-   (data-stale: on the pane, or on only the pages a text edit can move,
-   spec §7.6) or the new render is staged behind them. Never dimmed twice. */
+/* Dimmed: what no longer matches the text (spec §7.6). A text edit marks
+   only the pages it can move, so the rest stay sharp while its render runs;
+   a style edit, or an edit with no page to start from, marks the pane. A
+   render with no edit behind it dims nothing. Never dimmed twice. */
 #preview[data-stale] > :not(.preview-stage),
-#preview[data-rendering] > :not(.preview-stage),
-#preview:not([data-stale], [data-rendering]) > :not(.preview-stage) .pagedjs_page[data-stale] {
+#preview:not([data-stale]) > :not(.preview-stage) .pagedjs_page[data-stale] {
   opacity: .5;
   filter: blur(1px);
   transition: opacity .2s;

@@ -2517,10 +2517,11 @@ in view first, each landing as it finishes, with a "Setting type… N pages" cou
 at the pane's foot (the first load shows the count alone). A style change lays
 every chapter out nearest first too, but its pages show together once all are
 laid, since they need the new stylesheets; until then the pages on screen stay
-up, dimmed. Opening a book shows its cached pages before its first build
-arrives. The layout keeps going in a background tab. An update that arrives
-mid-render abandons that render and starts its own, so a run of edits costs one
-render after the last, not one per edit.
+up, every one dimmed after a style edit. A render with no edit behind it (a
+change on disk, a restore) dims nothing. Opening a book shows its cached pages
+before its first build arrives. The layout keeps going in a background tab. An
+update that arrives mid-render abandons that render and starts its own, so a run
+of edits costs one render after the last, not one per edit.
 
 An illustration whose image is missing shows its placeholder (§4.10 item 8). In
 Write, a click on it moves the editor's cursor to its line, as any page click

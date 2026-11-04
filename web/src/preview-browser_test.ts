@@ -59,18 +59,28 @@ appTest({
     await page.goto(b.url());
     const first = await laidOut(page);
 
-    // Which pages the edit dims, recorded in the page as they first dim, so
-    // a render that lands before the next poll can't hide them.
+    // Which pages the edit marks, and which look dimmed once its render is
+    // staged, recorded in the page as each happens, so a render that lands
+    // before the next poll can't hide them. The look is read off `filter`,
+    // which the dim rule doesn't transition, unlike opacity.
     await page.locator("#preview").evaluate((el) => {
       const LIVE = ":scope > :not(.preview-stage) .pagedjs_page";
+      const dim = (e: Element) => getComputedStyle(e).filter !== "none";
       const seen: boolean[] = [];
-      Object.assign(globalThis, { seen });
+      const staged: boolean[] = [];
+      Object.assign(globalThis, { seen, staged });
       new MutationObserver(() => {
-        if (seen.length) return;
-        for (const p of el.querySelectorAll(LIVE)) {
-          seen.push(p.hasAttribute("data-stale"));
+        const pages = [...el.querySelectorAll(LIVE)];
+        if (!seen.length) {
+          seen.push(...pages.map((p) => p.hasAttribute("data-stale")));
         }
-      }).observe(el, { subtree: true, attributeFilter: ["data-stale"] });
+        if (staged.length || !("rendering" in el.dataset)) return;
+        staged.push(dim(el.querySelector(":scope > :not(.preview-stage)")!));
+        staged.push(...pages.map(dim));
+      }).observe(el, {
+        subtree: true,
+        attributeFilter: ["data-stale", "data-rendering"],
+      });
     });
     const segments = await page.locator("#preview .pagedjs_page").evaluateAll(
       (ps) => ps.map((p) => (p as HTMLElement).dataset.segment!),
@@ -86,11 +96,12 @@ appTest({
     await page.keyboard.type(" edited");
     // The save lands, the server rebuilds, the render lands: undimmed.
     await laidOut(page, first);
+    const moved = segments.map((_, i) => two + 1 <= i && i < three);
     assertEquals(
-      // deno-lint-ignore no-explicit-any
-      await page.evaluate(() => (globalThis as any).seen),
-      segments.map((_, i) => two + 1 <= i && i < three),
-      "dimmed from the edited page to its chapter's end",
+      await page.evaluate(() => // deno-lint-ignore no-explicit-any
+      [(globalThis as any).seen, (globalThis as any).staged]),
+      [moved, [false, ...moved]],
+      "dimmed from the edited page to its chapter's end, while it renders too",
     );
     assertEquals(await page.locator("#preview [data-stale]").count(), 0);
   },
