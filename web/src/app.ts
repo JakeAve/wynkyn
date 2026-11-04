@@ -254,12 +254,9 @@ let books: string[] = []; // the library's, as last listed
 let switcher: Switcher; // the crumb and the book/edition switcher, from main
 let versions: Versions | undefined; // History, once a book is open
 
-function onDocChanged(text: string): void {
-  // From the editor: cursorLine moves after this, in the same update.
-  const { head } = editor.state.selection.main;
-  if (mode === "write" && !versions?.at()) {
-    staleFrom($("preview"), editor.state.doc.lineAt(head).number);
-  } else $("preview").dataset.stale = ""; // dimmed until the render catches up
+function onDocChanged(text: string, line: number): void {
+  if (mode === "write" && !versions?.at()) staleFrom($("preview"), line);
+  else $("preview").dataset.stale = ""; // dimmed until the render catches up
   clearTimeout(parseTimer);
   parseTimer = setTimeout(() => reparse(text), PARSE_DEBOUNCE_MS);
   sync.editManuscript(text);
