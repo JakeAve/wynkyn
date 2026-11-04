@@ -284,6 +284,16 @@ appTest({
     // with a block of its own and the restart page is the edited one.
     const lines = (n: number, of: string) =>
       Array.from({ length: n }, (_, i) => `Line ${i + 1} of ${of}, plain.`);
+    // Prose: paragraphs longer than a page, so pages open mid-paragraph, each
+    // followed by a short one an added word can't push onto another line.
+    const prose = Array.from(
+      { length: 6 },
+      (_, i) =>
+        `${
+          Array.from({ length: 45 }, () => "the quick brown fox jumps over it")
+            .join(" ")
+        }.\n\nShort ${i + 1}.`,
+    );
     const b = await book({
       manuscript: [
         "{matter: title-page}\n{title}\nDemo Book\n",
@@ -292,6 +302,7 @@ appTest({
           lines(100, "two").join("\n\n")
         }\n\nThe end of two.\n`,
         "{chapter: three}\n{title}\nChapter Three\n\nSome words in three.\n",
+        `{chapter: four}\n{title}\nChapter Four\n\n${prose.join("\n\n")}\n`,
       ].join("\n"),
     });
     const page = await openApp(b);
@@ -353,9 +364,7 @@ appTest({
 
     // A word on the last page: that page alone, to the chapter's end.
     laid = await pagesLaid();
-    await page.keyboard.press("ControlOrMeta+End");
-    await page.locator("#editor .cm-line", { hasText: "The end of two." })
-      .click();
+    await page.locator("#preview p", { hasText: "The end of two." }).click();
     await page.keyboard.press("End");
     await page.keyboard.type(" edited");
     await dimmed(page);
@@ -370,8 +379,39 @@ appTest({
     );
     await saved();
 
-    // A page's worth of paragraphs pasted after it: the chapter grows a page
-    // and the chapter after it moves by one.
+    // A word in a short paragraph on a page that opens mid-paragraph: the
+    // tail opens with that continuation, so it is that page alone, or the
+    // next too when its paragraph runs on.
+    const short = await pages("four").evaluateAll((ps) => {
+      for (const p of ps.slice(1)) {
+        const top = p.querySelector(".pagedjs_area section > [data-line]");
+        if (!top?.hasAttribute("data-split-from")) continue;
+        const own = [...p.querySelectorAll("p:not([data-split-from])")]
+          .find((el) => /^Short \d+\.$/.test(el.textContent ?? ""));
+        if (own) return own.textContent;
+      }
+      return null;
+    });
+    assert(short, "a page of four opens mid-paragraph and holds a short one");
+    const fourPages = await pages("four").count();
+    laid = await pagesLaid();
+    await page.locator("#preview p", { hasText: short }).click();
+    await page.keyboard.press("End");
+    await page.keyboard.type(" edited");
+    await dimmed(page);
+    n = await laidOut(page, n);
+    assert(await pagesLaid() - laid <= 2, `${await pagesLaid() - laid} pages`);
+    assertEquals(await pages("four").count(), fourPages);
+    assert(
+      (await texts("four")).join("").includes(`${short} edited`),
+      "the edit landed",
+    );
+    await saved();
+
+    // A page's worth of paragraphs pasted after two's last one: the chapter
+    // grows a page and the chapter after it moves by one.
+    await page.locator("#preview p", { hasText: "The end of two." }).click();
+    await page.keyboard.press("End");
     laid = await pagesLaid();
     await page.locator("#editor .cm-content").evaluate((el, text) => {
       const dt = new DataTransfer();

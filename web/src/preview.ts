@@ -143,7 +143,7 @@ declare const BookPageMap: {
   replaceArea(live: Element, laid: Element): void;
   pageProblems(pages: Element[], first: number): PageProblem[];
   pageFacts(page: Element): PageFacts;
-  tailOf(html: string, line: number): string | null;
+  tailOf(html: string, line: number, head?: string): string | null;
   pageEnd(page: Element): PageEnd | null;
 };
 
@@ -600,17 +600,17 @@ async function runRender(
       }
       const block = olds[Math.min(i, olds.length - 1)];
       if (!block) return null;
-      const top = (p: Element) => p.querySelector(`.pagedjs_area ${TOP}`);
-      let restart = pages.findIndex((p) =>
+      const restart = pages.findIndex((p) =>
         p.querySelector(`[data-line="${lineOf(block)}"]:not([data-split-from])`)
       );
-      while (
-        restart > 0 && top(pages[restart]!)?.hasAttribute("data-split-from")
-      ) restart--;
       if (restart < 1) return null;
-      const first = lineOf(top(pages[restart]!));
-      const at = news[olds.findIndex((b) => lineOf(b) === first)];
-      const html = at && BookPageMap.tailOf(s.html, lineOf(at));
+      const first = pages[restart]!.querySelector(`.pagedjs_area ${TOP}`);
+      const at = news[olds.findIndex((b) => lineOf(b) === lineOf(first))];
+      const head = first?.hasAttribute("data-split-from")
+        ? shiftLines(first.outerHTML, s.line - w.line)
+          .replace(/ data-edit-hl=""/g, "")
+        : undefined;
+      const html = at && BookPageMap.tailOf(s.html, lineOf(at), head);
       const row = html && await loadCachedSegment(w.key);
       if (!html || !row) return null;
       // Blocks after the last changed one keep their text and move by the

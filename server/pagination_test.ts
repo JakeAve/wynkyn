@@ -436,6 +436,21 @@ async function assertTailParity(book: string, variant: Variant, id: string) {
             pages: tail === null ? null : (await layOut(tail)).map(shape),
           });
         }
+        // A page that opens mid-paragraph: the tail starts with the
+        // continuation as the page holds it.
+        const mid = pages.findIndex((_, i) => i > 0 && continued(i));
+        if (mid > 0) {
+          const first = top(pages[mid]!)!;
+          const tail: string | null = BookPageMap.tailOf(
+            html,
+            line(first),
+            first.outerHTML,
+          );
+          tails.push({
+            page: mid + 1,
+            pages: tail === null ? null : (await layOut(tail)).map(shape),
+          });
+        }
         return {
           whole: pages.map(shape),
           first: BookPageMap.tailOf(html, line(top(pages[0]!))),
@@ -449,6 +464,7 @@ async function assertTailParity(book: string, variant: Variant, id: string) {
       },
     );
     assertEquals(first, null, `${book}: a tail from the segment's first block`);
+    assertEquals(tails.length, 3, `${book}: a page that opens mid-paragraph`);
     for (const { page: restart, pages } of tails) {
       console.log(`${book}: tail from page ${restart} of ${whole.length}`);
       assert(restart > 1 && pages, `${book}: no tail from page ${restart}`);

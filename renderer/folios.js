@@ -956,10 +956,13 @@
   /**
    * `html` cut from the top-level block at `line` on, its ancestors continued
    * as Paged.js's rebuildAncestors continues them; null when no block starts
-   * there or it is the segment's first.
-   * @param {string} html @param {number} line @returns {string | null}
+   * there or it is the segment's first. `head`: that block's continuation as
+   * a laid page holds it (its outerHTML), put in the block's place, so the
+   * tail opens mid-block where the page did.
+   * @param {string} html @param {number} line @param {string} [head]
+   * @returns {string | null}
    */
-  function tailOf(html, line) {
+  function tailOf(html, line, head) {
     const t = document.createElement("template");
     t.innerHTML = html;
     const article = t.content.firstElementChild;
@@ -967,17 +970,33 @@
     const block = article?.querySelector(
       `section > [data-line="${line}"]:not(section)`,
     );
-    if (!article || !block || block === article.querySelector(top)) {
+    if (
+      !article || !block || (!head && block === article.querySelector(top))
+    ) {
       return null;
     }
-    // A section's first block cut is the section itself, whole: Paged.js only
-    // continues an element it has split.
     let cut = block;
-    for (
-      let up = cut.parentElement;
-      up && up !== article && up.querySelector(":scope > [data-line]") === cut;
-      up = cut.parentElement
-    ) cut = up;
+    if (head) {
+      const h = document.createElement("template");
+      h.innerHTML = head;
+      // data-ref names an element to one run (addRefs); the rest Paged.js
+      // wrote (data-split-from, data-id) it reads back as its own.
+      for (const el of h.content.querySelectorAll("[data-ref]")) {
+        el.removeAttribute("data-ref");
+      }
+      const c = h.content.firstElementChild;
+      if (!c) return null;
+      block.replaceWith(cut = c);
+    } else {
+      // A section's first block cut is the section itself, whole: Paged.js
+      // only continues an element it has split.
+      for (
+        let up = cut.parentElement;
+        up && up !== article &&
+        up.querySelector(":scope > [data-line]") === cut;
+        up = cut.parentElement
+      ) cut = up;
+    }
     for (
       let x = /** @type {Element | null} */ (cut);
       x && x !== article;
