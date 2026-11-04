@@ -566,10 +566,12 @@ async function runRender(
       if (was.get(s.id)?.key === key && live(s.id).length) clean.add(s);
     }
     // With new CSS a cached segment needs this run's sheets, so one unit is
-    // laid out regardless: the last, when no key changed.
-    const last = update.segments.at(-1);
-    if (!book && last && clean.size === update.segments.length) {
-      clean.delete(last);
+    // laid out regardless, and the first can't come from the cache: the
+    // cheapest goes first.
+    const cheapest = (ss: Segment[]) =>
+      ss.reduce((a, b) => b.html.length < a.html.length ? b : a);
+    if (!book && update.segments.length === clean.size && clean.size) {
+      clean.delete(cheapest(update.segments));
     }
     const c = container.getBoundingClientRect();
     const near = (s: Segment) => {
@@ -582,11 +584,18 @@ async function runRender(
       s,
     ) => ({ segment: s, from: -1, tail: null }));
     const dist = new Map(queue.map((u) => [u, near(u.segment)]));
+    if (!book && queue.length) {
+      dist.set(
+        queue.find((u) => u.segment === cheapest(queue.map((u) => u.segment)))!,
+        -1,
+      );
+    }
     queue.sort((a, b) => dist.get(a)! - dist.get(b)!);
     // The one segment edited, its pages up to the edit intact: the restart
-    // page is the live page where the first changed block starts (stepped
-    // back onto a block that starts on a page, as tailOf cuts whole blocks),
-    // and the tail runs from there until a page ends where an old one did.
+    // page is the live page where the first changed block starts, and the
+    // tail runs from there until a page ends where an old one did. A restart
+    // page that opens mid-block opens the tail with that continuation as
+    // Paged.js laid it, so the page lays out again as it did.
     const tailFor = async (s: Segment): Promise<Tail | null> => {
       const old = lastSegments.get(s.id);
       const w = was.get(s.id);
@@ -644,9 +653,11 @@ async function runRender(
       queue[0]!.tail = await tailFor(queue[0]!.segment);
     }
     // New sheets would restyle the pages waiting to be laid out again, so
-    // with any on screen the units land together.
+    // with any on screen the units land together; so do pages laid as one
+    // flow (no segment of their own), which no unit could replace.
     const together = (!book || !shown) &&
-      queue.some((u) => live(u.segment.id).length);
+        queue.some((u) => live(u.segment.id).length) ||
+      container.querySelector(`${LIVE_PAGE}:not([data-segment])`) !== null;
     const pending: { unit: Unit; laid: Laid }[] = [];
     const times = new Map<Segment, number>();
     const landedIds = new Set([...clean].map((s) => s.id));
@@ -773,14 +784,18 @@ async function runRender(
       };
     };
     // The book's parts in order: a unit's pages, else the segment's live ones.
-    const partsOf = (laid: Laid[]): Laid[] =>
-      update.segments.flatMap((s) => {
+    // Until every segment has landed, what a part reads may be on no page
+    // yet, so no part reads.
+    const partsOf = (laid: Laid[]): Laid[] => {
+      const partial = landedIds.size < update.segments.length;
+      const of = (s: Segment) => partial ? { ...s, reads: [] } : s;
+      return update.segments.flatMap((s) => {
         const own = laid.find((l) => l.segment === s);
-        if (own) return [own];
+        if (own) return [{ ...own, segment: of(s) }];
         const pages = live(s.id);
         return pages.length
           ? [{
-            segment: s,
+            segment: of(s),
             pages,
             facts: pages.map((p) => BookPageMap.pageFacts(p)),
             problems: [],
@@ -788,6 +803,7 @@ async function runRender(
           }]
           : [];
       });
+    };
     // The pages on screen are this update's: its segments in order, numbered
     // and ornamented alike. Otherwise one assembly is owed.
     const exact = () =>
@@ -813,12 +829,6 @@ async function runRender(
           queue.some((u) => u.segment === s)
         ) continue;
         if ((times.get(s) ?? 0) >= 3) {
-          if (!stuck) {
-            problems = [...problems, {
-              page: null,
-              message: "no fixed point after 3 passes",
-            }];
-          }
           stuck = true;
           continue;
         }
@@ -998,6 +1008,12 @@ async function runRender(
         } else requeue(land([{ unit, laid }]));
       }
       if (!landed) arrive();
+      if (stuck) {
+        problems = [...problems, {
+          page: null,
+          message: "no fixed point after 3 passes",
+        }];
+      }
     };
     let result: RenderResult & { passes: number } | null = null;
     let segmented = false;
