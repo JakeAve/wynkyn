@@ -36,7 +36,7 @@ can't run now shows dimmed.
 | Mode | Left | Middle | Right |
 | --- | --- | --- | --- |
 | Write | outline | BML editor | preview |
-| Style | book settings and parts | the chosen part's styles | preview |
+| Style | groups of book parts | the chosen book part's style entries | preview |
 | Publish | print and e-book rows | page setup and exports | the first signature as it prints |
 
 Tabs and lists are for what you cannot click on. Contents toggles from the
@@ -45,6 +45,25 @@ Publish always show them); both persist; gutters
 drag. The write pane and the pages pane each expand from their header's
 top-right corner (⌘⇧↩, esc returns), per mode. A hidden preview still lays out,
 since Paged.js paginates by measuring.
+
+## Terms
+
+Style mode's nouns, largest first. Use these words in code, specs, skills and
+talk; the UI shows the names, not the nouns.
+
+| Term | What it is | Examples | Code |
+| --- | --- | --- | --- |
+| **Group** | A heading in the style nav | Front matter, Body, Back matter, Page furniture | `BookPart.group` |
+| **Book part** | A nav row; the middle column shows one | Title page, Body text, Chapter opener | `BookPart` |
+| **Style entry** | One styled thing: a metadata path and the selector it renders to; a section of its book part | Title, Subtitle, Author, Paragraph, Drop cap | `StyleEntry` |
+| **Facet** or **setting** | One or more CSS properties on a style entry, edited together with their controls | Size, Letter spacing, Columns (count, gap, rule) | (planned) |
+
+- Always "book part", never "part" alone: **Part** is also the book's own
+  division (`{part}`, "Part One"), and "Part opener" is a book part.
+- "Styles here" chips and "On N pages" name and count style entries.
+- Facets (planned): a style entry shows the facets it sets and a few featured
+  ones; "+ Add a setting" lists the rest. One table describes every facet, so a
+  new property is a row in it, not a new control in `panel-parts.ts`.
 
 ## The file stays the truth
 
