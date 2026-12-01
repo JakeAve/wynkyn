@@ -9,10 +9,15 @@
 // per run and every test reads off it.
 import { assert, assertEquals } from "@std/assert";
 import { buildBook } from "./pipeline.ts";
-import { toHtml } from "./export-html.ts";
-import type { PageProblem } from "../renderer/page-map-types.ts";
+import { PAGED_JS, toHtml } from "./export-html.ts";
+import type {
+  PageEnd,
+  PageFacts,
+  PageProblem,
+} from "../renderer/page-map-types.ts";
 import type { Metadata } from "../metadata/types.ts";
 import { parseMetadataText } from "../metadata/loader.ts";
+import { escapeHtml } from "../renderer/render.ts";
 import { chromeTest, newPage } from "../testing/chrome.ts";
 
 const ROOT = new URL("../testdata/", import.meta.url).pathname;
@@ -126,6 +131,17 @@ function laidOutBook(
   return p;
 }
 
+async function build(book: string, variant: Variant) {
+  const path = `${ROOT}${book}/metadata.json`;
+  const restyle = VARIANTS[variant];
+  return await buildBook(ROOT, book, {
+    imageUrlPrefix: `file://${ROOT}${book}/images`,
+    metadata: restyle
+      ? restyle(parseMetadataText(await Deno.readTextFile(path), path).meta)
+      : undefined,
+  });
+}
+
 // Inline `grid-template-columns` on margin rows is left out of a page's shape:
 // assembly redoes it on pages that changed side and doesn't always write what
 // Paged.js measured (25 of Gatsby's pages), but base.css's `!important` row
@@ -135,14 +151,7 @@ async function layOut(
   variant: Variant,
   whole: boolean,
 ): Promise<Layout> {
-  const path = `${ROOT}${book}/metadata.json`;
-  const restyle = VARIANTS[variant];
-  const built = await buildBook(ROOT, book, {
-    imageUrlPrefix: `file://${ROOT}${book}/images`,
-    metadata: restyle
-      ? restyle(parseMetadataText(await Deno.readTextFile(path), path).meta)
-      : undefined,
-  });
+  const built = await build(book, variant);
   const file = await Deno.makeTempFile({ suffix: ".html" });
   const page = await newPage();
   try {
@@ -338,5 +347,142 @@ chromeTest({
       [3],
     );
     assertEquals(report.digest, fits.digest);
+  },
+});
+
+interface TailPage {
+  text: string;
+  lines: string[];
+  facts: PageFacts;
+  end: PageEnd | null;
+}
+
+const RENDERER_JS = await Promise.all(
+  ["plates.js", "folios.js"].map((f) =>
+    Deno.readTextFile(new URL(`../renderer/${f}`, import.meta.url))
+  ),
+);
+
+// Windowed layout re-lays a segment from a restart page on (`tailOf`) and
+// stitches the result onto the pages before it, so the tail must lay out as
+// those same pages, and `pageEnd` must read them alike to find convergence.
+async function assertTailParity(book: string, variant: Variant, id: string) {
+  const built = await build(book, variant);
+  const segment = built.segments.find((s) => s.id === id)!;
+  const file = await Deno.makeTempFile({ suffix: ".html" });
+  const page = await newPage();
+  try {
+    await Deno.writeTextFile(
+      file,
+      `<!doctype html><html lang="en" style="--book-title: ${
+        escapeHtml(JSON.stringify(built.bookTitle))
+      }"><head><meta charset="utf-8">${built.fontLinks}${
+        [PAGED_JS, ...RENDERER_JS].map((js) => `<script>${js}</script>`)
+          .join("")
+      }</head><body></body></html>`,
+    );
+    await page.goto(`file://${file}`);
+    const { whole, first, tails } = await page.evaluate(
+      async ({ html, css, numbering }) => {
+        // deno-lint-ignore no-explicit-any
+        const { Paged, BookPageMap } = globalThis as any;
+        const sheet = { [location.href]: css };
+        // As export-html.ts's segment driver lays a segment out.
+        let kept = false;
+        const layOut = async (html: string): Promise<Element[]> => {
+          const stage = document.createElement("div");
+          stage.style.cssText =
+            "position: absolute; top: 0; left: -100000px; width: 100%";
+          document.body.append(stage);
+          const previewer = new Paged.Previewer({
+            pageMap: { seed: {}, numbering, segment: true },
+          });
+          const flow = await previewer.preview(html, [sheet], stage);
+          if (kept) previewer.polisher.destroy();
+          kept = true;
+          return [...flow.pagesArea.querySelectorAll(":scope > .pagedjs_page")];
+        };
+        const top = (p: Element) =>
+          p.querySelector(".pagedjs_area section > [data-line]:not(section)");
+        const line = (el: Element | null | undefined) =>
+          Number(el?.getAttribute("data-line"));
+        const shape = (p: Element): TailPage => {
+          const area = p.querySelector(".pagedjs_area")!;
+          return {
+            text: area.textContent ?? "",
+            lines: [...area.querySelectorAll("[data-line]")]
+              .map((el) => el.getAttribute("data-line")!),
+            facts: BookPageMap.pageFacts(p),
+            end: BookPageMap.pageEnd(p),
+          };
+        };
+        const pages = await layOut(html);
+        const tails = [];
+        // A restart page is one a block starts on: from page 2 forward (page
+        // 2 usually continues page 1's paragraph), from the last back.
+        const continued = (i: number) =>
+          top(pages[i]!)?.hasAttribute("data-split-from") ?? true;
+        let early = 1;
+        while (early < pages.length - 1 && continued(early)) early++;
+        for (const restart of [early + 1, pages.length]) {
+          let i = restart - 1;
+          while (i > 0 && continued(i)) i--;
+          const tail: string | null = BookPageMap.tailOf(
+            html,
+            line(top(pages[i]!)),
+          );
+          tails.push({
+            page: i + 1,
+            pages: tail === null ? null : (await layOut(tail)).map(shape),
+          });
+        }
+        // A page that opens mid-paragraph: the tail starts with the
+        // continuation as the page holds it.
+        const mid = pages.findIndex((_, i) => i > 0 && continued(i));
+        if (mid > 0) {
+          const first = top(pages[mid]!)!;
+          const tail: string | null = BookPageMap.tailOf(
+            html,
+            line(first),
+            first.outerHTML,
+          );
+          tails.push({
+            page: mid + 1,
+            pages: tail === null ? null : (await layOut(tail)).map(shape),
+          });
+        }
+        return {
+          whole: pages.map(shape),
+          first: BookPageMap.tailOf(html, line(top(pages[0]!))),
+          tails,
+        };
+      },
+      {
+        html: segment.html,
+        css: `${built.baseCss}\n${built.domCss}\n${built.pagedCss}`,
+        numbering: built.pageNumbering,
+      },
+    );
+    assertEquals(first, null, `${book}: a tail from the segment's first block`);
+    assertEquals(tails.length, 3, `${book}: a page that opens mid-paragraph`);
+    for (const { page: restart, pages } of tails) {
+      console.log(`${book}: tail from page ${restart} of ${whole.length}`);
+      assert(restart > 1 && pages, `${book}: no tail from page ${restart}`);
+      assertEquals(pages.length, whole.length - restart + 1, "page count");
+      pages.forEach((p, i) =>
+        assertEquals(p, whole[restart - 1 + i], `${book}: page ${restart + i}`)
+      );
+    }
+  } finally {
+    await page.context().close();
+    await Deno.remove(file).catch(() => {});
+  }
+}
+
+chromeTest({
+  name: "segments: a chapter's tail lays out as its pages in the whole",
+  fn: async () => {
+    await assertTailParity("great-gatsby", "default", "three");
+    await assertTailParity("common-sense", "styled-parts", "american-affairs");
   },
 });

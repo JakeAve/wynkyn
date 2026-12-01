@@ -1733,13 +1733,6 @@ body.typing #editor .pane-head {
      the reader's zoom (preview-zoom.ts), 1 at fit */
   --preview-zoom: calc(var(--preview-fit, 1) * var(--preview-user, 1));
 }
-/* A new render is staged over the live pages and swapped in when complete,
-   so the preview never flashes empty mid-render. Paged.js paginates by
-   measuring rects, and a zoomed page fits twice as much text, so the stage's
-   page container stays 1:1 — but Paged.js only ever measures the page it is
-   filling, the stage's last. Every page before it is finished, so it takes
-   the full zoom and lands exactly over the old page it replaces; the page
-   being filled stays 1:1 and out of sight. */
 /* Progress while a render is staged (data-rendering, set by preview.ts —
    never :has(> .preview-stage), which Chrome re-evaluates on every node
    Paged.js inserts): CSS counts the pages laid out so far, so the message
@@ -1771,31 +1764,28 @@ body.typing #editor .pane-head {
   corner-shape: var(--corner);
   background: var(--desk);
 }
-/* The pages on screen no longer match the text: an edit is on its way
-   (data-stale, set by app.ts) or the new render is staged behind them. */
+/* Dimmed: what no longer matches the text (spec §7.6). A text edit marks
+   only the pages it can move, so the rest stay sharp while its render runs;
+   a style edit, or an edit with no page to start from, marks the pane. A
+   render with no edit behind it dims nothing. Never dimmed twice. */
 #preview[data-stale] > :not(.preview-stage),
-#preview[data-rendering] > :not(.preview-stage) {
+#preview:not([data-stale]) > :not(.preview-stage) .pagedjs_page[data-stale] {
   opacity: .5;
   filter: blur(1px);
   transition: opacity .2s;
 }
+/* A render is laid out here and landed among the live pages (preview.ts).
+   Out of sight, and clipped at no height so it adds nothing to the pane's
+   scroll extent: its pages are in lay order, not the book's, and would show
+   over the reader's own. Paged.js paginates by measuring rects, and a zoomed
+   page fits twice as much text, so the stage stays 1:1. */
 #preview .preview-stage {
   position: absolute;
-  inset: var(--s-6);
-  pointer-events: none; /* clicks reach the old pages until the swap */
-  --preview-zoom: 1;
-}
-#preview .preview-stage .pagedjs_pages {
-  /* as the live box, gap and width are, once zoomed */
-  gap: 0 calc(8px * var(--preview-fit, 1) * var(--preview-user, 1));
-  width: calc((2 * var(--pagedjs-width) + 8px) * var(--preview-fit, 1) *
-    var(--preview-user, 1));
-}
-#preview .preview-stage .pagedjs_page:not(:last-child) {
-  zoom: calc(var(--preview-fit, 1) * var(--preview-user, 1));
-}
-#preview .preview-stage .pagedjs_page:last-child {
+  inset: 0 var(--s-6) auto;
+  height: 0;
+  overflow: clip;
   visibility: hidden;
+  --preview-zoom: 1;
 }
 /* Spread layout (spec §7.6): two book pages per row, page 1 recto-alone.
    --preview-zoom is fit × the reader's zoom, so at 100% a spread fits the pane.

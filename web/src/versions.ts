@@ -11,7 +11,7 @@ import {
   rowLabel,
   whenLabel,
 } from "./history-view.ts";
-import type { UpdateMessage } from "./preview.ts";
+import { clearStale, type UpdateMessage } from "./preview.ts";
 import type { Sync } from "./sync.ts";
 import { h } from "./panel-controls.ts";
 import { $, brief } from "./dom.ts";
@@ -182,7 +182,7 @@ export function installVersions(d: VersionsDeps): Versions {
       const built = await d.backend().buildVersion(d.book(), v.id, d.edition());
       if (g !== gen) return;
       // Its text may not be the buffer's, which would leave it dimmed.
-      delete $("preview").dataset.stale;
+      clearStale($("preview"));
       d.paint({ ...built, type: "update" }, null);
     } catch (err) {
       if (g === gen) {

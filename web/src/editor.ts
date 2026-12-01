@@ -242,7 +242,7 @@ export function setDim(view: EditorView, d: Dim): void {
 export function createEditor(opts: {
   parent: HTMLElement;
   text: string;
-  onDocChanged: (text: string) => void;
+  onDocChanged: (text: string, line: number) => void; // line: the first changed, 1-based
   onCursorLine?: (line: number) => void; // 1-based; fires when the cursor moves lines
   images?: ImageHost; // image files dropped, pasted or picked go in the book
   wrapIn?: () => void; // the wrap bar's "Wrap in…"; absent, no button
@@ -271,7 +271,14 @@ export function createEditor(opts: {
         EditorView.lineWrapping,
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !suppressChanges) {
-            opts.onDocChanged(u.state.doc.toString());
+            let from = u.state.doc.length;
+            u.changes.iterChangedRanges((_a, _b, fromB) => {
+              from = Math.min(from, fromB);
+            });
+            opts.onDocChanged(
+              u.state.doc.toString(),
+              u.state.doc.lineAt(from).number,
+            );
           }
           if (u.selectionSet || u.docChanged) {
             const line = u.state.doc.lineAt(u.state.selection.main.head).number;

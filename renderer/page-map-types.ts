@@ -53,6 +53,13 @@ export interface Laid {
   sheet: string | null;
 }
 
+/** `BookPageMap.pageEnd`: the last top-level block on a laid page, its
+ * manuscript line and the text of it that page holds. */
+export interface PageEnd {
+  line: number;
+  text: string;
+}
+
 /** `BookPageMap.planAssembly`: the book's pages in order, each a segment's
  * page or `null` for a blank, and the page map they make. */
 export interface AssemblyPlan {
