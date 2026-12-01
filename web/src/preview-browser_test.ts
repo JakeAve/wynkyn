@@ -55,9 +55,34 @@ appTest({
     // not depend on them; the editor and chrome keep working regardless.
     await page.addInitScript(() => {
       globalThis.requestAnimationFrame = () => 0;
+      // What a reader sees of the first build, recorded as it happens: each
+      // count of pages on screen, and whether the pages being laid out show
+      // or stretch the pane.
+      const build = { landings: new Set<number>(), staged: false };
+      Object.assign(globalThis, { build });
+      new MutationObserver(() => {
+        const p = document.getElementById("preview");
+        if (!p || p.dataset.layouts) return;
+        const live = p.querySelectorAll(
+          ":scope > :not(.preview-stage) .pagedjs_page",
+        ).length;
+        if (live) build.landings.add(live);
+        const stage = p.querySelector(":scope > .preview-stage");
+        if (!stage || live) return;
+        build.staged ||= getComputedStyle(stage).visibility !== "hidden" ||
+          p.scrollHeight > p.clientHeight;
+      }).observe(document, { childList: true, subtree: true });
     });
     await page.goto(b.url());
     const first = await laidOut(page);
+    const build = await page.evaluate(() => {
+      const { landings, staged } = (globalThis as unknown as {
+        build: { landings: Set<number>; staged: boolean };
+      }).build;
+      return { landings: landings.size, staged };
+    });
+    assert(build.landings <= 1, "a first build lands once, whole");
+    assert(!build.staged, "pages being laid out neither show nor scroll");
 
     // Which pages the edit marks, and which look dimmed once its render is
     // staged, recorded in the page as each happens, so a render that lands

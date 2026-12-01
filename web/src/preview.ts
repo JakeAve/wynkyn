@@ -652,11 +652,13 @@ async function runRender(
     if (queue.length === 1 && book && shown) {
       queue[0]!.tail = await tailFor(queue[0]!.segment);
     }
-    // New sheets would restyle the pages waiting to be laid out again, so
-    // with any on screen the units land together; so do pages laid as one
-    // flow (no segment of their own), which no unit could replace.
-    const together = (!book || !shown) &&
-        queue.some((u) => live(u.segment.id).length) ||
+    // Units land one at a time only among this CSS's own pages, where each
+    // takes its old pages' place. New sheets would restyle the pages waiting
+    // to be laid out again; a book with nothing kept (a first build, a new
+    // build id) would grow under the reader a chapter at a time; and pages
+    // laid as one flow (no segment of their own) no unit could replace.
+    const together = !book || !shown ||
+      queue.length === update.segments.length ||
       container.querySelector(`${LIVE_PAGE}:not([data-segment])`) !== null;
     const pending: { unit: Unit; laid: Laid }[] = [];
     const times = new Map<Segment, number>();
