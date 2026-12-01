@@ -2,6 +2,7 @@
 // Book parts can show or add, which kinds of entry each fits, and which
 // properties each owns. Pure, so the section logic is unit-tested in Deno.
 import type { CssProps, Metadata } from "../../metadata/types.ts";
+import { matterType } from "../../parser/types.ts";
 import { caseOf } from "./config-data.ts";
 
 export type Kind = "block" | "span" | "row" | "page";
@@ -89,6 +90,7 @@ export interface Facet {
   // Where the rows save when they write `path`s; unset, they write `prop`s,
   // which save in the entry's own section (`elements` or `is`).
   section?: keyof Metadata;
+  fits?: (entry: FacetEntry) => boolean; // beyond its kinds
 }
 
 export interface FacetEntry {
@@ -290,6 +292,8 @@ const TABLE: Facet[] = [
     group: "Page",
     kinds: ["page"],
     section: "one-page",
+    // Only display pages (§4.16): a chapter opener is a page kind too.
+    fits: (e) => matterType(e.key.split(".")[0]!).display,
     rows: [{
       label: "One page",
       path: ["one-page", "<type>"],
@@ -529,7 +533,8 @@ function fitting(entry: FacetEntry): FacetId[] {
   const own = base(entry);
   const taken = new Set(own.flatMap((id) => declaredProps(FACETS[id])));
   return TABLE.filter((f) =>
-    f.group && f.kinds.includes(entry.kind) && !own.includes(f.id) &&
+    f.group && f.kinds.includes(entry.kind) && (f.fits?.(entry) ?? true) &&
+    !own.includes(f.id) &&
     !declaredProps(f).some((p) => taken.has(p))
   ).map((f) => f.id);
 }

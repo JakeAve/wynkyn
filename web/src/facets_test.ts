@@ -1,4 +1,6 @@
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
+import type { Metadata } from "../../metadata/types.ts";
+import { catalogFor, getProps } from "./style-catalog.ts";
 import {
   addable,
   type FacetEntry,
@@ -102,4 +104,52 @@ Deno.test("letter-spacing is Style's only on capitals or small caps", () => {
     }),
     [],
   );
+});
+
+Deno.test("One page is offered on display pages only, never an opener", () => {
+  const meta = { "one-page": { chapter: true, dedication: true } };
+  const opener: FacetEntry = {
+    key: "chapter",
+    kind: "page",
+    own: ["sink", "starton"],
+  };
+  const shown = sectionFacets(opener, {}, meta);
+  assertEquals(shown, ["sink", "starton"]);
+  const add = addable(opener, shown).flatMap((g) => g.facets.map((f) => f.id));
+  assertEquals(add.includes("onepage"), false);
+  assertEquals(sectionFacets({ key: "dedication", kind: "page" }, {}, meta), [
+    "onepage",
+  ]);
+});
+
+// Every styled key in a real book shows on some entry: under a facet or as a
+// code row, and at a path the catalog has an entry for.
+Deno.test("every property in the testdata books shows somewhere", async () => {
+  for await (const dir of Deno.readDir("testdata")) {
+    const file = `testdata/${dir.name}/metadata.json`;
+    const meta: Metadata = JSON.parse(await Deno.readTextFile(file));
+    const catalog = catalogFor(meta);
+    for (const entry of catalog) {
+      const props = getProps(meta, entry);
+      const shown = sectionFacets(entry, props, meta);
+      const owned = shown.flatMap((id) => ownedProps(entry, id, props));
+      const rows = unclaimed(entry, shown, props);
+      for (const p of Object.keys(props)) {
+        assert(
+          owned.includes(p) || rows.includes(p),
+          `${file} ${entry.key} ${p}`,
+        );
+      }
+    }
+    const paths = new Set(catalog.map((e) => e.path.join("/")));
+    const walk = (node: unknown, path: string[]) => {
+      for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+        if (typeof v === "string") {
+          assert(paths.has(path.join("/")), `${file} ${path.join("/")} ${k}`);
+        } else if (v && typeof v === "object") walk(v, [...path, k]);
+      }
+    };
+    walk(meta.elements ?? {}, ["elements"]);
+    walk(meta.is ?? {}, ["is"]);
+  }
 });

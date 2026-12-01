@@ -192,8 +192,6 @@ function detail(ctx: PanelContext, part: BookPart): Node[] {
   const { meta } = ctx;
   const catalog = new Map(catalogFor(meta).map((e) => [e.key, e]));
   const entries = part.keys.flatMap((k) => catalog.get(k) ?? []);
-  // Openers read number then title, as on the page (the catalog has title first).
-  if (part.id === "chapter" || part.id === "part") entries.reverse();
   const count = el("span", "from");
   const recount = () =>
     count.textContent = `${
