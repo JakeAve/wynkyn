@@ -453,7 +453,7 @@ kbd {
   min-width: 0;
 }
 /* Fields (§6.3) outside the panel: focus turns the border red. */
-:is(#switcher, #choose, .ask .field, #palette, #config-overlay .fontpop) :is(input, select, textarea):focus-visible,
+:is(#switcher, #choose, .ask .field, #palette, #config-overlay :is(.fontpop, .addpop)) :is(input, select, textarea):focus-visible,
 .cm-bml-find .field:focus-within {
   outline: none;
   border-color: var(--acc);
@@ -2909,7 +2909,7 @@ body.typing #editor .pane-head {
   corner-shape: var(--corner);
   box-shadow: var(--shadow-pop);
 }
-#config-overlay .fontpop .find {
+#config-overlay :is(.fontpop, .addpop) .find {
   all: unset;
   box-sizing: border-box;
   height: var(--h-md);
@@ -2920,20 +2920,20 @@ body.typing #editor .pane-head {
   color: var(--fg);
   font-size: var(--fs-sm);
 }
-#config-overlay .fontpop .find::placeholder {
+#config-overlay :is(.fontpop, .addpop) .find::placeholder {
   color: var(--muted);
 }
 #config-overlay .fontpop .seg {
   align-self: flex-start;
 }
-#config-overlay .fontpop ul {
+#config-overlay :is(.fontpop, .addpop) ul {
   max-height: 20rem;
   margin: 0;
   padding: 0;
   list-style: none;
   overflow: hidden auto;
 }
-#config-overlay .fontpop li {
+#config-overlay :is(.fontpop, .addpop) li {
   padding: var(--s-2) var(--s-4);
   border-radius: var(--r);
   corner-shape: var(--corner);
@@ -2945,10 +2945,10 @@ body.typing #editor .pane-head {
   color: var(--fg);
   cursor: pointer;
 }
-#config-overlay .fontpop li[hidden] {
+#config-overlay :is(.fontpop, .addpop) li[hidden] {
   display: none;
 }
-#config-overlay .fontpop li.grp {
+#config-overlay :is(.fontpop, .addpop) li.grp {
   font: 500 var(--fs-sm) var(--f-ui);
   font-variant-caps: all-small-caps;
   letter-spacing: var(--track-caps);
@@ -2959,12 +2959,113 @@ body.typing #editor .pane-head {
 #config-overlay .fontpop li.typed {
   font: var(--fs) var(--f-ui);
 }
-#config-overlay .fontpop li:not(.grp):hover {
+#config-overlay :is(.fontpop, .addpop) li:not(.grp):hover {
   background: var(--hover);
 }
-#config-overlay .fontpop li[aria-selected="true"] {
+#config-overlay :is(.fontpop, .addpop) li[aria-selected="true"] {
   background: var(--acc-wash);
   color: var(--acc-ink);
+}
+/* Add a setting (panel-controls.ts addRow, §6.5): the last row of a
+   section; its list opens in the flow below, a popover's frame (§6.9) with
+   the font picker's search and rows. */
+#config-overlay .addrow > .add {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-4);
+  height: var(--h-md);
+  padding: 0 var(--s-4) 0 var(--s-1);
+  border: 0;
+  border-radius: var(--r);
+  corner-shape: var(--corner);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+#config-overlay .addrow > .add:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+#config-overlay .addrow > .add[aria-expanded="true"] {
+  background: var(--acc-wash);
+  color: var(--acc-ink);
+}
+#config-overlay .addpop {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-2);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pop);
+  corner-shape: var(--corner);
+  box-shadow: var(--shadow-pop);
+}
+#config-overlay .addpop li {
+  font-size: var(--fs);
+}
+/* A removable row (removable): a third column for its ×. */
+#config-overlay .row.removable {
+  grid-template-columns: 8.5rem minmax(0,1fr) var(--h-sm);
+}
+#config-overlay .row > .rm {
+  display: grid;
+  place-items: center;
+  width: var(--h-sm);
+  height: var(--h-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r);
+  corner-shape: var(--corner);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+#config-overlay .row > .rm:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+/* A code row (codeRow): the property's name and value as typed codes (§3.1). */
+#config-overlay .lbl.prop {
+  font: var(--fs-sm) var(--f-hivis);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#config-overlay input.txt.code {
+  width: 100%;
+  font: var(--fs-sm) var(--f-hivis);
+}
+/* Pair stepper (pairStepper): two compact steppers, an arrow for each label. */
+#config-overlay .pair {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--s-3);
+}
+#config-overlay .pair .half {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+}
+/* small enough that the pair still fits beside a × */
+#config-overlay .pair .st button {
+  width: var(--s-5);
+  padding: 0;
+}
+#config-overlay .pair :is(.half, .st button) > svg.i {
+  width: var(--s-5);
+}
+#config-overlay .pair .st input {
+  width: var(--h-sm);
+  padding: 0;
+  font-size: var(--fs-sm);
+}
+#config-overlay .pair .st select.u {
+  margin-left: 0;
+  padding: 0 var(--s-1);
 }
 #config-overlay .spec {
   font-size: var(--fs-h);

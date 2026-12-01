@@ -25,6 +25,9 @@ const ICONS = {
   alignJ: '<path d="M3 4h10M3 7h10M3 10h10M3 13h10"/>',
   reset: '<path d="M3.5 7.5a4.5 4.5 0 1 1 1.3 3.2"/><path d="M3.5 3.5v4h4"/>',
   info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.5v3.5M8 5.2v.1"/>',
+  x: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
+  up: '<path d="M8 13V3.5M4.5 7 8 3.5 11.5 7"/>',
+  down: '<path d="M8 3v9.5M4.5 9 8 12.5 11.5 9"/>',
 };
 
 export function icon(name: keyof typeof ICONS): SVGSVGElement {
@@ -86,7 +89,7 @@ export function makeView(ctx: PanelContext, after = () => {}): View {
 // number is a plain count and stays one. A negative is clamped to 0 unless
 // `allowNegative`. `step` (counts) is read at each press, and a press lands on
 // the next multiple of it.
-export function stepper(o: {
+export interface StepperOpts {
   value: string | undefined;
   placeholder?: string;
   label: string;
@@ -94,7 +97,9 @@ export function stepper(o: {
   step?: () => number;
   allowNegative?: boolean;
   onChange(v: string | undefined): void | false;
-}): HTMLElement {
+}
+
+export function stepper(o: StepperOpts): HTMLElement {
   let value = o.value;
   let unit = parseLength(value ?? o.placeholder ?? "")?.unit ?? o.unit ?? "pt";
   const num = (v: string | undefined) => {
@@ -537,4 +542,156 @@ export function moreCss(
     hint,
   );
   return d;
+}
+
+// Two compact steppers in one control cell, an arrow standing for each one's
+// label (Space above/below), so the pair fits the column beside a ×.
+export function pairStepper(a: StepperOpts, b: StepperOpts): HTMLElement {
+  const one = (o: StepperOpts, arrow: "up" | "down") =>
+    h("span", { class: "half", title: o.label }, icon(arrow), stepper(o));
+  return h("span", { class: "pair" }, one(a, "up"), one(b, "down"));
+}
+
+// The × at a row's end: removes the setting the row shows.
+export function removable(r: HTMLElement, onRemove: () => void): HTMLElement {
+  const name = r.querySelector(".lbl")?.firstChild?.textContent ?? "";
+  const b = h("button", {
+    type: "button",
+    class: "rm",
+    "aria-label": `Remove ${name}`,
+    title: "Remove",
+  }, icon("x"));
+  b.onclick = onRemove;
+  r.classList.add("removable");
+  r.append(b);
+  return r;
+}
+
+// A property no control claims, shown as code so it stays readable and
+// removable. Commits on change, so one edit is one undo step.
+export function codeRow(
+  prop: string,
+  value: string,
+  onChange: (v: string | undefined) => void,
+): HTMLElement {
+  const input = h("input", {
+    type: "text",
+    class: "txt code",
+    "aria-label": prop,
+    spellcheck: "false",
+    autocomplete: "off",
+  });
+  input.value = value;
+  input.onchange = () => onChange(input.value.trim() || undefined);
+  const r = row(prop, input);
+  r.querySelector(".lbl")!.classList.add("prop");
+  r.title = prop; // a long name is cut short in the label column
+  return removable(r, () => onChange(undefined));
+}
+
+// "Add a setting", the last row of a section: a grouped list of what else
+// fits, with a search, and "Any CSS property…" last under any query so the
+// list is never empty. Focus stays in the search; arrows move the pick.
+export function addRow(
+  groups: Array<{ group: string; items: Array<{ id: string; label: string }> }>,
+  onPick: (id: string) => void,
+): HTMLElement {
+  const btn = h(
+    "button",
+    {
+      type: "button",
+      class: "add",
+      "aria-haspopup": "listbox",
+      "aria-expanded": "false",
+    },
+    icon("plus"),
+    "Add a setting",
+  );
+  const r = h("div", { class: "row addrow" }, btn);
+  let pop: HTMLElement | null = null;
+
+  function close(): void {
+    pop?.remove();
+    pop = null;
+    btn.setAttribute("aria-expanded", "false");
+    document.removeEventListener("mousedown", outside);
+  }
+  function outside(e: MouseEvent): void {
+    if (!r.contains(e.target as Node)) close();
+  }
+  // Closed first: the caller redraws the section, this row with it.
+  function pick(id: string): void {
+    close();
+    onPick(id);
+  }
+
+  function open(): void {
+    const input = h("input", {
+      type: "search",
+      class: "find",
+      placeholder: "Find a setting",
+      "aria-label": "Find a setting",
+      spellcheck: "false",
+      autocomplete: "off",
+    });
+    const list = h("ul", { role: "listbox", "aria-label": "Add a setting" });
+    const option = (id: string, label: string) => {
+      const li = h("li", { role: "option" }, label);
+      li.onmousedown = (e) => e.preventDefault(); // keep the search focused
+      li.onclick = () => pick(id);
+      return li;
+    };
+    const heads = groups.map((g) => ({
+      head: h("li", { class: "grp", "aria-hidden": "true" }, g.group),
+      rows: g.items.map((it) => option(it.id, it.label)),
+    }));
+    const css = option("css", "Any CSS property…");
+    list.append(...heads.flatMap((g) => [g.head, ...g.rows]), css);
+    let shown: HTMLElement[] = [];
+    let on = 0;
+    const mark = () => {
+      shown.forEach((li, i) =>
+        li.setAttribute("aria-selected", String(i === on))
+      );
+      shown[on]?.scrollIntoView({ block: "nearest" });
+    };
+    const filter = () => {
+      const q = input.value.trim().toLowerCase();
+      shown = [];
+      for (const g of heads) {
+        for (const li of g.rows) {
+          li.hidden = !li.textContent!.toLowerCase().includes(q);
+          if (!li.hidden) shown.push(li);
+        }
+        g.head.hidden = g.rows.every((li) => li.hidden);
+      }
+      shown.push(css);
+      on = 0;
+      mark();
+    };
+    input.oninput = filter;
+    input.onkeydown = (e) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        on = (on + (e.key === "ArrowDown" ? 1 : -1) + shown.length) %
+          shown.length;
+        mark();
+      } else if (e.key === "Enter") shown[on]?.click();
+      else if (e.key === "Escape") {
+        e.stopPropagation(); // the app's Escape would act on the panel too
+        close();
+        btn.focus();
+      } else return;
+      e.preventDefault();
+    };
+    pop = h("div", { class: "addpop" }, input, list);
+    r.append(pop);
+    btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("mousedown", outside);
+    filter();
+    pop.scrollIntoView({ block: "nearest" });
+    input.focus({ preventScroll: true });
+  }
+
+  btn.onclick = () => pop ? close() : open();
+  return r;
 }

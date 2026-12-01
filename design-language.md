@@ -374,8 +374,9 @@ slid in over an expanded view (`--shadow-pop`), and dialogs (`--shadow-dlg` over
 
 The sheet (`web/components.html`, built on the app's own CSS) shows each. They
 are built from `web/src/panel-controls.ts` primitives (`h`, `icon`, `stepper`,
-`seg`, `toggle`/`switchInput`, `select`, `row`, `section`, `moreCss`) and the
-shared CSS classes; this section is what each must look like.
+`seg`, `toggle`/`switchInput`, `select`, `row`, `section`, `pairStepper`,
+`removable`, `codeRow`, `addRow`, `moreCss`) and the shared CSS classes; this
+section is what each must look like.
 
 States, everywhere: **hover** `--hover` wash; **focus** 2px `--acc` ring offset
 1px (fields: border turns `--acc` plus a 1px `--acc` ring); **selected /
@@ -487,7 +488,26 @@ pill, whatever the corner shape.
   something to do or somewhere to go. A fact about a setting, a caption for the
   control beside it, a warning or a live status is a plain `.hint`.
 - **More CSS** (`moreCss`): a `details` whose summary is a chevron and "More CSS
-  for page numbers (n)" in `--fs-sm` `--muted`; the chevron turns 90° open.
+  for page numbers (n)" in `--fs-sm` `--muted`; the chevron turns 90° open. Page
+  numbers and Running heads only; book parts use code rows and Add.
+- **Space above/below** (`pairStepper`): one row, two compact steppers side by
+  side that never wrap, each led by a `--muted` ↑ or ↓ arrow standing for its
+  label (named in its tooltip and aria-label). The label fits the 8.5rem column
+  beside the dot.
+- **×** (`removable`): a `--h-sm` icon button in a third `--h-sm` column at the
+  row's end, `--muted`, hover wash; removes every value the row's setting owns.
+- **Code row** (`codeRow`): a property no control claims. Its name sits in the
+  label column in `--f-hivis` `--fs-sm` (cut short with an ellipsis, whole in
+  the tooltip), its value in a full-width text field in `--f-hivis`, then the ×.
+  An edit commits on change.
+- **Add a setting** (`addRow`): always the last row of a section, never a `+` in
+  a label. A ghost button spanning the row: a + icon and "Add a setting",
+  `--muted`, hover wash, the red wash while its list is open. The list opens in
+  the flow below as a popover frame (§6.9): a search field (§6.3), then the
+  settings that fit under small-caps group labels, then "Any CSS property…"
+  last, which stays under any search. A `listbox`: focus stays in the search,
+  ↑/↓ move the red-washed pick, Enter takes it, Esc closes; the search filters
+  labels.
 
 **Page ornaments** (`.orn-*`): a section at the foot of a page's view, only its
 heading and a **Add** `tog` until something is set, because few books use it.
