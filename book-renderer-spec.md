@@ -2513,18 +2513,19 @@ so nothing else on screen moves; otherwise the folios after the chapter move
 when the book is assembled. A display page held to one page (§4.16) always lands
 in place unless its zone, titles or anchors change. Whole chapters (an edit that
 reaches several, a chapter whose first page changed) are laid out nearest the
-pages in view first, each landing as it finishes, with a "Setting type… N pages"
-count at the pane's foot. Pages being laid out are never shown before they land.
-When every chapter is laid out again (a book's first build, a style change, a
-new version of the app) the pages show together once all are laid: a style
-change needs the new stylesheets, and a book landing a chapter at a time would
-grow and move under its reader. Until then the pages on screen stay up, every
-one dimmed after a style edit; a first build shows the count alone. A render
-with no edit behind it (a change on disk, a restore) dims nothing. Opening a
-book shows its cached pages before its first build arrives. The layout keeps
-going in a background tab. An update that arrives mid-render abandons that
-render and starts its own, so a run of edits costs one render after the last,
-not one per edit.
+pages in view first, with a "Setting type… N pages" count at the pane's foot.
+They land as each finishes; in a book that has blank pages they land together
+once all are laid. Pages being laid out are never shown before they land. When
+every chapter is laid out again (a book's first build, a style change, a new
+version of the app) the pages show together once all are laid: a style change
+needs the new stylesheets, and a book landing a chapter at a time would grow and
+move under its reader. Until then the pages on screen stay up, every one dimmed
+after a style edit; a first build shows the count alone. A render with no edit
+behind it (a change on disk, a restore) dims nothing. Opening a book shows its
+cached pages before its first build arrives. The layout keeps going in a
+background tab. An update that arrives mid-render abandons that render and
+starts its own, so a run of edits costs one render after the last, not one per
+edit.
 
 An illustration whose image is missing shows its placeholder (§4.10 item 8). In
 Write, a click on it moves the editor's cursor to its line, as any page click
