@@ -2499,21 +2499,33 @@ page size, margins, running headers, page numbers, verses, columns, and table of
 contents exactly as the print export (§7.7) will — the whole point of the live
 preview is that it is not an approximation.
 
-A re-render is staged over the pages on screen, which stay up but dimmed from
-the moment of the edit, with a "Setting type… N pages" count at the pane's foot
-(the first load shows the count alone); the new pages swap in at once when the
-book is assembled. The preview lays the book out a segment at a time, as export
-does (§5.4): each front or back matter section, part opening and chapter whose
-text, styles and printed page numbers are unchanged comes from the browser's
-cache (IndexedDB), so an edit to one chapter lays out that chapter, and the
-contents again only if its page numbers moved. Opening a book shows its cached
-pages before its first build arrives. The layout keeps going in a background
-tab. An update that arrives mid-render abandons that render and starts its own,
-so a run of edits costs one render after the last, not one per edit. An edit
-that changes one segment, laid out again to as many pages with the same zones,
-titles and anchors, swaps those pages' text into the pages on screen; no other
-page is rebuilt, so nothing on screen moves. A display page held to one page
-(§4.16) always qualifies unless its zone, titles or anchors change.
+The preview lays the book out a segment at a time, as export does (§5.4): each
+front or back matter section, part opening and chapter whose text, styles and
+printed page numbers are unchanged comes from the browser's cache (IndexedDB),
+so an edit to one chapter lays out that chapter, and the contents again only if
+its page numbers moved. An edit dims the pages from the edited one to its
+chapter's end, from the moment of the edit; the chapter's other pages and the
+other chapters stay as they are. Only the pages the edit moves are laid out
+again, from the edited page until the layout rejoins the old pages (a page
+ending where an old page ended), and they land in place. Laid out again to as
+many pages with the same zones, titles and anchors, they change no other page,
+so nothing else on screen moves; otherwise the folios after the chapter move
+when the book is assembled. A display page held to one page (§4.16) always lands
+in place unless its zone, titles or anchors change. Whole chapters (an edit that
+reaches several, a chapter whose first page changed) are laid out nearest the
+pages in view first, with a "Setting type… N pages" count at the pane's foot.
+They land as each finishes; in a book that has blank pages they land together
+once all are laid. Pages being laid out are never shown before they land. When
+every chapter is laid out again (a book's first build, a style change, a new
+version of the app) the pages show together once all are laid: a style change
+needs the new stylesheets, and a book landing a chapter at a time would grow and
+move under its reader. Until then the pages on screen stay up, every one dimmed
+after a style edit; a first build shows the count alone. A render with no edit
+behind it (a change on disk, a restore) dims nothing. Opening a book shows its
+cached pages before its first build arrives. The layout keeps going in a
+background tab. An update that arrives mid-render abandons that render and
+starts its own, so a run of edits costs one render after the last, not one per
+edit.
 
 An illustration whose image is missing shows its placeholder (§4.10 item 8). In
 Write, a click on it moves the editor's cursor to its line, as any page click

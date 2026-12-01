@@ -40,9 +40,9 @@ appTest({
         await first.evaluate((p) =>
           (globalThis as unknown as {
             BookPageMap: {
-              pageProblems(p: Element, n: number): { warn?: true }[];
+              pageProblems(p: Element[], n: number): { warn?: true }[];
             };
-          }).BookPageMap.pageProblems(p, 1).some((x) => x.warn)
+          }).BookPageMap.pageProblems([p], 1).some((x) => x.warn)
         ),
       )
     );
