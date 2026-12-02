@@ -502,7 +502,8 @@ pill, whatever the corner shape.
 - **Code row** (`codeRow`): a property no control claims. Its name sits in the
   label column in `--f-hivis` `--fs-sm` (cut short with an ellipsis, whole in
   the tooltip), its value in a full-width text field in `--f-hivis`, then the ×.
-  An edit commits on change.
+  An edit commits on change. "Any CSS property…" adds one whose name is a text
+  field too; nothing is written until both are filled.
 - **Add a setting** (`addRow`): always the last row of a section, never a `+` in
   a label. A ghost button spanning the row: a + icon and "Add a setting",
   `--muted`, hover wash, the red wash while its list is open. The list opens in

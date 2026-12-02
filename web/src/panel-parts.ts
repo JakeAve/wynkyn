@@ -1,7 +1,7 @@
 // web/src/panel-parts.ts — the style panel's Book parts tab (spec R1, R2, R4):
-// a detail view per part with one section per sub-element,
-// and Body text's own view (text, paragraphs, emphasis). Page furniture
-// parts are built in panel-furniture.ts.
+// a detail view per part with one section per style entry, its rows drawn
+// from the facet table (facets.ts). Page furniture parts are built in
+// panel-furniture.ts.
 import type { Metadata } from "../../metadata/types.ts";
 import {
   addable,
@@ -30,7 +30,6 @@ import {
   emphasisToggles,
   icon,
   makeView,
-  moreCss,
   pairStepper,
   removable,
   row,
@@ -63,8 +62,7 @@ export function buildPartsTab(ctx: PanelContext, part?: string): Node[] {
   const p = part ? bookParts(ctx.meta).find((x) => x.id === part) : undefined;
   if (!p) return pickTip();
   if (p.id === "folios" || p.id === "heads") return buildFurniture(ctx, p.id);
-  if (p.group === "custom") return isDetail(ctx, p);
-  return p.id === "body" ? bodyDetail(ctx, p) : detail(ctx, p);
+  return detail(ctx, p);
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -126,22 +124,6 @@ function clear(meta: Metadata, entry: StyleEntry, keys: string[]): void {
   if (live) { for (const k of keys) delete live[k]; }
 }
 
-// "More CSS" hands back every prop that has no control; swap those in.
-function replaceOthers(
-  meta: Metadata,
-  entry: StyleEntry,
-  controlled: string[],
-  next: Record<string, string>,
-): void {
-  const live = ensureProps(meta, entry);
-  for (const [k, v] of Object.entries(live)) {
-    if (typeof v === "string" && !controlled.includes(k) && !(k in next)) {
-      delete live[k];
-    }
-  }
-  Object.assign(live, next);
-}
-
 function footer(
   count: HTMLElement,
   onReset: () => void,
@@ -154,6 +136,9 @@ function footer(
 // ---- detail ----
 
 const LABELS: Record<string, string> = {
+  body: "Text",
+  paragraph: "Paragraphs",
+  em: "Emphasis",
   "verses.number": "Verse numbers",
   copyright: "Whole page",
   "copyright.isbn": "ISBN",
@@ -167,19 +152,6 @@ function labelOf(entry: StyleEntry, part: BookPart): string {
     return entry.kind === "page" ? "Whole page" : "Text";
   }
   return entry.label === "Everything" ? cap(entry.key) : entry.label;
-}
-
-// `{is}` classes are one-offs: a CSS box, no controls.
-function isDetail(ctx: PanelContext, part: BookPart): Node[] {
-  const { meta } = ctx;
-  const entry = catalogFor(meta).find((e) => e.key === part.keys[0])!;
-  const box = moreCss(`CSS for ${part.name}`, getProps(meta, entry), (next) => {
-    replaceOthers(meta, entry, [], next);
-    ctx.queueSave("is");
-  }, []);
-  box.open = true;
-  const where = applies(ctx, entry.key); // the header shows it
-  return where ? [box, where] : [box];
 }
 
 // The section's data-focus: the sub-element ("number"), or a flat type itself.
@@ -297,6 +269,11 @@ function facetSection(
   let syncs: Array<() => void> = [];
   const holder = el("div", "rows");
   const props = () => getProps(meta, entry);
+  // Paragraphs: Space and Both bring back the last space set, Indent and
+  // Both the last indent.
+  const p0 = props();
+  let indent = isZero(p0["text-indent"]) ? undefined : p0["text-indent"];
+  let space = isZero(p0["margin-top"]) ? "0.5lh" : p0["margin-top"]!;
   const secOf = (f: Facet): Section => f.section ?? entry.section;
   const save = (s: Section, alone = false) => {
     v.changed(s, alone);
@@ -320,10 +297,12 @@ function facetSection(
     save(secOf(f));
   };
   const isSet = (r: FacetRow) => () => {
-    if (r.prop) {
-      const now = props();
-      return [r.prop, ...r.also ?? []].some((p) => p in now);
+    const c = r.control;
+    const now = props();
+    if (c.type === "custom" && c.name === "separate") {
+      return "text-indent" in now || "margin-top" in now;
     }
+    if (r.prop) return [r.prop, ...r.also ?? []].some((p) => p in now);
     const p = rowPath(entry, r);
     if (!p) return false;
     return [p.at(-1)!, ...r.also ?? []].some((k) =>
@@ -370,6 +349,17 @@ function facetSection(
   }
 
   function fontPick(f: Facet, r: FacetRow): Node {
+    if (entry.key === "body") {
+      const ff = props()["font-family"];
+      const change = el("button", "where", "Change in Fonts");
+      change.onclick = () => ctx.go({ tab: "fonts", focus: ff ?? "body" });
+      return el(
+        "span",
+        "ctl",
+        el("span", "", ff ? meta.fonts?.[ff] ?? ff : "serif"),
+        change,
+      );
+    }
     const fonts = meta.fonts ?? {};
     const ff = props()["font-family"];
     const opts = [
@@ -446,7 +436,73 @@ function facetSection(
         ),
       );
     }
+    if (name === "language") return row(r.label, languageControl(ctx, v));
+    if (name === "emph") {
+      const now = props();
+      return row(
+        r.label,
+        seg(
+          [
+            { label: "Italic", value: "italic" },
+            { label: "Bold", value: "bold" },
+            { label: "Small caps", value: "smallcaps" },
+          ],
+          now["font-variant-caps"]?.includes("small-caps")
+            ? "smallcaps"
+            : ["bold", "700"].includes(now["font-weight"] ?? "")
+            ? "bold"
+            : "italic",
+          (s) => {
+            put(
+              meta,
+              entry,
+              "font-style",
+              s === "italic" ? "italic" : "normal",
+            );
+            put(meta, entry, "font-weight", s === "bold" ? "bold" : undefined);
+            put(
+              meta,
+              entry,
+              "font-variant-caps",
+              s === "smallcaps" ? "all-small-caps" : undefined,
+            );
+            save(entry.section);
+          },
+          "Emphasis style",
+        ),
+      );
+    }
+    if (name === "separate") {
+      const g = seg(
+        SEPS,
+        sepOf(),
+        (x) => {
+          put(meta, entry, "text-indent", x === "space" ? "0" : indent);
+          put(meta, entry, "margin-top", x === "indent" ? undefined : space);
+          save(entry.section);
+          draw();
+        },
+        "Separate paragraphs by",
+      );
+      // A stepper edit can turn one of the two off: the segment follows.
+      syncs.push(() => {
+        const now = sepOf();
+        g.querySelectorAll("[role=radio]").forEach((b, i) =>
+          b.setAttribute("aria-checked", String(SEPS[i]?.value === now))
+        );
+      });
+      return row(r.label, g);
+    }
     return null;
+  }
+
+  // An indent is on unless text-indent is 0 (unset inherits base.css's
+  // 1.5em); space is on when margin-top (in lines) isn't 0.
+  function sepOf(): Sep | undefined {
+    const p = props();
+    const i = p["text-indent"] === undefined || !isZero(p["text-indent"]);
+    const s = !isZero(p["margin-top"]);
+    return i && s ? "both" : i ? "indent" : s ? "space" : undefined;
   }
 
   function control(f: Facet, r: FacetRow): HTMLElement | null {
@@ -457,8 +513,29 @@ function facetSection(
         return custom(f, r, c.name);
       case "font":
         return row(r.label, fontPick(f, r));
-      case "stepper":
-        return row(r.label, stepper(stepOpts(f, r, c, r.label)));
+      case "stepper": {
+        const o = stepOpts(f, r, c, r.label);
+        if (f.id === "findent") {
+          o.placeholder = "1.5em";
+          o.onChange = (x) => {
+            indent = x;
+            return write(f, r)(x);
+          };
+        }
+        if (f.id === "between") {
+          o.value = isZero(o.value) ? undefined : o.value;
+          o.placeholder = space;
+          o.onChange = (x) => {
+            if (x && !isZero(x)) space = x;
+            return write(f, r)(x);
+          };
+        }
+        const sep = base.has("separate") ? sepOf() : undefined;
+        return row(r.label, stepper(o), {
+          hidden: (f.id === "findent" && sep === "space") ||
+            (f.id === "between" && sep === "indent"),
+        });
+      }
       case "pair":
         return row(
           r.label,
@@ -591,6 +668,13 @@ function facetSection(
     const ids = shown();
     const now = props();
     const rows: Node[] = ids.flatMap(facetRows);
+    if (base.has("separate")) {
+      rows.push(el(
+        "p",
+        "hint",
+        "The first paragraph after a title, drop cap or break always starts flush.",
+      ));
+    }
     for (const p of unclaimed(entry, ids, now)) {
       rows.push(v.mark(
         codeRow(p, now[p]!, (x) => {
@@ -624,7 +708,10 @@ function facetSection(
     el: section(label, focusOf(entry.key), [holder], applies(ctx, entry.key)),
     reset(): Section[] {
       const out: Section[] = [];
-      const keys = Object.keys(props());
+      // Body text's font belongs to the Fonts view; this one only links there.
+      const keys = Object.keys(props()).filter((k) =>
+        !(entry.key === "body" && k === "font-family")
+      );
       if (keys.length) {
         clear(meta, entry, keys);
         out.push(entry.section);
@@ -689,261 +776,9 @@ function languageControl(ctx: PanelContext, v: View): HTMLElement {
 }
 
 type Sep = "indent" | "space" | "both";
+const SEPS: Array<{ label: string; value: Sep }> = [
+  { label: "Indent", value: "indent" },
+  { label: "Space", value: "space" },
+  { label: "Both", value: "both" },
+];
 const isZero = (x: string | undefined) => !x || parseFloat(x) === 0;
-
-function bodyDetail(ctx: PanelContext, part: BookPart): Node[] {
-  const { meta } = ctx;
-  const catalog = new Map(catalogFor(meta).map((e) => [e.key, e]));
-  const body = catalog.get("body")!;
-  const para = catalog.get("paragraph")!;
-  const em = catalog.get("em")!;
-  const count = el("span", "from");
-  const recount = () =>
-    count.textContent = `${
-      plural(setCount(meta, part), "setting")
-    } in this book`;
-  let syncSep = () => {};
-  const v = makeView(ctx, () => {
-    recount();
-    syncSep();
-  });
-  const has = (entry: StyleEntry, ...ps: string[]) => () => {
-    const now = getProps(meta, entry);
-    return ps.some((p) => p in now);
-  };
-  const save = () => v.changed("elements");
-
-  // Text
-  const bp = getProps(meta, body);
-  const ff = bp["font-family"];
-  const change = el("button", "where", "Change in Fonts");
-  change.onclick = () => ctx.go({ tab: "fonts", focus: ff ?? "body" });
-  const text = section("Text", "text", [
-    row(
-      "Font",
-      el(
-        "span",
-        "ctl",
-        el("span", "", ff ? meta.fonts?.[ff] ?? ff : "serif"),
-        change,
-      ),
-    ),
-    v.mark(
-      row(
-        "Size",
-        stepper({
-          value: bp["font-size"],
-          placeholder: "12pt",
-          label: "Body text size",
-          onChange: (x) => {
-            put(meta, body, "font-size", x);
-            save();
-          },
-        }),
-      ),
-      has(body, "font-size"),
-    ),
-    v.mark(
-      // As every part's: a multiple of the size; base.css's 1.5 unset.
-      row(
-        "Line spacing",
-        stepper({
-          value: bp["line-height"],
-          placeholder: "1.5",
-          label: "Body text line spacing",
-          unit: "",
-          step: () => 0.05,
-          onChange: (x) => {
-            put(meta, body, "line-height", x);
-            save();
-          },
-        }),
-      ),
-      has(body, "line-height"),
-    ),
-    v.mark(
-      row(
-        "Alignment",
-        seg(
-          [
-            { label: "Justified", value: "justify" },
-            { label: "Left", value: "left" },
-          ],
-          bp["text-align"] ?? "left",
-          (a) => {
-            put(meta, body, "text-align", a);
-            save();
-          },
-          "Alignment",
-        ),
-      ),
-      has(body, "text-align"),
-    ),
-    v.mark(
-      row(
-        "Hyphenation",
-        switchInput("Hyphenation", bp["hyphens"] === "auto", (on) => {
-          put(meta, body, "hyphens", on ? "auto" : "manual");
-          save();
-        }),
-      ),
-      has(body, "hyphens"),
-    ),
-    v.mark(
-      row("Language", languageControl(ctx, v)),
-      () => meta.language !== undefined,
-    ),
-  ], el("span", "from", "Every page"));
-
-  // Paragraphs: an indent is on unless text-indent is 0 (unset inherits
-  // base.css's 1.5em); space is on when margin-top (in lines) isn't 0. Indent
-  // / Space / Both follow from the two; neither on selects nothing. Space and
-  // Both remember the last space set; Indent and Both the last indent.
-  const SEPS: Array<{ label: string; value: Sep }> = [
-    { label: "Indent", value: "indent" },
-    { label: "Space", value: "space" },
-    { label: "Both", value: "both" },
-  ];
-  const sepOf = (): Sep | undefined => {
-    const p = getProps(meta, para);
-    const i = p["text-indent"] === undefined || !isZero(p["text-indent"]);
-    const s = !isZero(p["margin-top"]);
-    return i && s ? "both" : i ? "indent" : s ? "space" : undefined;
-  };
-  const pp = getProps(meta, para);
-  let indent = isZero(pp["text-indent"]) ? undefined : pp["text-indent"];
-  let space = isZero(pp["margin-top"]) ? "0.5lh" : pp["margin-top"]!;
-  let sep = sepOf();
-  const indentRow = () =>
-    v.mark(
-      row(
-        "First-line indent",
-        stepper({
-          value: indent,
-          placeholder: "1.5em",
-          label: "First-line indent",
-          unit: "em",
-          onChange: (x) => {
-            indent = x;
-            put(meta, para, "text-indent", x);
-            save();
-          },
-        }),
-        { hidden: sep === "space" },
-      ),
-      has(para, "text-indent"),
-    );
-  const spaceRow = () =>
-    v.mark(
-      row(
-        "Space between",
-        stepper({
-          value: isZero(getProps(meta, para)["margin-top"]) ? undefined : space,
-          placeholder: "0.5lh",
-          label: "Space between paragraphs",
-          unit: "lh",
-          onChange: (x) => {
-            if (x && !isZero(x)) space = x;
-            put(meta, para, "margin-top", x);
-            save();
-          },
-        }),
-        { hidden: sep === "indent" },
-      ),
-      has(para, "margin-top"),
-    );
-  let iRow = indentRow();
-  let sRow = spaceRow();
-  const sepSeg = seg<Sep>(
-    SEPS,
-    sep,
-    (s) => {
-      sep = s;
-      put(meta, para, "text-indent", sep === "space" ? "0" : indent);
-      put(meta, para, "margin-top", sep === "indent" ? undefined : space);
-      const [a, b] = [indentRow(), spaceRow()];
-      iRow.replaceWith(a);
-      sRow.replaceWith(b);
-      [iRow, sRow] = [a, b];
-      save();
-    },
-    "Separate paragraphs by",
-  );
-  // A stepper edit can turn one of the two off: the segment follows.
-  syncSep = () => {
-    const now = sepOf();
-    sepSeg.querySelectorAll("[role=radio]").forEach((b, i) =>
-      b.setAttribute("aria-checked", String(SEPS[i]?.value === now))
-    );
-  };
-  const paraControlled = ["text-indent", "margin-top"];
-  const paragraphs = section("Paragraphs", "paragraphs", [
-    v.mark(
-      row("Separate by", sepSeg),
-      has(para, ...paraControlled),
-    ),
-    iRow,
-    sRow,
-    el(
-      "p",
-      "hint",
-      "The first paragraph after a title, drop cap or break always starts flush.",
-    ),
-    moreCss("More CSS for paragraphs", pp, (next) => {
-      replaceOthers(meta, para, paraControlled, next);
-      save();
-    }, paraControlled),
-  ], applies(ctx, "paragraph"));
-
-  // Emphasis
-  const ep = getProps(meta, em);
-  const emKeys = ["font-style", "font-weight", "font-variant-caps"];
-  const emphasis = section("Emphasis", "emphasis", [
-    v.mark(
-      row(
-        "Style",
-        seg(
-          [
-            { label: "Italic", value: "italic" },
-            { label: "Bold", value: "bold" },
-            { label: "Small caps", value: "smallcaps" },
-          ],
-          ep["font-variant-caps"]?.includes("small-caps")
-            ? "smallcaps"
-            : ["bold", "700"].includes(ep["font-weight"] ?? "")
-            ? "bold"
-            : "italic",
-          (s) => {
-            put(meta, em, "font-style", s === "italic" ? "italic" : "normal");
-            put(meta, em, "font-weight", s === "bold" ? "bold" : undefined);
-            put(
-              meta,
-              em,
-              "font-variant-caps",
-              s === "smallcaps" ? "all-small-caps" : undefined,
-            );
-            save();
-          },
-          "Emphasis style",
-        ),
-      ),
-      has(em, ...emKeys),
-    ),
-  ]);
-
-  recount();
-  return [
-    text,
-    paragraphs,
-    emphasis,
-    footer(count, () => {
-      clear(meta, body, ["font-size", "line-height", "text-align", "hyphens"]);
-      clear(meta, para, paraControlled);
-      clear(meta, em, emKeys);
-      ctx.queueSave("elements");
-      delete meta.language;
-      ctx.queueSave("language");
-      ctx.go({ tab: "parts", part: part.id });
-    }),
-  ];
-}
