@@ -80,6 +80,16 @@ Deno.test("splitBlocks: one chunk per top-level block; endnotes stay with theirs
     blocks[1],
     '<section id="b"><img src="i.png" alt=""><section id="c"></section></section>',
   );
+  assertEquals(
+    splitBlocks(
+      '<article class="bml"><div class="zone-body"><section id="a"></section>' +
+        '<aside class="notes"></aside><section id="b"></section></div></article>',
+    ),
+    [
+      '<section id="a"></section><aside class="notes"></aside>',
+      '<section id="b"></section>',
+    ],
+  );
 });
 
 Deno.test("toXhtml: void tags self-close; note anchors and notes get EPUB types", () => {

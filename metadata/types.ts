@@ -66,6 +66,7 @@ export interface StructureNumbering {
   show?: boolean;
   prefix?: string;
   suffix?: string;
+  "per-part"?: boolean; // chapters only: count afresh in each part (§4.7)
 }
 
 export interface PageNumbering {

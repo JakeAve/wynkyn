@@ -139,6 +139,7 @@ const LABELS: Record<string, string> = {
   body: "Text",
   paragraph: "Paragraphs",
   em: "Emphasis",
+  "zone-body": "Columns",
   "verses.number": "Verse numbers",
   copyright: "Whole page",
   "copyright.isbn": "ISBN",
@@ -238,7 +239,7 @@ function facetPaths(entry: StyleEntry, f: Facet): string[][] {
 
 // What an unset path switch shows: a book title above the first chapter is
 // opt-in; one page and the chapter number are on.
-const OFF_UNSET = new Set(["book-title"]);
+const OFF_UNSET = new Set(["book-title", "per-part"]);
 
 // What an unset stepper shows when nothing it inherits from sets the prop.
 const UNSET: Record<string, string> = {
@@ -249,6 +250,8 @@ const UNSET: Record<string, string> = {
   opacity: "100%",
   orphans: "2",
   widows: "2",
+  "column-count": "1",
+  "column-gap": "1em",
 };
 const INHERITED = new Set(["font-size", "line-height", "letter-spacing"]);
 

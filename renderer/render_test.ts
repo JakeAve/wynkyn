@@ -5,6 +5,7 @@ import {
   formatNumber,
   render as renderLined,
   renderSegments,
+  tocRows,
 } from "./render.ts";
 
 // Existing tests assert markup shape; data-line has its own test at the bottom.
@@ -956,9 +957,8 @@ Deno.test("renderSegments: a forced break-after below a section merges", () => {
 
 Deno.test("renderSegments: run-on chapters merge into the segment before", () => {
   const doc = parse(SEGMENT_BOOK);
-  const segs = renderSegments(doc, {
-    elements: { chapter: { "break-before": "auto" } },
-  });
+  const runOn = { elements: { chapter: { "break-before": "auto" } } };
+  const segs = renderSegments(doc, runOn);
   assertEquals(segs.map((s) => s.id), [
     "matter-half-title",
     "matter-copyright",
@@ -972,15 +972,48 @@ Deno.test("renderSegments: run-on chapters merge into the segment before", () =>
   const part = segs.find((s) => s.id === "one")!;
   assert(!part.html.includes("data-split-from"));
   assertEquals(part.ids, ["one", "thaw", "fnref-n1", "note-n1", "crossing"]);
-  assertEquals(joined(segs), joined(renderSegments(doc)));
+  assertEquals(
+    joined(segs),
+    renderLined(doc, runOn).replace(/^<article[^>]*>|<\/article>$/g, ""),
+  );
+  // A run never crosses zones: the preface keeps its own.
+  assertStringIncludes(
+    segs[3]!.html,
+    'class="matter matter-preface zone-front"',
+  );
   // Everything run on: the book is one segment, render() itself.
-  const one = renderSegments(doc, {
+  const all = {
     elements: {
       chapter: { "break-before": "avoid" },
       part: { "break-before": "auto" },
       matter: { "break-before": "auto" },
     },
-  });
+  };
+  const one = renderSegments(doc, all);
   assertEquals(one.length, 1);
-  assertEquals(one[0]!.html, renderLined(doc));
+  assertEquals(one[0]!.html, renderLined(doc, all));
+  // Each zone's sections share one wrapper, which carries the zone for them.
+  assertStringIncludes(
+    one[0]!.html,
+    '</div><div class="zone-body"><section class="chapter body-start" id="prelude"',
+  );
+  assertStringIncludes(one[0]!.html, '<section class="part" id="one"');
+});
+
+Deno.test("per-part chapter numbers restart in each part, in the text and the contents", () => {
+  const doc = parse(SEGMENT_BOOK);
+  const opts = {
+    numbering: { chapters: { style: "arabic" as const, "per-part": true } },
+  };
+  const numbers = [
+    ...render(doc, opts).matchAll(
+      /<section class="chapter[^"]*" id="([^"]*)"><div class="number">(\d+)/g,
+    ),
+  ].map((m) => `${m[1]} ${m[2]}`);
+  assertEquals(numbers, ["prelude 1", "thaw 1", "crossing 2"]);
+  assertEquals(
+    tocRows(doc, opts).filter((r) => r.cls.startsWith("toc-chapter"))
+      .map((r) => r.number),
+    ["1", "1", "2"],
+  );
 });

@@ -34,6 +34,7 @@ export type FacetId =
   | "between"
   | "emph"
   | "numerals"
+  | "perpart"
   | "show"
   | "notes"
   | "ornament"
@@ -238,26 +239,13 @@ const TABLE: Facet[] = [
     id: "columns",
     label: "Columns",
     group: "Layout",
-    // Fits nothing until Body text's columns land (feat/body-columns); they
-    // live on the page zone, not the entry, so they'd show on every block.
+    // Only the body zone's own entry: on a block, columns would split it
+    // alone, not let chapters flow through them (§4.5).
     kinds: [],
-    section: "elements",
     rows: [
-      {
-        label: "Columns",
-        path: ["elements", "zone-body", "column-count"],
-        control: stepper({ unit: "", step: 1 }),
-      },
-      {
-        label: "Gap",
-        path: ["elements", "zone-body", "column-gap"],
-        control: stepper({ unit: "pt" }),
-      },
-      {
-        label: "Rule",
-        path: ["elements", "zone-body", "column-rule"],
-        control: { type: "text" },
-      },
+      css("Columns", "column-count", stepper({ unit: "", step: 1 })),
+      css("Gap", "column-gap", stepper({ unit: "pt" })),
+      css("Rule", "column-rule", { type: "text" }),
     ],
   },
   {
@@ -426,6 +414,17 @@ const TABLE: Facet[] = [
         control: { type: "custom", name: "label" },
       },
     ],
+  },
+  {
+    id: "perpart",
+    label: "Restart each part",
+    kinds: ["block"],
+    section: "numbering",
+    rows: [{
+      label: "Restart each part",
+      path: ["numbering", "chapters", "per-part"],
+      control: on(true, false),
+    }],
   },
   {
     id: "show",

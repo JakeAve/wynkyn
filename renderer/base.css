@@ -165,8 +165,21 @@ section.matter-colophon p,
 :where(.bml .verses) {
   margin: 1em 0;
 }
+/* No line-height of its own: a raised number (`vertical-align: super`) would
+   otherwise deepen each verse's first line and put the columns' lines out of
+   step. */
 :where(.bml .verse .number) {
   padding-right: 0.3em;
+  line-height: 0;
+}
+/* Set in columns (`elements.zone-body`), a part's opener and a half-page
+   illustration cross them; a chapter's number stays in its column, as a
+   Bible's does. */
+:where(.bml .part) > .number,
+:where(.bml .part) > .title,
+:where(.bml .part) > .subtitle,
+:where(.bml .placement-half-page) {
+  column-span: all;
 }
 :where(.bml figure) {
   margin: 1em 0;
