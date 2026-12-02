@@ -2384,11 +2384,25 @@ Includes:
   select of its colors (with a chip of the color the text sets in now; Page
   numbers and Running heads have the Color select too), each "Inherited · …"
   first and followed by an "Add new font" / "Add new color" link to the Fonts or
-  Colors view; anything else is More CSS. And a Style row of Italic, Bold and
-  Underline toggles beside the case (any mix can be on; Page numbers and Running
-  heads have the same row), and Line spacing (Body text's is the same stepper):
-  a multiple of the size (`line-height: 1.2`) stepping by 0.05, showing the
-  spacing it inherits while unset.
+  Colors view. Each style entry has a kind (block, span, row or page) that picks
+  the settings it shows: block, Font, Size, Style, Align, Space above/below;
+  span, Font, Size, Style; row, Font, Size, Style, Space above/below; page, One
+  page (display pages only) and Position on page (the copyright page only, which
+  alone offers Line gap in Add), plus extras for named entries. Any setting the
+  book sets shows too. An "Add a setting" row lists the fitting settings not
+  shown, grouped, with a search and "Any CSS property…"; an added setting shows
+  inherited values greyed and writes nothing until changed. × removes every
+  property the setting owns in one undo step, and a property no setting claims
+  gets its own code row. Underline, Line spacing (a multiple of the size,
+  `line-height: 1.2`, stepping by 0.05) and Color live in Add and show whenever
+  set; Style is Italic and Bold beside the case, and Letter spacing appears
+  under it when the case is capitals or small caps. Chapter and part have an
+  Opener page entry (Sink; Start on: Run on, New page or Right-hand, lit at the
+  page's default when unset) whose Add offers only "Any CSS property…", since a
+  setting there styles the whole chapter; the title page and half title a Whole
+  page entry, and Illustration has Width and Space. Book parts have no More CSS;
+  Page numbers and Running heads keep theirs, with the same Style row and Line
+  spacing.
 - Chapter/part numbering style, prefix/suffix, show/hide
 - Running header/footer entries per margin box, odd/even
 - Note placement: footnotes vs. endnotes (§4.9)

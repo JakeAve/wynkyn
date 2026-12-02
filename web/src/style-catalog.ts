@@ -9,6 +9,7 @@ import {
   subSelector,
 } from "../../metadata/css-generator.ts";
 import { CLASS_NAME_RE } from "../../parser/types.ts";
+import type { FacetId, Kind } from "./facets.ts";
 import type {
   CssProps,
   FolioPosition,
@@ -23,7 +24,62 @@ export interface StyleEntry {
   path: string[]; // where the props object lives in Metadata
   section: "elements" | "is" | "numbering" | "running"; // queueSave key
   selector: string; // rendered CSS selector — .class tokens, descendant or `>`
+  kind: Kind;
+  extras?: FacetId[];
+  own?: FacetId[];
+  closed?: boolean;
 }
+
+type Facets = Pick<StyleEntry, "kind" | "extras" | "own" | "closed">;
+
+const ROW: Facets = { kind: "row", extras: ["showlevel", "indent"] };
+const SPAN: Facets = { kind: "span" };
+const PAGE: Facets = { kind: "page" };
+const OPENER: Facets = {
+  kind: "page",
+  own: ["sink", "starton"],
+  closed: true,
+};
+
+// design.md → Style entries. Unlisted keys are plain blocks.
+const FACETS_OF: Record<string, Facets> = {
+  body: { kind: "block", extras: ["hyphen", "language"] },
+  paragraph: { kind: "block", own: ["separate", "findent", "between"] },
+  em: { kind: "span", own: ["emph"] },
+  dropcap: SPAN, // base.css floats it: Align and Space do nothing
+  footnote: { kind: "block", extras: ["notes"] },
+  "half-title": PAGE,
+  "title-page": PAGE,
+  copyright: { kind: "page", extras: ["position"] },
+  dedication: PAGE,
+  colophon: PAGE,
+  "toc.entry": ROW,
+  "toc.toc-front": ROW,
+  "toc.toc-part": ROW,
+  "toc.toc-chapter": ROW,
+  "toc.toc-heading": ROW,
+  "toc.toc-back": ROW,
+  "toc.number": SPAN,
+  "toc.label": SPAN,
+  "toc.subtitle": SPAN,
+  "toc.page": SPAN,
+  "toc.leader": { kind: "span", own: ["leader", "font"] },
+  part: OPENER,
+  chapter: OPENER,
+  "part.number": { kind: "block", extras: ["numerals"] },
+  "chapter.number": { kind: "block", extras: ["numerals"] },
+  "chapter.book-title": { kind: "block", extras: ["show"] },
+  break: { kind: "block", extras: ["ornament"] },
+  quote: { kind: "block", extras: ["indent"] },
+  poem: { kind: "block", extras: ["indent"] },
+  pullquote: { kind: "block", extras: ["indent", "border"] },
+  sidebar: { kind: "block", extras: ["indent", "border"] },
+  "verses.number": { kind: "span", extras: ["raised"] },
+  // Width has no fit on a block; only the illustration takes it.
+  illustration: { kind: "block", own: ["width", "space"] },
+};
+
+const facetsOf = (key: string): Facets => FACETS_OF[key] ?? { kind: "block" };
 
 // [group, type, sub-elements (empty = flat type)]
 const ELEMENTS: Array<[string, string, string[]]> = [
@@ -31,7 +87,9 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ["Body text", "em", []],
   ["Body text", "dropcap", []],
   ["Body text", "footnote", []],
+  ["Half title", "half-title", []],
   ["Half title", "half-title", ["title"]],
+  ["Title page", "title-page", []],
   ["Title page", "title-page", [
     "title",
     "subtitle",
@@ -61,8 +119,11 @@ const ELEMENTS: Array<[string, string, string[]]> = [
     "page",
   ]],
   ["Foreword / preface / introduction", "prose-matter", ["title"]],
-  ["Part", "part", ["title", "number"]],
-  ["Chapter", "chapter", ["title", "number", "book-title"]],
+  // Openers read as on the page: the page box, then top to bottom.
+  ["Part", "part", []],
+  ["Part", "part", ["number", "title"]],
+  ["Chapter", "chapter", []],
+  ["Chapter", "chapter", ["book-title", "number", "title"]],
   ["Headings", "heading", []],
   ["Headings", "subheading", []],
   ["Epigraph", "epigraph", ["text", "attribution"]],
@@ -74,6 +135,7 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ["Verses", "verses", []],
   ["Verses", "verses", ["number"]],
   ["Columns", "columns", []],
+  ["Illustration", "illustration", []],
   ["Illustration", "illustration", ["caption"]],
   ["Colophon", "colophon", []],
   ["Appendix", "appendix", ["title"]],
@@ -95,6 +157,10 @@ const LABELS: Record<string, string> = {
   break: "Scene break",
   footnote: "Note text",
   em: "Emphasis",
+  part: "Opener page",
+  chapter: "Opener page",
+  "half-title": "Whole page",
+  "title-page": "Whole page",
 };
 
 function labelFor(sub: string): string {
@@ -110,14 +176,17 @@ const STATIC_CATALOG: StyleEntry[] = ELEMENTS.flatMap(([group, type, subs]) =>
       path: ["elements", type, sub],
       section: "elements" as const,
       selector: subSelector(selectorFor(type), `.${sub}`),
+      ...facetsOf(`${type}.${sub}`),
     }))
     : [{
       key: type,
       group,
-      label: group === titleCase(type) ? "Everything" : labelFor(type),
+      label: LABELS[type] ??
+        (group === titleCase(type) ? "Everything" : labelFor(type)),
       path: ["elements", type],
       section: "elements" as const,
       selector: selectorFor(type),
+      ...facetsOf(type),
     }]
 );
 
@@ -130,6 +199,7 @@ const PARAGRAPH: StyleEntry = {
   path: ["elements", "paragraph"],
   section: "elements",
   selector: ".bml p",
+  ...facetsOf("paragraph"),
 };
 
 const ZONES = [
@@ -154,6 +224,7 @@ function pageNumberEntries(metadata: Metadata): StyleEntry[] {
       path: ["numbering", "pages", "css"],
       section: "numbering",
       selector: boxes.join(", "),
+      ...SPAN,
     },
     ...ZONES.map(([zone, name]): StyleEntry => ({
       key: `numbering.pages.${zone}`,
@@ -162,6 +233,7 @@ function pageNumberEntries(metadata: Metadata): StyleEntry[] {
       path: ["numbering", "pages", zone, "css"],
       section: "numbering",
       selector: boxes.map((b) => `.pagedjs_${name}_page ${b}`).join(", "),
+      ...SPAN,
     })),
   ];
 }
@@ -199,6 +271,7 @@ const TOC_NESTED: StyleEntry[] = (["toc-part", "toc-chapter"] as const).flatMap(
       path: ["elements", "toc", level, sub],
       section: "elements" as const,
       selector: `.matter-toc .${level} .${sub}`,
+      ...SPAN,
     })),
 );
 
@@ -227,6 +300,7 @@ export function catalogFor(metadata: Metadata): StyleEntry[] {
     path: ["is", name],
     section: "is",
     selector: `.is-${name}`,
+    kind: "block",
   }));
   const i = STATIC_CATALOG.findLastIndex((e) => e.key.startsWith("toc.")) + 1;
   return [
@@ -254,6 +328,7 @@ function runningEntries(metadata: Metadata): StyleEntry[] {
     path: ["running"],
     section: "running",
     selector: `.pagedjs_margin-${area}`,
+    ...SPAN,
   }));
 }
 
@@ -290,7 +365,7 @@ export interface StyleStep {
 
 export interface PanelContext {
   meta: Metadata;
-  queueSave(key: keyof Metadata): void;
+  queueSave(key: keyof Metadata, alone?: boolean): void; // alone: its own undo step
   go(route: Route): void;
   preview: PreviewLink;
   sheetView: HTMLElement; // where the Publish view draws the signature
@@ -404,10 +479,6 @@ export function routeFor(key: string, metadata: Metadata): Route {
   if (type === "running") return { tab: "parts", part: "heads" };
   const part = bookParts(metadata).find((p) => p.keys.includes(key));
   if (!part) return { tab: "parts" };
-  if (part.id === "body") {
-    const focus = key === "em" ? "emphasis" : "paragraphs";
-    return { tab: "parts", part: "body", focus };
-  }
   if (part.group === "custom") return { tab: "parts", part: part.id };
   // chapter.number → "number"; a flat type (heading, quote) is its own block.
   return {
@@ -727,7 +798,10 @@ function sourceLabel(catalog: StyleEntry[], path: string[]): string {
   const same = (a: string[], b: string[]) => a.join("/") === b.join("/");
   const e = catalog.find((c) => same(c.path, path));
   if (e) {
-    if (e.label === "Everything") return e.group;
+    // A type's own box goes by its group: "Chapter", not "Opener page".
+    if (e.path.length === 2 && e.group === titleCase(e.path[1]!)) {
+      return e.group;
+    }
     return e.section === "elements" && e.path.length > 2
       ? `${e.group} ${e.label.toLowerCase()}`
       : e.label;

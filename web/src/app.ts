@@ -437,9 +437,12 @@ let undoUi: Undo | undefined;
 function saveMetadataSections(
   sections: Partial<Metadata>,
   record = true,
+  alone = false,
 ): void {
   if (record) {
+    if (alone) styleUndo.seal();
     styleUndo.record(sections, view ?? "");
+    if (alone) styleUndo.seal();
     undoUi?.refresh();
   }
   if ("page" in sections) {
@@ -487,7 +490,7 @@ function ensureConfigPanel(): Promise<ConfigPanel | null> {
         nav: $("style-nav"),
         sheetView: $("sheet-view"),
         metadata,
-        saveSections: saveMetadataSections,
+        saveSections: (s, alone) => saveMetadataSections(s, true, alone),
         onEdit: () => $("preview").dataset.stale = "",
         preview: previewLink($("preview"), styleCatalog),
         isNames: () => isNames,

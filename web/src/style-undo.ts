@@ -58,6 +58,11 @@ export class StyleUndo {
     this.#sealed = false;
   }
 
+  /** The next edit starts its own step, however soon it comes. */
+  seal(): void {
+    this.#sealed = true;
+  }
+
   canUndo = (): boolean => this.#done.length > 0;
   canRedo = (): boolean => this.#undone.length > 0;
 

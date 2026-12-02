@@ -37,8 +37,9 @@ Deno.test("a paragraph inside a chapter resolves to paragraph, not chapter", () 
     matchKey([["p"], ["chapter", "div"], ["bml", "div"]], catalog),
     "paragraph",
   );
-  // Any other unclassed element still falls back to the body.
-  assertEquals(matchKey([["span"], ["chapter"], ["bml"]], catalog), "body");
+  // Any other unclassed element falls back to the box around it.
+  assertEquals(matchKey([["span"], ["chapter"], ["bml"]], catalog), "chapter");
+  assertEquals(matchKey([["span"], ["bml"]], catalog), "body");
   assertEquals(matchKey([["em"], ["p"], ["bml"]], catalog), "em");
 });
 
@@ -57,6 +58,7 @@ Deno.test("matchPath lists every style under a click, the base under an {is} too
     ),
     [
       { key: "body", depth: 4 },
+      { key: "chapter", depth: 3 },
       { key: "pullquote", depth: 2 },
       { key: "paragraph", depth: 1 },
       { key: "em", depth: 0 },
@@ -65,7 +67,7 @@ Deno.test("matchPath lists every style under a click, the base under an {is} too
   assertEquals(
     matchPath([["p"], ["is-telegram", "div"], ["chapter"], ["bml"]], catalog)
       .map((m) => m.key),
-    ["body", "is.telegram", "paragraph"],
+    ["body", "chapter", "is.telegram", "paragraph"],
   );
 });
 
@@ -127,6 +129,13 @@ Deno.test("every catalog entry belongs to exactly one part", () => {
     "paragraph",
     "em",
   ]);
+  // The opener page first, then its parts as they read down the page.
+  assertEquals(parts.find((p) => p.id === "chapter")!.keys, [
+    "chapter",
+    "chapter.book-title",
+    "chapter.number",
+    "chapter.title",
+  ]);
   assertEquals(parts.at(-1)!.group, "custom");
   assertEquals(parts.slice(0, 2).map((p) => [p.id, p.group]), [
     ["folios", "furniture"],
@@ -147,20 +156,17 @@ Deno.test("routeFor sends folios and running heads to their furniture parts", ()
     tab: "parts",
     part: "heads",
   });
-  assertEquals(routeFor("paragraph", book), {
+  for (const key of ["paragraph", "em", "body"]) {
+    assertEquals(routeFor(key, book), {
+      tab: "parts",
+      part: "body",
+      focus: key,
+    });
+  }
+  assertEquals(routeFor("chapter", book), {
     tab: "parts",
-    part: "body",
-    focus: "paragraphs",
-  });
-  assertEquals(routeFor("em", book), {
-    tab: "parts",
-    part: "body",
-    focus: "emphasis",
-  });
-  assertEquals(routeFor("body", book), {
-    tab: "parts",
-    part: "body",
-    focus: "paragraphs",
+    part: "chapter",
+    focus: "chapter",
   });
   assertEquals(routeFor("chapter.number", book), {
     tab: "parts",
@@ -192,11 +198,11 @@ Deno.test("running heads get one catalog entry per margin area", () => {
 
 Deno.test("usedBy counts inherited body font as Body", () => {
   const body = usedBy(book, "body").map((u) => u.label);
-  // Every part has text that inherits the body font; Half title's only
-  // entry names display, so it is not listed.
+  // Every part has text that inherits the body font, Half title's whole page
+  // too, though its title names display.
   assertEquals(body.includes("Body text"), true);
   assertEquals(body.includes("Chapter opener"), true); // number inherits
-  assertEquals(body.includes("Half title"), false);
+  assertEquals(body.includes("Half title"), true);
   assertEquals(body.includes("Running heads"), true);
   assertEquals(body.includes("Page numbers"), false);
   assertEquals(usedBy(book, "display"), [
@@ -257,6 +263,11 @@ Deno.test("part and chapter sub-entries match their own children only", () => {
     "chapter.title",
   );
   assertEquals(matchKey([["title", "h1"], part, bml], catalog), "part.title");
+  // A title is its own entry, not the opener page around it.
+  assertEquals(
+    matchKey([["title", "h1"], chapter, bml], catalog),
+    "chapter.title",
+  );
   // A verse number in a chapter is a verse number.
   assertEquals(
     matchKey(

@@ -350,7 +350,8 @@
           a view heading, sections with small-caps labels, rows of label and
           control. A red dot marks a value this view set; an inherited value is
           muted and italic. A <code>toggle</code> keeps a hairline frame and
-          takes the red wash when pressed.</p>
+          takes the red wash when pressed. A book part's section ends each added setting and code row with a
+          ×, and closes with Add a setting.</p>
           <div class="demo">
             <div
               class="cell"><span class="cap">.tog</span><button type="button" class="tog" aria-pressed="false">Italic</button></div>
@@ -403,6 +404,35 @@
                       spellcheck="false">font-feature-settings: "onum";</textarea>
                     <p class="hint">Use the control above for font-size.</p>
                   </details>
+                </section>
+              </div>
+            </div>
+            <div class="panel surface">
+              <div
+                class="phead"><span class="crumb">Book parts</span><div class="vh-row"><h2>Chapter opener</h2></div></div>
+              <div class="pbody">
+                <section class="sec">
+                  <div class="sech">
+                    <h3>Title</h3>
+                  </div>
+                  <div
+                    class="row set"><span class="lbl">Space above</span><div class="ctl"><span class="st"><button type="button" aria-label="Decrease space above" tabindex="-1"><svg viewBox="0 0 16 16" class="i" aria-hidden="true"><path d="M4 8h8"></path></svg></button><input type="text" inputmode="decimal" aria-label="Space above" value="24"><select class="u" aria-label="Space above unit"><option>pt</option><option>mm</option><option>em</option></select><button type="button" aria-label="Increase space above" tabindex="-1"><svg viewBox="0 0 16 16" class="i" aria-hidden="true"><path d="M4 8h8M8 4v8"></path></svg></button></span></div></div>
+                  <div
+                    class="row"><span class="lbl">Space below</span><div class="ctl"><span class="st"><button type="button" aria-label="Decrease space below" tabindex="-1"><svg viewBox="0 0 16 16" class="i" aria-hidden="true"><path d="M4 8h8"></path></svg></button><input type="text" inputmode="decimal" aria-label="Space below" placeholder="12"><select class="u" aria-label="Space below unit"><option>pt</option><option>mm</option><option>em</option></select><button type="button" aria-label="Increase space below" tabindex="-1"><svg viewBox="0 0 16 16" class="i" aria-hidden="true"><path d="M4 8h8M8 4v8"></path></svg></button></span></div></div>
+                  <div
+                    class="row removable set"><span class="lbl">Indent</span><div class="ctl"><span class="st"><button type="button" aria-label="Decrease Indent" tabindex="-1"><svg viewBox="0 0 16 16" class="i" aria-hidden="true"><path d="M4 8h8"></path></svg></button><input type="text" inputmode="decimal" aria-label="Indent" value="10"><select class="u" aria-label="Indent unit"><option>mm</option><option>mm</option><option>em</option></select><button type="button" aria-label="Increase Indent" tabindex="-1"><svg viewBox="0 0 16 16" class="i" aria-hidden="true"><path d="M4 8h8M8 4v8"></path></svg></button></span></div><button type="button" class="rm" aria-label="Remove Indent" title="Remove"><svg viewBox="0 0 16 16" class="i" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"></path></svg></button></div>
+                  <div
+                    class="row removable set"
+                    title="font-feature-settings"><span class="lbl prop">font-feature-settings</span><div class="ctl"><input type="text" class="txt code" aria-label="font-feature-settings" spellcheck="false" value="&quot;onum&quot;"></div><button type="button" class="rm" aria-label="Remove font-feature-settings" title="Remove"><svg viewBox="0 0 16 16" class="i" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"></path></svg></button></div>
+                  <div
+                    class="row addrow"><button type="button" class="add" aria-haspopup="listbox" aria-expanded="false"><svg viewBox="0 0 16 16" class="i" aria-hidden="true"><path d="M4 8h8M8 4v8"></path></svg>Add a setting</button></div>
+                </section>
+                <section class="sec">
+                  <div class="sech">
+                    <h3>Number</h3>
+                  </div>
+                  <div
+                    class="row addrow"><button type="button" class="add" aria-haspopup="listbox" aria-expanded="true"><svg viewBox="0 0 16 16" class="i" aria-hidden="true"><path d="M4 8h8M8 4v8"></path></svg>Add a setting</button><div class="addpop"><input type="search" class="find" placeholder="Find a setting" aria-label="Find a setting" spellcheck="false"><ul role="listbox" aria-label="Add a setting"><li class="grp" aria-hidden="true">Type</li><li role="option" aria-selected="true">Line spacing</li><li role="option">Color</li><li role="option">Underline</li><li class="grp" aria-hidden="true">Layout</li><li role="option">Keep lines together</li><li role="option">Start on a new page</li><li role="option">Any CSS property…</li></ul></div></div>
                 </section>
               </div>
             </div>

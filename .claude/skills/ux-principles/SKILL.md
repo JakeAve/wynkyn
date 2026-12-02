@@ -9,7 +9,7 @@ description: Use when designing or changing how the editor behaves for its user 
 
 A hobby binder making a book or two, who does not know CSS and should not need
 to. Plain words ("Space between paragraphs"), steppers and toggles, raw CSS only
-behind a collapsed "More CSS" disclosure. The panel never hides power — it
+behind "Any CSS property…" in Add a setting. The panel never hides power — it
 orders it.
 
 ## The book is the interface
@@ -56,13 +56,14 @@ talk; the UI shows the names, not the nouns.
 | **Group** | A heading in the style nav | Front matter, Body, Back matter, Page furniture | `BookPart.group` |
 | **Book part** | A nav row; the middle column shows one | Title page, Body text, Chapter opener | `BookPart` |
 | **Style entry** | One styled thing: a metadata path and the selector it renders to; a section of its book part | Title, Subtitle, Author, Paragraph, Drop cap | `StyleEntry` |
-| **Facet** or **setting** | One or more CSS properties on a style entry, edited together with their controls | Size, Letter spacing, Columns (count, gap, rule) | (planned) |
+| **Facet** or **setting** | One or more CSS properties on a style entry, edited together with their controls | Size, Letter spacing, Columns (count, gap, rule) | `facets.ts` |
 
 - Always "book part", never "part" alone: **Part** is also the book's own
   division (`{part}`, "Part One"), and "Part opener" is a book part.
 - "Styles here" chips and "On N pages" name and count style entries.
-- Facets (planned): a style entry shows the facets it sets and a few featured
-  ones; "+ Add a setting" lists the rest. One table describes every facet, so a
+- Facets: a style entry has a kind (block, span, row, page) that picks its
+  featured settings; any setting the book sets also shows. "Add a setting" lists
+  the fitting rest. One table (`web/src/facets.ts`) describes every facet, so a
   new property is a row in it, not a new control in `panel-parts.ts`.
 
 ## The file stays the truth

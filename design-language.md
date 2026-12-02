@@ -374,8 +374,9 @@ slid in over an expanded view (`--shadow-pop`), and dialogs (`--shadow-dlg` over
 
 The sheet (`web/components.html`, built on the app's own CSS) shows each. They
 are built from `web/src/panel-controls.ts` primitives (`h`, `icon`, `stepper`,
-`seg`, `toggle`/`switchInput`, `select`, `row`, `section`, `moreCss`) and the
-shared CSS classes; this section is what each must look like.
+`seg`, `toggle`/`switchInput`, `select`, `row`, `section`, `removable`,
+`codeRow`, `addRow`, `moreCss`) and the shared CSS classes; this section is what
+each must look like.
 
 States, everywhere: **hover** `--hover` wash; **focus** 2px `--acc` ring offset
 1px (fields: border turns `--acc` plus a 1px `--acc` ring); **selected /
@@ -476,18 +477,37 @@ pill, whatever the corner shape.
   its add section. The Color row leads with `.ink-chip`, an `--h-sm` square of
   the color the text sets in now, inside a `--s-1` `--stock` paper ring and a
   hairline. Page numbers and Running heads have the same Color pick
-  (`colorPick`). Anything else goes in More CSS.
+  (`colorPick`). Anything else is a code row (book parts) or More CSS (Page
+  numbers, Running heads).
 - **Rows a view redraws** sit in a `.rows` holder (`display: contents`), so they
   keep the section's `--s-3` spacing like any other rows.
 - **Style row**: the part's Italic, Bold and Underline `toggle`s
   (`emphasisToggles`), then the case `seg` (`caseSeg`); each toggle stores one
   key and clears it when released, so any mix can be on. Page numbers and
-  Running heads have the same row.
+  Running heads have the same row; book parts drop Underline (a setting in Add)
+  and show a Letter spacing row under it while the case is capitals or small
+  caps.
 - **Tip line** (`tip`): a red ☞ in Fell before `--fs-sm` `--muted` text, for
   something to do or somewhere to go. A fact about a setting, a caption for the
   control beside it, a warning or a live status is a plain `.hint`.
 - **More CSS** (`moreCss`): a `details` whose summary is a chevron and "More CSS
-  for page numbers (n)" in `--fs-sm` `--muted`; the chevron turns 90° open.
+  for page numbers (n)" in `--fs-sm` `--muted`; the chevron turns 90° open. Page
+  numbers and Running heads only; book parts use code rows and Add.
+- **×** (`removable`): a `--h-sm` icon button in a third `--h-sm` column at the
+  row's end, `--muted`, hover wash; removes every value the row's setting owns.
+- **Code row** (`codeRow`): a property no control claims. Its name sits in the
+  label column in `--f-hivis` `--fs-sm` (cut short with an ellipsis, whole in
+  the tooltip), its value in a full-width text field in `--f-hivis`, then the ×.
+  An edit commits on change. "Any CSS property…" adds one whose name is a text
+  field too; nothing is written until both are filled.
+- **Add a setting** (`addRow`): always the last row of a section, never a `+` in
+  a label. A ghost button spanning the row: a + icon and "Add a setting",
+  `--muted`, hover wash, the red wash while its list is open. The list opens in
+  the flow below as a popover frame (§6.9): a search field (§6.3), then the
+  settings that fit under small-caps group labels, then "Any CSS property…"
+  last, which stays under any search. A `listbox`: focus stays in the search,
+  ↑/↓ move the red-washed pick, Enter takes it, Esc closes; the search filters
+  labels.
 
 **Page ornaments** (`.orn-*`): a section at the foot of a page's view, only its
 heading and a **Add** `tog` until something is set, because few books use it.
