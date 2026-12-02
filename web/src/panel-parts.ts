@@ -139,6 +139,7 @@ const LABELS: Record<string, string> = {
   body: "Text",
   paragraph: "Paragraphs",
   em: "Emphasis",
+  "zone-body": "Columns",
   "verses.number": "Verse numbers",
   copyright: "Whole page",
   "copyright.isbn": "ISBN",
@@ -338,15 +339,15 @@ function facetSection(
     s: Stepper,
     name: string,
   ): StepperOpts {
-    const key = r.prop ?? rowPath(entry, r)!.at(-1)!;
+    const key = r.prop!;
     return {
-      value: get(r) as string | undefined,
+      value: props()[key],
       placeholder: placeholder(key, s.unit),
       label: `${label} ${name.toLowerCase()}`,
       unit: s.unit,
       step: s.step ? () => s.step! : undefined,
       allowNegative: s.allowNegative,
-      onChange: write(f, r),
+      onChange: write(f, r, key),
     };
   }
 

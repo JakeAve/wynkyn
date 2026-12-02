@@ -43,11 +43,13 @@ const OPENER: Facets = {
 
 // design.md → Style entries. Unlisted keys are plain blocks.
 const FACETS_OF: Record<string, Facets> = {
-  body: { kind: "block", extras: ["hyphen", "language", "columns"] },
+  body: { kind: "block", extras: ["hyphen", "language"] },
   paragraph: { kind: "block", own: ["separate", "findent", "between"] },
   em: { kind: "span", own: ["emph"] },
   dropcap: SPAN, // base.css floats it: Align and Space do nothing
   footnote: { kind: "block", extras: ["notes"] },
+  // A font or size here would restyle every chapter and heading in the body.
+  "zone-body": { kind: "block", own: ["columns"], closed: true },
   "half-title": PAGE,
   "title-page": PAGE,
   copyright: { kind: "page", extras: ["position"] },
@@ -87,6 +89,7 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ["Body text", "em", []],
   ["Body text", "dropcap", []],
   ["Body text", "footnote", []],
+  ["Body text", "zone-body", []],
   ["Half title", "half-title", []],
   ["Half title", "half-title", ["title"]],
   ["Title page", "title-page", []],
@@ -431,7 +434,7 @@ const PARTS: Array<[string, string, BookPart["group"], string[]]> = [
   ["dedication", "Dedication", "front", ["dedication"]],
   ["contents", "Contents", "front", ["toc"]],
   ["prose", "Foreword, preface, introduction", "front", ["prose-matter"]],
-  ["body", "Body text", "body", ["body", "paragraph", "em"]],
+  ["body", "Body text", "body", ["body", "paragraph", "em", "zone-body"]],
   ["part", "Part opener", "body", ["part"]],
   ["chapter", "Chapter opener", "body", ["chapter"]],
   ["headings", "Headings", "body", ["heading", "subheading"]],

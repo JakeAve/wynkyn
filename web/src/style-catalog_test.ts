@@ -128,6 +128,7 @@ Deno.test("every catalog entry belongs to exactly one part", () => {
     "body",
     "paragraph",
     "em",
+    "zone-body",
   ]);
   // The opener page first, then its parts as they read down the page.
   assertEquals(parts.find((p) => p.id === "chapter")!.keys, [

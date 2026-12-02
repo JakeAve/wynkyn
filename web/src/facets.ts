@@ -239,26 +239,13 @@ const TABLE: Facet[] = [
     id: "columns",
     label: "Columns",
     group: "Layout",
-    // Body text's extra only: they live on the page zone (§4.5), not the
-    // entry, so on any other block they'd set the whole body's columns.
+    // Only the body zone's own entry: on a block, columns would split it
+    // alone, not let chapters flow through them (§4.5).
     kinds: [],
-    section: "elements",
     rows: [
-      {
-        label: "Columns",
-        path: ["elements", "zone-body", "column-count"],
-        control: stepper({ unit: "", step: 1 }),
-      },
-      {
-        label: "Gap",
-        path: ["elements", "zone-body", "column-gap"],
-        control: stepper({ unit: "em" }),
-      },
-      {
-        label: "Rule",
-        path: ["elements", "zone-body", "column-rule"],
-        control: { type: "text" },
-      },
+      css("Columns", "column-count", stepper({ unit: "", step: 1 })),
+      css("Gap", "column-gap", stepper({ unit: "pt" })),
+      css("Rule", "column-rule", { type: "text" }),
     ],
   },
   {
