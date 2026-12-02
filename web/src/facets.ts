@@ -60,6 +60,8 @@ export type Control =
       { label: string; value: string; icon?: string; aria?: string }
     >;
     unset?: string; // the option that stores nothing (what base.css does)
+    // What base.css does per entry key when nothing is set; every click stores.
+    shows?: Record<string, string>;
   }
   | { type: "switch"; on: Stored; off: Stored }
   | { type: "font" }
@@ -98,6 +100,9 @@ export interface FacetEntry {
   kind: Kind;
   extras?: FacetId[];
   own?: FacetId[]; // replaces FEATURED[kind]
+  // A setting here would style everything inside (an opener's chapter), so
+  // Add offers only Any CSS property….
+  closed?: boolean;
 }
 
 const ALL: Kind[] = ["block", "span", "row", "page"];
@@ -328,6 +333,8 @@ const TABLE: Facet[] = [
     label: "Line gap",
     group: "Page",
     kinds: ["page"],
+    // gap needs a flex box, and base.css makes only the copyright page one.
+    fits: (e) => e.key === "copyright",
     rows: [css("Line gap", "gap", stepper({ unit: "mm" }))],
   },
   // Extras: featured on named style entries only, never in Add.
@@ -476,10 +483,11 @@ const TABLE: Facet[] = [
     rows: [css("Start on", "break-before", {
       type: "seg",
       options: [
-        { label: "Any page", value: "auto" },
+        { label: "Run on", value: "auto" },
+        { label: "New page", value: "page" },
         { label: "Right-hand", value: "right" },
       ],
-      unset: "auto",
+      shows: { chapter: "page", part: "right" },
     })],
   },
 ];
@@ -530,6 +538,7 @@ function base(entry: FacetEntry): FacetId[] {
 // Grouped facets of the entry's kind, less any that would own a property the
 // entry's own or extra facets own (Space on paragraphs, Style on emphasis).
 function fitting(entry: FacetEntry): FacetId[] {
+  if (entry.closed) return [];
   const own = base(entry);
   const taken = new Set(own.flatMap((id) => declaredProps(FACETS[id])));
   return TABLE.filter((f) =>
@@ -581,6 +590,15 @@ export function addable(
     group,
     facets: left.filter((f) => f.group === group),
   })).filter((g) => g.facets.length);
+}
+
+// The option a seg shows lit: the stored value, else what nothing stores.
+export function segShown(
+  c: Extract<Control, { type: "seg" }>,
+  key: string,
+  cur: string | undefined,
+): string | undefined {
+  return cur ?? c.unset ?? c.shows?.[key];
 }
 
 // 55 of the books' 64 letter-spacing values sit on capitals or small caps,

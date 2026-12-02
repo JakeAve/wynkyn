@@ -8,6 +8,7 @@ import {
   type Kind,
   ownedProps,
   sectionFacets,
+  segShown,
   unclaimed,
 } from "./facets.ts";
 
@@ -30,7 +31,7 @@ const ENTRIES: FacetEntry[] = [
   { key: "toc.entry", kind: "row", extras: ["showlevel", "indent"] },
   { key: "toc.leader", kind: "span", own: ["leader", "font"] },
   { key: "verses.number", kind: "span", extras: ["raised"] },
-  { key: "chapter", kind: "page", own: ["sink", "starton"] },
+  { key: "chapter", kind: "page", own: ["sink", "starton"], closed: true },
 ];
 
 Deno.test("no property is owned by two facets of one entry", () => {
@@ -152,4 +153,34 @@ Deno.test("every property in the testdata books shows somewhere", async () => {
     walk(meta.elements ?? {}, ["elements"]);
     walk(meta.is ?? {}, ["is"]);
   }
+});
+
+Deno.test("Start on shows base.css's default and keeps a run-on chapter", () => {
+  const c = FACETS.starton.rows[0]!.control;
+  assert(c.type === "seg" && c.unset === undefined);
+  assertEquals(segShown(c, "chapter", undefined), "page");
+  assertEquals(segShown(c, "part", undefined), "right");
+  assertEquals(segShown(c, "chapter", "auto"), "auto");
+});
+
+Deno.test("an opener page's Add offers nothing; its set values are code rows", () => {
+  const opener: FacetEntry = {
+    key: "chapter",
+    kind: "page",
+    own: ["sink", "starton"],
+    closed: true,
+  };
+  const props = { "font-size": "12pt" };
+  const shown = sectionFacets(opener, props, {});
+  assertEquals(addable(opener, shown), []);
+  assertEquals(unclaimed(opener, shown, props), ["font-size"]);
+});
+
+Deno.test("Line gap fits the copyright page only", () => {
+  const ids = (key: string) =>
+    addable({ key, kind: "page" }, []).flatMap((g) =>
+      g.facets.map((f) => f.id)
+    );
+  assert(ids("copyright").includes("linegap"));
+  assertEquals(ids("dedication").includes("linegap"), false);
 });

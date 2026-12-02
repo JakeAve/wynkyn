@@ -13,6 +13,7 @@ import {
   ownedProps,
   rowPath,
   sectionFacets,
+  segShown,
   type Stepper,
   type Stored,
   unclaimed,
@@ -582,7 +583,7 @@ function facetSection(
         // A path seg always holds a choice, the first by default; a CSS one
         // clicked off goes back to inherited, or stores nothing for `unset`.
         const cur = get(r) as string | undefined;
-        const clears = !!r.prop && c.unset === undefined;
+        const clears = !!r.prop && c.unset === undefined && !c.shows;
         const inh = clears ? inheritedValue(meta, entry, r.prop!) : undefined;
         const note = (x: string | undefined) =>
           !x && inh
@@ -594,7 +595,8 @@ function facetSection(
         const set = write(f, r);
         const g = seg(
           c.options,
-          cur ?? c.unset ?? (r.path ? c.options[0]!.value : undefined),
+          segShown(c, entry.key, cur) ??
+            (r.path ? c.options[0]!.value : undefined),
           (x) => {
             const from = out.querySelector(".lbl .from");
             if (from) from.textContent = note(x);

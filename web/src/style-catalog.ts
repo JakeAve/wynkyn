@@ -27,14 +27,19 @@ export interface StyleEntry {
   kind: Kind;
   extras?: FacetId[];
   own?: FacetId[];
+  closed?: boolean;
 }
 
-type Facets = Pick<StyleEntry, "kind" | "extras" | "own">;
+type Facets = Pick<StyleEntry, "kind" | "extras" | "own" | "closed">;
 
 const ROW: Facets = { kind: "row", extras: ["showlevel", "indent"] };
 const SPAN: Facets = { kind: "span" };
 const PAGE: Facets = { kind: "page" };
-const OPENER: Facets = { kind: "page", own: ["sink", "starton"] };
+const OPENER: Facets = {
+  kind: "page",
+  own: ["sink", "starton"],
+  closed: true,
+};
 
 // design.md → Style entries. Unlisted keys are plain blocks.
 const FACETS_OF: Record<string, Facets> = {
