@@ -191,6 +191,10 @@ and upgraded like any other `page` key. Kept deliberately quiet:
 | structural sentinel band     | `--struct`                | a faint band, unchanged |
 | text the open edition skips  | `--off`                   | opacity .38             |
 
+Every tag is drawn alike, whatever its kind: `{title}`, `{epigraph}`, `{em}`,
+`{only: …}` all at the text's size with the name in `--syn-k`; no kind of tag
+shrinks or fades. Kinds show only in line cues (§8.2).
+
 The editor's CodeMirror theme reads these variables, so a theme switch needs no
 reconfigure. Ink's sage ~~`--syn-key`~~ and bronze ~~`--syn-slug`~~ are retired.
 

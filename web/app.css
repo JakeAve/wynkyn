@@ -1407,15 +1407,6 @@ body.typing #editor .pane-head {
   background-color: var(--struct);
   box-shadow: inset 0 1px 0 var(--line);
 }
-#editor[data-view="source"] .cm-line.cm-bml-field,
-#editor[data-view="source"] .cm-line.cm-bml-field * {
-  color: var(--muted);
-  font-weight: 400;
-  letter-spacing: .02em;
-}
-#editor[data-view="source"] .cm-line.cm-bml-field {
-  font-size: .75em; /* follows the writer's size */
-}
 #editor[data-view="source"] .cm-line.cm-bml-rail {
   box-shadow: inset 1px 0 0 var(--syn-p);
 }
@@ -1425,12 +1416,6 @@ body.typing #editor .pane-head {
 }
 #editor[data-view="source"] .cm-line.cm-bml-italic {
   font-style: italic;
-}
-#editor[data-view="source"] .cm-bml-wrap,
-#editor[data-view="source"] .cm-bml-wrap * {
-  color: var(--syn-p);
-  font-weight: 400;
-  opacity: .8;
 }
 #editor .cm-bml-it {
   color: var(--fg);
