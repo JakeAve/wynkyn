@@ -31,7 +31,6 @@ import {
   emphasisToggles,
   icon,
   makeView,
-  pairStepper,
   removable,
   row,
   section,
@@ -336,8 +335,8 @@ function facetSection(
     r: FacetRow,
     s: Stepper,
     name: string,
-    key = r.prop!,
   ): StepperOpts {
+    const key = r.prop!;
     return {
       value: props()[key],
       placeholder: placeholder(key, s.unit),
@@ -537,14 +536,6 @@ function facetSection(
             (f.id === "between" && sep === "indent"),
         });
       }
-      case "pair":
-        return row(
-          r.label,
-          pairStepper(
-            stepOpts(f, r, c.a, "Space above"),
-            stepOpts(f, r, c.b, "Space below", r.also![0]),
-          ),
-        );
       case "color":
         return row(
           r.label,

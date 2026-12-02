@@ -3039,34 +3039,6 @@ body.typing #editor .pane-head {
   width: 100%;
   font: var(--fs-sm) var(--f-hivis);
 }
-/* Pair stepper (pairStepper): two compact steppers, an arrow for each label. */
-#config-overlay .pair {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: var(--s-3);
-}
-#config-overlay .pair .half {
-  display: inline-flex;
-  align-items: center;
-  color: var(--muted);
-}
-/* small enough that the pair still fits beside a × */
-#config-overlay .pair .st button {
-  width: var(--s-5);
-  padding: 0;
-}
-#config-overlay .pair :is(.half, .st button) > svg.i {
-  width: var(--s-5);
-}
-#config-overlay .pair .st input {
-  width: var(--h-sm);
-  padding: 0;
-  font-size: var(--fs-sm);
-}
-#config-overlay .pair .st select.u {
-  margin-left: 0;
-  padding: 0 var(--s-1);
-}
 #config-overlay .spec {
   font-size: var(--fs-h);
   line-height: 1;

@@ -52,8 +52,6 @@ export interface Stepper {
 
 export type Control =
   | ({ type: "stepper" } & Stepper)
-  // Two steppers in one row: the first writes `prop`, the second `also[0]`.
-  | { type: "pair"; a: Stepper; b: Stepper }
   | {
     type: "seg";
     options: Array<
@@ -171,16 +169,18 @@ const TABLE: Facet[] = [
     label: "Space above/below",
     group: "Spacing",
     kinds: ["block", "row"],
-    rows: [{
-      label: "Space above/below",
-      prop: "margin-top",
-      also: ["margin-bottom"],
-      control: {
-        type: "pair",
-        a: { unit: "pt", allowNegative: true },
-        b: { unit: "pt", allowNegative: true },
-      },
-    }],
+    rows: [
+      css(
+        "Space above",
+        "margin-top",
+        stepper({ unit: "pt", allowNegative: true }),
+      ),
+      css(
+        "Space below",
+        "margin-bottom",
+        stepper({ unit: "pt", allowNegative: true }),
+      ),
+    ],
   },
   {
     id: "line",

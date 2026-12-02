@@ -374,9 +374,9 @@ slid in over an expanded view (`--shadow-pop`), and dialogs (`--shadow-dlg` over
 
 The sheet (`web/components.html`, built on the app's own CSS) shows each. They
 are built from `web/src/panel-controls.ts` primitives (`h`, `icon`, `stepper`,
-`seg`, `toggle`/`switchInput`, `select`, `row`, `section`, `pairStepper`,
-`removable`, `codeRow`, `addRow`, `moreCss`) and the shared CSS classes; this
-section is what each must look like.
+`seg`, `toggle`/`switchInput`, `select`, `row`, `section`, `removable`,
+`codeRow`, `addRow`, `moreCss`) and the shared CSS classes; this section is what
+each must look like.
 
 States, everywhere: **hover** `--hover` wash; **focus** 2px `--acc` ring offset
 1px (fields: border turns `--acc` plus a 1px `--acc` ring); **selected /
@@ -493,10 +493,6 @@ pill, whatever the corner shape.
 - **More CSS** (`moreCss`): a `details` whose summary is a chevron and "More CSS
   for page numbers (n)" in `--fs-sm` `--muted`; the chevron turns 90° open. Page
   numbers and Running heads only; book parts use code rows and Add.
-- **Space above/below** (`pairStepper`): one row, two compact steppers side by
-  side that never wrap, each led by a `--muted` ↑ or ↓ arrow standing for its
-  label (named in its tooltip and aria-label). The label fits the 8.5rem column
-  beside the dot.
 - **×** (`removable`): a `--h-sm` icon button in a third `--h-sm` column at the
   row's end, `--muted`, hover wash; removes every value the row's setting owns.
 - **Code row** (`codeRow`): a property no control claims. Its name sits in the

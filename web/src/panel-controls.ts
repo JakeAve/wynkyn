@@ -26,8 +26,6 @@ const ICONS = {
   reset: '<path d="M3.5 7.5a4.5 4.5 0 1 1 1.3 3.2"/><path d="M3.5 3.5v4h4"/>',
   info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.5v3.5M8 5.2v.1"/>',
   x: '<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>',
-  up: '<path d="M8 13V3.5M4.5 7 8 3.5 11.5 7"/>',
-  down: '<path d="M8 3v9.5M4.5 9 8 12.5 11.5 9"/>',
 };
 
 export function icon(name: keyof typeof ICONS): SVGSVGElement {
@@ -542,14 +540,6 @@ export function moreCss(
     hint,
   );
   return d;
-}
-
-// Two compact steppers in one control cell, an arrow standing for each one's
-// label (Space above/below), so the pair fits the column beside a ×.
-export function pairStepper(a: StepperOpts, b: StepperOpts): HTMLElement {
-  const one = (o: StepperOpts, arrow: "up" | "down") =>
-    h("span", { class: "half", title: o.label }, icon(arrow), stepper(o));
-  return h("span", { class: "pair" }, one(a, "up"), one(b, "down"));
 }
 
 // The × at a row's end: removes the setting the row shows.
