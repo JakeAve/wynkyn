@@ -67,7 +67,8 @@ const EPUB_CSS = `
 `;
 
 /** The article's top-level children, each as one HTML string. A block's
- * endnotes (`aside.notes`, a top-level sibling in render()) stay with it. */
+ * endnotes (`aside.notes`, a top-level sibling in render()) stay with it; the
+ * zone wrapper of a run of sections (render.ts `runsOf`) splits into them. */
 export function splitBlocks(html: string): string[] {
   const body = html.slice(
     html.indexOf(">") + 1,
@@ -84,7 +85,9 @@ export function splitBlocks(html: string): string[] {
       const end = m.index! + whole.length;
       const chunk = body.slice(start, end);
       start = end;
-      if (chunk.startsWith('<aside class="notes') && chunks.length) {
+      if (chunk.startsWith('<div class="zone-')) {
+        chunks.push(...splitBlocks(`${chunk.slice(0, -6)}</article>`));
+      } else if (chunk.startsWith('<aside class="notes') && chunks.length) {
         chunks[chunks.length - 1] += chunk;
       } else chunks.push(chunk);
     }
