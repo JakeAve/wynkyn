@@ -44,7 +44,8 @@ export interface ConfigPanelOptions {
   nav: HTMLElement; // the left column
   sheetView: HTMLElement; // the right column in publish mode
   metadata: Metadata;
-  saveSections(sections: Partial<Metadata>): void; // every edit; the app debounces
+  // every edit; the app debounces. `alone`: its own undo step, never grouped.
+  saveSections(sections: Partial<Metadata>, alone?: boolean): void;
   onEdit(): void; // an edit is made; saveSections follows at once
   preview: PreviewLink;
   isNames(): string[]; // `{is}` classes the manuscript uses
@@ -144,7 +145,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
   let meta = structuredClone(opts.metadata);
 
   // Hands the edited section to saveSections.
-  function queueSave(key: keyof Metadata): void {
+  function queueSave(key: keyof Metadata, alone = false): void {
     opts.onEdit();
     const sections: Record<string, unknown> = {};
     // ?? null: defensive fallback for a section the user emptied out to
@@ -181,7 +182,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
         Object.entries(sections.is).filter(([, p]) => Object.keys(p).length),
       );
     }
-    opts.saveSections(sections as Partial<Metadata>);
+    opts.saveSections(sections as Partial<Metadata>, alone);
     renderNav(true); // the "N set" counts follow the edit
   }
   let onPages: (() => void) | null = null; // the open view's redraw, if any

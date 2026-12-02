@@ -477,13 +477,16 @@ pill, whatever the corner shape.
   its add section. The Color row leads with `.ink-chip`, an `--h-sm` square of
   the color the text sets in now, inside a `--s-1` `--stock` paper ring and a
   hairline. Page numbers and Running heads have the same Color pick
-  (`colorPick`). Anything else goes in More CSS.
+  (`colorPick`). Anything else is a code row (book parts) or More CSS (Page
+  numbers, Running heads).
 - **Rows a view redraws** sit in a `.rows` holder (`display: contents`), so they
   keep the section's `--s-3` spacing like any other rows.
 - **Style row**: the part's Italic, Bold and Underline `toggle`s
   (`emphasisToggles`), then the case `seg` (`caseSeg`); each toggle stores one
   key and clears it when released, so any mix can be on. Page numbers and
-  Running heads have the same row.
+  Running heads have the same row; book parts drop Underline (a setting in Add)
+  and show a Letter spacing row under it while the case is capitals or small
+  caps.
 - **Tip line** (`tip`): a red ☞ in Fell before `--fs-sm` `--muted` text, for
   something to do or somewhere to go. A fact about a setting, a caption for the
   control beside it, a warning or a live status is a plain `.hint`.

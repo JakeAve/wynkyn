@@ -32,3 +32,16 @@ Deno.test("style undo: steps, grouping, redo and what disk holds", () => {
   u.reset({} as Metadata);
   assertEquals(u.canUndo(), false);
 });
+
+Deno.test("style undo: a sealed edit is its own step, however soon", () => {
+  const u = new StyleUndo();
+  u.reset({} as Metadata);
+  u.record({ elements: { a: { x: "1" } } }, "parts", 0);
+  u.seal();
+  u.record({ elements: {} }, "parts", 10);
+  u.seal();
+  u.record({ elements: { b: {} } }, "parts", 20);
+  const meta = { elements: { b: {} } } as Metadata;
+  assertEquals(u.undo(meta)!.sections, { elements: {} });
+  assertEquals(u.undo(meta)!.sections, { elements: { a: { x: "1" } } });
+});

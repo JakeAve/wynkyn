@@ -360,7 +360,7 @@ export interface StyleStep {
 
 export interface PanelContext {
   meta: Metadata;
-  queueSave(key: keyof Metadata): void;
+  queueSave(key: keyof Metadata, alone?: boolean): void; // alone: its own undo step
   go(route: Route): void;
   preview: PreviewLink;
   sheetView: HTMLElement; // where the Publish view draws the signature

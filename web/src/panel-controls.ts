@@ -57,7 +57,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 // A view's "set" dots follow the values live: every write re-checks every mark.
 export interface View {
   mark(r: HTMLElement, isSet: () => boolean): HTMLElement;
-  changed(section: keyof Metadata): void;
+  changed(section: keyof Metadata, alone?: boolean): void;
 }
 
 // A row that was redrawn away (no longer in the document) drops out on the
@@ -72,8 +72,8 @@ export function makeView(ctx: PanelContext, after = () => {}): View {
       paint([r, isSet]);
       return r;
     },
-    changed(section) {
-      ctx.queueSave(section);
+    changed(section, alone) {
+      ctx.queueSave(section, alone);
       marks = marks.filter(([r]) => r.isConnected);
       marks.forEach(paint);
       after();
