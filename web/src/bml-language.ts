@@ -1,7 +1,7 @@
 // web/src/bml-language.ts — CodeMirror 6 language support for BML (spec §3.2):
 // sentinels, slugs, key/value pairs, comments, escapes, hard line breaks.
 // A stream parser suffices because a sentinel never spans lines. Line
-// decorations on top style sentinels by kind (structural, field, block, wrap).
+// decorations on top style sentinels by kind (structural, block, wrap).
 import {
   HighlightStyle,
   StreamLanguage,
@@ -136,12 +136,10 @@ const NEXT_KIND: Record<string, LineKind> = {
 // A `%%` line made only of box-drawing characters (U+2500–U+257F).
 export const RULE_RE = /^%%\s*[─-╿]+\s*$/;
 
-// One rule, by closing form (§3.2.3): a nesting-close sentinel is a struct,
-// an explicit-close pair is a rail, and every other sentinel line — fields,
-// markers, point sentinels — is a field.
+// By closing form (§3.2.3): a nesting-close sentinel is a struct and an
+// explicit-close pair is a rail. Every other tag is drawn like any tag.
 export type LineKind =
   | "struct" // {matter} / {part} / {chapter}
-  | "field" // {title}, {author}, {heading}, {break}, … — small and muted
   | "rail" // inside a block pair, tags inclusive
   | "strong" // the line after {title} / {heading} / {subheading}
   | "italic" // the line after {subtitle}
@@ -170,7 +168,6 @@ export function classifyLines(lines: string[]): LineKind[][] {
     }
     if (t) {
       if (!t.closing && STRUCTURAL.has(t.name)) kinds.push("struct");
-      else if (!BLOCKS.has(t.name)) kinds.push("field");
       next = t.closing ? null : NEXT_KIND[t.name] ?? null;
       if (BLOCKS.has(t.name)) {
         if (!t.closing) open.push(t.name);
@@ -294,7 +291,6 @@ const lineDeco = (kind: LineKind) =>
   Decoration.line({ class: `cm-bml-${kind}` });
 const LINE_DECOS = {
   struct: lineDeco("struct"),
-  field: lineDeco("field"),
   rail: lineDeco("rail"),
   strong: lineDeco("strong"),
   italic: lineDeco("italic"),
