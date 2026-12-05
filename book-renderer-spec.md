@@ -1421,7 +1421,8 @@ key (`title-page → author → text-indent`) still overrides the section.
 
   "verses": {
     "font-size": "10pt",
-    "number": { "font-size": "7pt", "vertical-align": "super" }
+    "number": { "font-size": "7pt", "vertical-align": "super" },
+    "verse": { "margin-top": "0.25lh" }
   },
 
   "illustration": {
@@ -1478,6 +1479,12 @@ Notes on specific keys:
 - `verses.number` styles the auto-assigned verse numbers; `illustration.caption`
   styles the caption line. A verse number takes no line height of its own, so a
   raised one (`vertical-align: super`) leaves the line spacing even.
+- `verses.verse` styles each verse (`.verses .verse`). Its `margin-top`, in `lh`
+  units like `paragraph`'s, is the space between verses (`"0.25lh"`); the first
+  verse of a block stays tight, and a verse that opens a page or column takes no
+  space. Unset, verses sit line on line: `paragraph` spacing never reaches them,
+  and the space around the whole block is `verses`'s own `margin-top` and
+  `margin-bottom`.
 - `zone-body` (and `zone-front`, `zone-back`) styles a zone's text block: the
   body's chapters and parts, or the front or back matter. Its usual keys are
   `column-count`, `column-gap` and `column-rule`, which set the body in columns
