@@ -256,6 +256,8 @@ chromeTest({
         "",
         "{verses: v}",
         "A verse.",
+        "",
+        "Another.",
         "{/verses}",
         "",
         "{columns: 2}",
@@ -270,7 +272,10 @@ chromeTest({
       generateDomCSS({
         elements: {
           // Before `part` and `verses`, so order alone can't save them.
-          verses: { number: { "font-size": "7px" } },
+          verses: {
+            number: { "font-size": "7px" },
+            verse: { "margin-top": "5px" },
+          },
           chapter: { title: { color: "rgb(0, 0, 255)" } },
           part: {
             title: { color: "rgb(255, 0, 0)" },
@@ -294,6 +299,9 @@ chromeTest({
         verseNumber: `${cs(".verse .number").fontSize} ${
           cs(".verse .number").letterSpacing
         }`,
+        verses: [...document.querySelectorAll(".verse")].map((v) =>
+          getComputedStyle(v).marginTop
+        ),
         author: cs(".author").textIndent,
         dedication: cs(".matter-dedication p").textIndent,
         dropcap: `${cs(".dropcap").float} ${cs(".dropcap").paddingRight}`,
@@ -311,6 +319,7 @@ chromeTest({
       partTitle: "rgb(255, 0, 0)",
       chapterTitle: "rgb(0, 0, 255)", // the part's red stays on the part
       verseNumber: "7px normal", // no chapter or part number styles
+      verses: ["0px", "5px"], // space between verses, the first tight
       author: "13px", // a line's own key beats display matter's inherit
       dedication: "0px", // display matter ignores the paragraph indent
       dropcap: "none 3px",
