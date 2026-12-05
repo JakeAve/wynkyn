@@ -140,7 +140,6 @@ const LABELS: Record<string, string> = {
   paragraph: "Paragraphs",
   em: "Emphasis",
   "zone-body": "Columns",
-  "verses.verse": "Each verse",
   "verses.number": "Verse numbers",
   copyright: "Whole page",
   "copyright.isbn": "ISBN",

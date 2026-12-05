@@ -159,6 +159,8 @@ const LABELS: Record<string, string> = {
   pullquote: "Pull quote",
   dropcap: "Drop cap",
   break: "Scene break",
+  verses: "Verse block",
+  verse: "Verses",
   footnote: "Note text",
   em: "Emphasis",
   part: "Opener page",
