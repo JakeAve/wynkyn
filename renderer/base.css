@@ -70,6 +70,12 @@ section.matter-colophon p,
 .bml .verse {
   margin-top: 0;
 }
+/* A book's `verses.verse` margin-top is the space between verses (§4.5).
+   Paged.js gives each page its own copy of the block, so this also clears the
+   verse that opens a page. */
+.bml .verses > .verse:first-child {
+  margin-top: 0;
+}
 /* Nor does a paragraph that starts a page: it is the first child down the
    page's own copy of the tree (in a chapter, or a chapter in a part / a quote).
    Paged.js already unsets the margin on one continued from the page before. */

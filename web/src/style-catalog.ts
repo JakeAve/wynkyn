@@ -76,6 +76,7 @@ const FACETS_OF: Record<string, Facets> = {
   poem: { kind: "block", extras: ["indent"] },
   pullquote: { kind: "block", extras: ["indent", "border"] },
   sidebar: { kind: "block", extras: ["indent", "border"] },
+  "verses.verse": { kind: "block", own: ["between"] },
   "verses.number": { kind: "span", extras: ["raised"] },
   // Width has no fit on a block; only the illustration takes it.
   illustration: { kind: "block", own: ["width", "space"] },
@@ -136,7 +137,7 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ["Blocks", "poem", []],
   ["Blocks", "sidebar", []],
   ["Verses", "verses", []],
-  ["Verses", "verses", ["number"]],
+  ["Verses", "verses", ["verse", "number"]],
   ["Columns", "columns", []],
   ["Illustration", "illustration", []],
   ["Illustration", "illustration", ["caption"]],
