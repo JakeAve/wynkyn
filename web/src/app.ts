@@ -32,6 +32,7 @@ import {
 } from "./preview.ts";
 import type { ServerMessage } from "../../server/pipeline.ts";
 import { cacheId, loadCachedRender, untokenImages } from "./preview-cache.ts";
+import { installPerfLog, measure } from "./perf.ts";
 import {
   formatProblem,
   type PageProblem,
@@ -255,8 +256,10 @@ let switcher: Switcher; // the crumb and the book/edition switcher, from main
 let versions: Versions | undefined; // History, once a book is open
 
 function onDocChanged(text: string, line: number): void {
+  const t0 = performance.now();
   if (mode === "write" && !versions?.at()) staleFrom($("preview"), line);
   else $("preview").dataset.stale = ""; // dimmed until the render catches up
+  measure("keystroke: dim stale pages", t0, undefined, 16);
   clearTimeout(parseTimer);
   parseTimer = setTimeout(() => reparse(text), PARSE_DEBOUNCE_MS);
   sync.editManuscript(text);
@@ -359,11 +362,15 @@ function refreshTree(doc: BmlDocument): void {
 // Spec §7.3.
 function followCursor(line: number): void {
   if (!editor) return;
+  const t0 = performance.now();
   markEdited($("preview"), mode === "write" && !versions?.at() ? line : null);
+  const t1 = performance.now();
+  measure("cursor: outline in preview", t0, undefined, 16);
   const lines = editor.state.doc.toString().split("\n");
   noteImageDpi(lines, line);
   showStats(lines, line);
   const keys = styleKeysAt(lines, line);
+  measure("cursor: stats and style chip", t1, undefined, 16);
   const cat = styleCatalog();
   const entry = keys.map((k) => cat.find((e) => e.key === k)).find((e) => e);
   const btn = $("style-here") as HTMLButtonElement;
@@ -858,6 +865,7 @@ const createManuscript = installCreateBook({
 });
 
 async function main(): Promise<void> {
+  installPerfLog();
   backend = await connect();
   let skipped: string[];
   [{ books, skipped }, libId] = await Promise.all([
@@ -1145,10 +1153,12 @@ async function main(): Promise<void> {
   };
   // Everything that reads the pages, once a layout is on screen.
   const afterLayout = () => {
+    const t0 = performance.now();
     refreshPageIndicator();
     configPanel?.pagesChanged();
     followCursor(cursorLine);
     textView.refresh();
+    measure("preview: after layout", t0, undefined, 16);
   };
   // A painted layout is the buffer's only while the buffer is the text it
   // was built from (`version`): a late push of an older version, or edits
@@ -1190,6 +1200,7 @@ async function main(): Promise<void> {
     clearStale(previewEl);
     behind = null;
     // None: the pages clear, and the book's first build paints when it lands.
+    const t0 = performance.now();
     if (cached) restoreCachedRender(cached, previewEl, cached.imageUrl);
     else clearPreview(previewEl);
     showPageProblems(cached?.render.problems ?? []);
@@ -1198,11 +1209,24 @@ async function main(): Promise<void> {
       setPageTurns(editor, pageTurns(previewEl));
     }
     countLayout();
+    if (cached) {
+      measure(
+        "open: show cached pages",
+        t0,
+        `${cached.segments.length} segments`,
+      );
+    }
   };
   // Restore before opening the socket so the previous render is on screen
   // when the first update lands, instead of a blank preview. Its text may be
   // older than the buffer's, so its page turns wait for that update.
+  const loading = performance.now();
   const cached = await loadCachedBook();
+  measure(
+    "open: read the cache",
+    loading,
+    cached ? "hit" : "miss: the first build lays out every page",
+  );
   if (cached) restore(cached);
   themes.installApply();
   const onMessage = (msg: ServerMessage) => {
