@@ -164,10 +164,39 @@ const defaultBaseCss = () =>
     new URL("../renderer/base.css", import.meta.url),
   );
 
+// The hosted app builds on the page's main thread: web/src/perf.ts logs these.
+// Deno would keep every entry for good, so only in a page.
+const timed = "document" in globalThis
+  ? <T>(name: string, fn: () => T): T => {
+    const start = performance.now();
+    const out = fn();
+    performance.measure(`wynkyn:build: ${name}`, { start });
+    return out;
+  }
+  : <T>(_: string, fn: () => T): T => fn();
+
 export async function buildBook(
   root: string | BookStore,
   book: string,
   opts: BuildOptions = {},
+): Promise<BuildResult> {
+  const started = performance.now();
+  const result = await build(root, book, opts);
+  if ("document" in globalThis) {
+    performance.measure("wynkyn:build", {
+      start: started,
+      detail: `${book}: ${result.segments.length} segments, ${
+        Math.round(result.html.length / 1024)
+      } KB of html`,
+    });
+  }
+  return result;
+}
+
+async function build(
+  root: string | BookStore,
+  book: string,
+  opts: BuildOptions,
 ): Promise<BuildResult> {
   const store = asStore(root);
   const edition = opts.edition ?? null;
@@ -176,7 +205,10 @@ export async function buildBook(
   if (source === null) throw new NotFoundError(`no such book: ${book}`);
   // EXPERIMENTAL {only} (spec §3.2.9): keep this edition's spans, flag tokens
   // no edition of this book answers to.
-  const doc = parse(source, { edition: editionToken(edition) });
+  const doc = timed(
+    "parse",
+    () => parse(source, { edition: editionToken(edition) }),
+  );
   const tokens = editionTokens(await editionSlugs(store, book));
   const metaPath = metadataKey(book, edition);
   const text = await store.readText(metaPath);
@@ -210,8 +242,8 @@ export async function buildBook(
     edition,
     bookTitle,
     doc,
-    html: render(doc, renderOpts),
-    segments: renderSegments(doc, renderOpts),
+    html: timed("render html", () => render(doc, renderOpts)),
+    segments: timed("render segments", () => renderSegments(doc, renderOpts)),
     imageUrls,
     baseCss: opts.baseCss ?? await defaultBaseCss(),
     domCss: rules.map((r) => r.css).join(""),

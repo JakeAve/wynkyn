@@ -25,6 +25,7 @@ import {
   untokenImages,
 } from "./preview-cache.ts";
 import { scopeSheet } from "./scope-css.ts";
+import { measure } from "./perf.ts";
 import type {
   AssemblyPlan,
   Laid,
@@ -339,7 +340,9 @@ export function renderPreview(
   cacheKey: string | null,
 ): Promise<PageProblem[]> {
   setBookTitle(update.bookTitle);
+  const t0 = performance.now();
   const hash = targetOf(update, seed);
+  measure("preview: key segments", t0, undefined, 16);
   // Same content as what's on screen or already on its way (e.g. the first
   // update after a restore): Paged.js would spend seconds reproducing it, so
   // share that render's outcome.
@@ -348,6 +351,7 @@ export function renderPreview(
     if (!rendering && !lastSegments.size) {
       lastSegments = new Map(update.segments.map((s) => [s.id, s]));
     }
+    measure("preview", t0, "unchanged: the pages shown are already this");
     return pending ?? Promise.resolve(problems);
   }
   targetHash = hash;
@@ -491,6 +495,18 @@ async function runRender(
   cacheKey: string | null,
 ): Promise<PageProblem[]> {
   rendering = true;
+  const t0 = performance.now();
+  // What this render did, for its summary line (perf.ts).
+  const did = {
+    laid: 0,
+    pages: 0,
+    cached: 0,
+    assembled: 0,
+    inPlace: 0,
+    requeued: 0,
+    tail: "",
+    whole: "",
+  };
   // Cancelling rejects the race below and stops the queue ticking: Paged.js
   // finishes the page it is on and goes quiet, its promise dropped unsettled.
   let cancelled = false;
@@ -537,7 +553,15 @@ async function runRender(
       await Promise.race([BookPageMap.loadOrnaments(ornaments), abort.promise])
         .catch(() => {});
       if (cancelled) return queuedUpdate ? queuedUpdate.done.promise : problems;
-      return await reOrnament(update, container, book, cacheKey, ornaments);
+      const out = await reOrnament(
+        update,
+        container,
+        book,
+        cacheKey,
+        ornaments,
+      );
+      measure("preview", t0, "ornaments only: nothing laid out");
+      return out;
     }
     // The pages on screen keep their fonts until the first landing.
     setFontLinks(update.fontLinks, { keep: true });
@@ -684,10 +708,12 @@ async function runRender(
             .map((img) => img.decode().catch(() => {})),
         );
         if (cancelled) throw CANCELLED;
+        did.cached++;
         const { facts, problems } = row;
         return { segment: s, pages, facts, problems, sheet: null };
       }
       // Scoped like the rest before Paged.js parses (ScopeSheets keeps it).
+      const laidFrom = performance.now();
       const own = document.createElement("div");
       own.dataset.scope = stage.dataset.scope;
       stage.append(own);
@@ -729,6 +755,15 @@ async function runRender(
           ".pagedjs_pages > .pagedjs_page",
         ),
       ];
+      did.laid++;
+      did.pages += pages.length;
+      measure(
+        `preview: lay out ${s.id}`,
+        laidFrom,
+        `${pages.length} pages${
+          tail ? `, a tail from page ${tail.restart + 1}` : ""
+        }`,
+      );
       const { facts, problems } = flow
         ? flow.pageMapResult
         : { facts: pages.map((p) => BookPageMap.pageFacts(p)), problems: [] };
@@ -745,11 +780,11 @@ async function runRender(
       const old = live(s.id);
       tail.q = q < 0 ? old.length : q;
       const { restart, row: had } = tail;
-      console.debug(
-        `tail of ${s.id}: restart page ${restart + 1}, ${pages.length} laid, ${
-          q < 0 ? "no convergence" : `converged at page ${q + 1}`
-        }`,
-      );
+      did.tail = `tail of ${s.id}: from page ${restart + 1}, ${
+        q < 0
+          ? "never met the old pages, so laid to the end"
+          : `met the old pages at ${q + 1}`
+      }`;
       const splice = <T>(
         old: T[],
         mid: T[],
@@ -835,6 +870,7 @@ async function runRender(
           continue;
         }
         queue.push({ segment: s, from: -1, tail: null });
+        did.requeued++;
       }
     };
     // The first landing: the old sheets, fonts and scope belong to the pages
@@ -889,6 +925,7 @@ async function runRender(
         JSON.stringify(one.laid.facts) ===
           JSON.stringify(old.map((p) => BookPageMap.pageFacts(p)))
       ) {
+        did.inPlace++;
         const n = one.unit.from + 1;
         const on = (list: PageProblem[]) =>
           list.map((p) => p.page === null ? p : { ...p, page: p.page - 1 + n });
@@ -914,6 +951,7 @@ async function runRender(
           ...BookPageMap.pageProblems(old, n),
         ];
       } else {
+        const from = performance.now();
         const r = BookPageMap.assemble(
           partsOf(batch.map((b) => b.laid)),
           update.pageNumbering,
@@ -923,6 +961,8 @@ async function runRender(
           ornaments,
         );
         area.style.setProperty("--pagedjs-page-count", String(r.map.length));
+        measure("preview: assemble", from, `${r.map.length} pages`);
+        did.assembled++;
         assembled = true;
         ({ problems, map } = r);
         next = r.seed;
@@ -966,7 +1006,11 @@ async function runRender(
         };
         manifest = render;
         // fire-and-forget: never throws, and the render shouldn't wait on it
-        void saveCachedRender(cacheKey, render, new Map(rows));
+        const saving = performance.now();
+        const n = rows.size;
+        void saveCachedRender(cacheKey, render, new Map(rows)).then(() =>
+          measure("preview: save to cache", saving, `${n} segments`)
+        );
         rows.clear();
       }
       return next;
@@ -1020,15 +1064,21 @@ async function runRender(
     let result: RenderResult & { passes: number } | null = null;
     let segmented = false;
     try {
+      const waited = performance.now();
       await Promise.race([
         Promise.all([fontSheets(), BookPageMap.loadOrnaments(ornaments)]),
         abort.promise,
       ]);
+      measure("preview: wait for fonts", waited, undefined, 16);
       if (update.segments.length) {
         segmented = await Promise.race([
           work().then(
             () => true,
-            (err) => err === WHOLE ? false : Promise.reject(err),
+            (err) => {
+              if (err !== WHOLE) return Promise.reject(err);
+              did.whole = "segments' sheets differ or hold per-run rules";
+              return false;
+            },
           ),
           abort.promise,
         ]);
@@ -1069,6 +1119,13 @@ async function runRender(
       }
       stage.remove();
       URL.revokeObjectURL(blobUrl);
+      if (err === CANCELLED) {
+        measure(
+          "preview",
+          t0,
+          `cancelled for a newer update, after ${did.laid} segments laid out`,
+        );
+      }
       // Whoever waited on this render gets the outcome of the one replacing it.
       if (err === CANCELLED && queuedUpdate) return queuedUpdate.done.promise;
       if (err === CANCELLED) return problems; // a restore took the screen
@@ -1103,6 +1160,28 @@ async function runRender(
     currentBlobUrl = blobUrl;
     // The pages on screen, named under the seed they settled on.
     if (!queuedUpdate) targetHash = targetOf(update, seed);
+    measure(
+      "preview",
+      t0,
+      result
+        ? `whole book in ${result.passes} pass${
+          result.passes === 1 ? "" : "es"
+        }, ${map.length} pages${
+          did.whole
+            ? ` (${did.whole})`
+            : update.segments.length
+            ? ""
+            : " (no segments)"
+        }`
+        : [
+          `${update.segments.length} segments: ${did.laid} laid out by Paged.js (${did.pages} pages)`,
+          `${did.cached} from the cache`,
+          `${clean.size} kept on screen`,
+          did.tail,
+          did.requeued && `${did.requeued} laid again for moved page numbers`,
+          `${did.inPlace} landed in place, ${did.assembled} full assemblies`,
+        ].filter(Boolean).join("; "),
+    );
     return problems;
   } finally {
     rendering = false;
