@@ -1,6 +1,11 @@
-// web/src/perf.ts — where a slow book's time goes. Every `wynkyn:` measure
-// (this module's, and buildBook's in server/pipeline.ts) shows in DevTools'
-// Performance panel under Timings, and in the console at its Verbose level.
+// web/src/perf.ts — where a slow book's time goes. With the flag on
+// (`wynkyn.perf(true)`), every `wynkyn:` measure (this module's, and
+// buildBook's in server/pipeline.ts) shows in DevTools' Performance panel
+// under Timings, and in the console at its Verbose level. Off, none is taken:
+// only the log clears them, so they would pile up.
+
+const FLAG = "wynkynPerf"; // server/pipeline.ts reads it too
+const on = !!globalThis.localStorage?.getItem(FLAG);
 
 /** Measures `start` → now as `wynkyn:<name>`; returns the milliseconds. A
  * hot path passes `min` so only its slow calls are kept. */
@@ -11,15 +16,24 @@ export function measure(
   min = 0,
 ): number {
   const end = performance.now();
-  if (end - start >= min) {
+  if (on && end - start >= min) {
     performance.measure(`wynkyn:${name}`, { start, end, detail });
   }
   return end - start;
 }
 
-/** Logs every measure, and every main-thread task of 100 ms or more, which
- * the measures may not cover (typing that stutters). */
+/** Puts `wynkyn.perf(on)` on the console; on, logs every measure and every
+ * main-thread task of 500 ms or more, which the measures may not cover
+ * (typing that stutters), from the next load. */
 export function installPerfLog(): void {
+  (globalThis as { wynkyn?: object }).wynkyn = {
+    perf(on: boolean) {
+      if (on) localStorage.setItem(FLAG, "1");
+      else localStorage.removeItem(FLAG);
+      return `perf log ${on ? "on" : "off"} from the next load`;
+    },
+  };
+  if (!on) return;
   const ms = (d: number) => `${Math.round(d)} ms`;
   const types = PerformanceObserver.supportedEntryTypes;
   const observer = new PerformanceObserver((list) => {
@@ -27,7 +41,7 @@ export function installPerfLog(): void {
     const end = (e: PerformanceEntry) => e.startTime + e.duration;
     for (const e of list.getEntries().sort((a, b) => end(a) - end(b))) {
       if (e.entryType === "longtask") {
-        if (e.duration >= 100) console.debug(`⏱ long task ${ms(e.duration)}`);
+        if (e.duration >= 500) console.debug(`⏱ long task ${ms(e.duration)}`);
         continue;
       }
       if (!e.name.startsWith("wynkyn:")) continue;

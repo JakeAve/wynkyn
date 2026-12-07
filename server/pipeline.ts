@@ -164,9 +164,11 @@ const defaultBaseCss = () =>
     new URL("../renderer/base.css", import.meta.url),
   );
 
-// The hosted app builds on the page's main thread: web/src/perf.ts logs these.
-// Deno would keep every entry for good, so only in a page.
-const timed = "document" in globalThis
+// The hosted app builds on the page's main thread: web/src/perf.ts logs these
+// when its flag is set. Nothing clears an entry otherwise, so only then.
+const perfOn = "document" in globalThis &&
+  !!globalThis.localStorage?.getItem("wynkynPerf");
+const timed = perfOn
   ? <T>(name: string, fn: () => T): T => {
     const start = performance.now();
     const out = fn();
@@ -182,7 +184,7 @@ export async function buildBook(
 ): Promise<BuildResult> {
   const started = performance.now();
   const result = await build(root, book, opts);
-  if ("document" in globalThis) {
+  if (perfOn) {
     performance.measure("wynkyn:build", {
       start: started,
       detail: `${book}: ${result.segments.length} segments, ${
