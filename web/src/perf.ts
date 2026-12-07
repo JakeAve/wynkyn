@@ -5,7 +5,11 @@
 // only the log clears them, so they would pile up.
 
 const FLAG = "wynkynPerf"; // server/pipeline.ts reads it too
-const on = !!globalThis.localStorage?.getItem(FLAG);
+// Storage blocked for the site throws on read: then it is off.
+let on = false;
+try {
+  on = !!localStorage.getItem(FLAG);
+} catch { /* off */ }
 
 /** Measures `start` → now as `wynkyn:<name>`; returns the milliseconds. A
  * hot path passes `min` so only its slow calls are kept. */

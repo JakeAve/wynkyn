@@ -166,8 +166,13 @@ const defaultBaseCss = () =>
 
 // The hosted app builds on the page's main thread: web/src/perf.ts logs these
 // when its flag is set. Nothing clears an entry otherwise, so only then.
-const perfOn = "document" in globalThis &&
-  !!globalThis.localStorage?.getItem("wynkynPerf");
+const perfOn = (() => {
+  try {
+    return "document" in globalThis && !!localStorage.getItem("wynkynPerf");
+  } catch {
+    return false; // storage blocked for the site
+  }
+})();
 const timed = perfOn
   ? <T>(name: string, fn: () => T): T => {
     const start = performance.now();
