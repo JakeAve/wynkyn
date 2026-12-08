@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "deno run --allow-read --allow-run=deno,git \"$CLAUDE_PROJECT_DIR/.claude/hooks/fmt-lint.ts\""
+          }
+        ]
+      }
+    ]
+  }
+}

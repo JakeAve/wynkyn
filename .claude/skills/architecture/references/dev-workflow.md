@@ -44,14 +44,16 @@ A client with an unsaved edit does not reload itself; its status says
 | Command | Runs | When |
 | --- | --- | --- |
 | `deno test -A <file>` | the files you touched | the inner loop: this is what you run |
-| `deno task test:fast` | everything without Chrome (`SKIP_CHROME=1`), ~10 s | pre-commit hook; CI's Ubuntu `fast` job |
-| `deno task test` | all, Chrome included, ~2.5 min | CI's macOS `test` job, the gate |
+| `deno task test:fast` | everything without Chrome (`SKIP_CHROME=1`), ~10 s | pre-commit hook; CI's Ubuntu `unit` job |
+| `deno task test` | all, Chrome included, ~2.5 min | pre-push hook (after `build:site`), the check that counts; CI's macOS `e2e` shards only report |
 
-CI is the only place the whole Chrome suite runs. Don't run it locally to
-"make sure", and never while another worktree's suite is running: suites in
-several worktrees starve each other of CPU, which is how a passing test
-times out and a session spends an hour on a race that isn't one. Run the
-files you changed, push, and read CI. The Chrome tests are the ones that know
+The pre-push hook runs the whole Chrome suite, so every push waits ~2.5 min;
+CI's e2e shards repeat it but aren't required, because a shard can sit
+unstarted for want of a macOS runner. Don't run the suite by hand to "make
+sure", and never push from two worktrees at once: suites in several
+worktrees starve each other of CPU, which is how a passing test times out
+and a session spends an hour on a race that isn't one. Run the files you
+changed while working; the push runs the rest. The Chrome tests are the ones that know
 whether a page actually moved, so a pagination or CSS change runs its Chrome
 files before pushing. `UPDATE_GOLDEN=1 deno test -A server/pagination_test.ts`
 rewrites `testdata/*/page-map.json`; read the diff, it is the change.
@@ -100,7 +102,7 @@ A Chrome test costs a page, never a browser or a server:
 A test is worth what it catches that nothing else does. Every one is code to
 keep green, and every Chrome test is also a race in waiting: nearly every red
 run on `main` has been a Chrome test reading the page at the wrong moment, and
-CI spends most of its ~8 minutes in them. Before writing a test, name the bug
+CI spends most of its machine time in them. Before writing a test, name the bug
 it would catch and check no test already catches it.
 
 - **One test per behaviour, at the lowest layer that sees it.** Logic goes in
@@ -222,11 +224,27 @@ brought in: fix it there too.
 
 ## CI
 
-`.github/workflows/ci.yml` has two jobs. `fast` (Ubuntu) runs `check` and
-`test:fast`, so a lint or unit failure comes back in about a minute. `test`
-(macOS) runs `build:site` and the full suite: Chrome is preinstalled there,
-and the golden page maps need macOS font rasterisation. The `main` ruleset
-requires the check named `test`; renaming that job blocks every merge.
+`.github/workflows/ci.yml` runs every job at once: `fmt`, `lint`, `types`
+and `unit` on Ubuntu, and four `e2e (n/4)` shards on macOS, where Chrome is
+preinstalled and the golden page maps get their font rasterisation. Each
+shard builds the site and runs the Chrome and macOS-only test files
+`scripts/shard.ts` gives it: `server/pagination_test.ts` alone (it is twice
+any other), the rest spread by size. A new Chrome test file joins a shard by
+importing the harness, a macOS-only one by reading `Deno.build.os`; nothing
+to list.
+
+`gate` needs the Ubuntu jobs and is the only check the `main` ruleset
+requires; a new required job goes in its `needs`. The e2e shards are left
+out: macOS runners are scarce enough that one in four has gone unstarted
+for its whole 15 min. The Chrome suite's guarantee is the pre-push hook
+instead, which is why `main` requires branches to be up to date: bring a
+branch up to date by rebasing locally and pushing, so the hook runs on what
+merges. GitHub's Update branch button and `gh pr update-branch` merge on the
+server and skip it.
+
+The committed `.claude/settings.json` runs `.claude/hooks/fmt-lint.ts` after
+every Edit or Write: it formats the file and hands lint errors back. It
+skips gitignored and `exclude`d files (testdata goldens, `books/`).
 
 ## Verifying a layout change for real
 

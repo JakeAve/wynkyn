@@ -11,6 +11,7 @@ function git(...args: string[]): string {
 
 git("config", "core.hooksPath", ".githooks");
 await Deno.chmod(".githooks/pre-commit", 0o755);
+await Deno.chmod(".githooks/pre-push", 0o755);
 
 const port = defaultPort();
 await Deno.mkdir(".claude", { recursive: true });
