@@ -591,8 +591,8 @@
    */
   function writeEntry(page, entry, numbering) {
     /** @type {any} */ (page)[PAGE_ENTRY] = entry;
-    // The page's own number as the reader sees it ("vii", "12"), shown or not:
-    // the write pane's page turns (web/src/preview.ts pageTurns).
+    // The page's own number as the reader sees it ("vii", "12"), shown or not,
+    // for tests to read a page's number by.
     /** @type {HTMLElement} */ (page).dataset.folio = entry.refText;
     const style = /** @type {HTMLElement} */ (page).style;
     // An opener with its own folio position shows its number in the

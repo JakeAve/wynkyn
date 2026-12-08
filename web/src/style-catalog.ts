@@ -356,7 +356,7 @@ export interface Route {
 
 export interface PreviewLink {
   pages(): HTMLElement[]; // the live preview's pages in order; [] until it paginates
-  pageCount(): number; // pages().length
+  pageCount(): number; // the book model's, which a page not yet mounted still counts in
   endsWithColophon(): boolean; // the last page is the colophon (pinned last when printed)
   pagesFor(key: string): number;
   highlight(key: string, on: boolean): void;

@@ -222,7 +222,7 @@ export const turnsField = StateField.define<Map<number, string>>({
   },
 });
 
-// The last layout's page turns (preview.ts pageTurns); null clears them.
+// The last layout's page turns (BookModel.turns); null clears them.
 export function setPageTurns(view: EditorView, turns: PageTurn[] | null): void {
   view.dispatch({ effects: turnsEffect.of(turns) });
 }

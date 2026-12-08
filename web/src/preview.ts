@@ -23,12 +23,7 @@ import {
   untokenImages,
 } from "./preview-cache.ts";
 import { scopeSheet } from "./scope-css.ts";
-import {
-  BookModel,
-  movePages,
-  type PageInfo,
-  type PageTurn,
-} from "./book-model.ts";
+import { BookModel, movePages, type PageInfo } from "./book-model.ts";
 import {
   idbStore,
   memoryStore,
@@ -75,7 +70,6 @@ declare const BookPageMap: {
   pageProblems(pages: Element[], first: number): PageProblem[];
   pageFacts(page: Element): PageFacts;
   tailOf(html: string, line: number, head?: string): string | null;
-  pageEnd(page: Element): PageEnd | null;
 };
 
 export type UpdateMessage = Extract<ServerMessage, { type: "update" }>;
@@ -633,8 +627,8 @@ async function runRender(
     const tailFor = async (s: Segment): Promise<Tail | null> => {
       const old = lastSegments.get(s.id);
       const w = was.get(s.id);
-      const pages = live(s.id);
-      if (!old || !w || !pages.length) return null;
+      const row = old && w && await store.segment(w.key);
+      if (!old || !w || !row?.pages.length) return null;
       const olds = blocksOf(old.html);
       const news = blocksOf(s.html);
       let i = 0;
@@ -643,19 +637,25 @@ async function runRender(
       }
       const block = olds[Math.min(i, olds.length - 1)];
       if (!block) return null;
-      const restart = pages.findIndex((p) =>
-        p.querySelector(`[data-line="${lineOf(block)}"]:not([data-split-from])`)
+      const info = movePages(row.pages, w.line);
+      // Blocks run in order, so the block starts on the first page that ends
+      // at or after it.
+      const restart = info.findIndex((p) =>
+        p.end !== null && p.end.line >= lineOf(block)
       );
       if (restart < 1) return null;
-      const first = pages[restart]!.querySelector(`.pagedjs_area ${TOP}`);
+      const page = await store.pages(w.key, restart, restart + 1);
+      if (!page?.[0]) return null;
+      const first = templateOf(shiftLines(
+        untokenImages(page[0], (n) => update.imageUrls[n] ?? ""),
+        w.line,
+      )).content.querySelector(`.pagedjs_area ${TOP}`);
       const at = news[olds.findIndex((b) => lineOf(b) === lineOf(first))];
       const head = first?.hasAttribute("data-split-from")
         ? shiftLines(first.outerHTML, s.line - w.line)
-          .replace(/ data-edit-hl=""/g, "")
         : undefined;
       const html = at && BookPageMap.tailOf(s.html, lineOf(at), head);
-      const row = html && await store.segment(w.key);
-      if (!html || !row) return null;
+      if (!html) return null;
       // Blocks after the last changed one keep their text and move by the
       // edit's delta; only there can a page end where an old one did.
       let t = 0;
@@ -665,7 +665,6 @@ async function runRender(
       ) t++;
       const settled = t ? lineOf(news[news.length - t]) : Infinity;
       const by = (lineOf(news.at(-1)) - lineOf(olds.at(-1))) || 0;
-      const ends = pages.slice(restart).map((p) => BookPageMap.pageEnd(p));
       return {
         html,
         restart,
@@ -674,7 +673,7 @@ async function runRender(
         head: s.line - w.line,
         key: w.key,
         row,
-        ends,
+        ends: info.slice(restart).map((p) => p.end),
         settled,
       };
     };
@@ -1607,9 +1606,8 @@ export function previewLink(
   )];
   return {
     pages,
-    pageCount: () => pages().length,
-    endsWithColophon: () =>
-      pages().at(-1)?.querySelector(".matter-colophon") != null,
+    pageCount: () => model.pageCount(),
+    endsWithColophon: () => model.endsWithColophon(),
     pagesFor(key) {
       if (!countedOn?.isConnected) {
         counts.clear();
@@ -1654,32 +1652,6 @@ export function marginShows(box: Element): boolean {
     content.replace(/["\s]/g, "") !== "";
 }
 
-// Page turns read from the live pages of the last layout.
-export function pageTurns(container: HTMLElement): PageTurn[] {
-  const out: PageTurn[] = [];
-  let last = 0;
-  for (
-    const p of container.querySelectorAll<HTMLElement>(
-      ":scope > :not(.preview-stage) .pagedjs_page",
-    )
-  ) {
-    // The first leaf block on the page: a section's own data-line is its
-    // opening, not where this page starts. A block split across pages keeps
-    // its data-line on the continuation, so the turn lands on that block.
-    // ponytail: block granularity, not the exact line where the page breaks.
-    const line = Number(
-      p.querySelector("[data-line]:not(:has([data-line]))")
-        ?.getAttribute("data-line"),
-    );
-    const page = p.dataset.folio;
-    // One turn per line: the first page that begins in it.
-    if (!(line > last)) continue;
-    last = line;
-    if (page) out.push({ line, page });
-  }
-  return out;
-}
-
 // The live pages and the index of the one nearest the pane's vertical centre
 // (the first of a spread, on a tie); -1 when there are none.
 function nearestPage(
@@ -1709,7 +1681,7 @@ export function installPageIndicator(
     raf = 0;
     const { pages, at } = nearestPage(container);
     out.textContent = pages[at]
-      ? `Page ${pages[at].dataset.pageNumber ?? "?"} of ${pages.length}`
+      ? `Page ${pages[at].dataset.pageNumber ?? "?"} of ${model.pageCount()}`
       : "";
   };
   const schedule = () => {

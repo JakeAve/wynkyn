@@ -194,7 +194,7 @@ export class BookModel {
     return this.map().findIndex((e) => e.anchors.includes(id));
   }
 
-  // Today's DOM rule read data-folio, which folios.js writes as refText.
+  // refText: a page's number even where it is hidden.
   turns(): PageTurn[] {
     const out: PageTurn[] = [];
     let last = 0;
@@ -207,10 +207,13 @@ export class BookModel {
     return out;
   }
 
-  // renderer/render.ts matterIds: "matter-colophon[-label]".
+  // renderer/render.ts matterIds: "matter-colophon[-label]". A book laid
+  // out whole is one segment, so its colophon shows only as an anchor.
   endsWithColophon(): boolean {
-    return this.slots().at(-1)?.segment?.startsWith("matter-colophon") ??
-      false;
+    const last = this.slots().at(-1);
+    const colophon = (id: string | null | undefined) =>
+      id?.startsWith("matter-colophon") ?? false;
+    return colophon(last?.segment) || !!last?.entry.anchors.some(colophon);
   }
 
   clear(): void {

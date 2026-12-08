@@ -85,6 +85,17 @@ Deno.test("a blank goes before a recto opener that would land verso", () => {
   assertEquals(m.endsWithColophon(), true);
 });
 
+Deno.test("a book laid out whole ends with its colophon by the anchor", () => {
+  const m = book([seg("whole", 0)]);
+  m.setLaid("whole", "whole", [page(1), page(20)], []);
+  assertEquals(m.endsWithColophon(), false);
+  m.setLaid("whole", "whole", [
+    page(1),
+    page(20, { anchors: ["matter-colophon"] }),
+  ], []);
+  assertEquals(m.endsWithColophon(), true);
+});
+
 Deno.test("a segment's new page count renumbers the slots after it", () => {
   const a = seg("a", 1);
   const b = seg("b", 10);

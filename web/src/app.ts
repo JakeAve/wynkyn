@@ -10,6 +10,7 @@ import {
 } from "./style-catalog.ts";
 import { parseSentinelLine } from "../../parser/sentinel.ts";
 import {
+  bookModel,
   type CachedBook,
   clearPreview,
   clearStale,
@@ -21,7 +22,6 @@ import {
   markEdited,
   type Mode,
   pageMap,
-  pageTurns,
   previewLink,
   readCachedRender,
   renderPreview,
@@ -1058,7 +1058,7 @@ async function main(): Promise<void> {
   const preview = $("preview");
   const palette = installPalette({
     mode: () => mode,
-    pages: () => preview.querySelectorAll(LIVE_PAGE).length,
+    pages: () => bookModel().pageCount(),
     goToPage(n) {
       // Expanded writing hides the pages as surely as Mod+. does.
       if (!preview.checkVisibility()) panes.returnFromExpand();
@@ -1171,7 +1171,7 @@ async function main(): Promise<void> {
       return;
     }
     behind = null;
-    setPageTurns(editor, pageTurns(previewEl));
+    setPageTurns(editor, bookModel().turns());
     clearStale(previewEl);
     countLayout();
   };
@@ -1206,7 +1206,7 @@ async function main(): Promise<void> {
     showPageProblems(cached?.render.problems ?? []);
     afterLayout();
     if (version === sync.base && !sync.manuscriptDirty()) {
-      setPageTurns(editor, pageTurns(previewEl));
+      setPageTurns(editor, bookModel().turns());
     }
     countLayout();
     if (cached) {
