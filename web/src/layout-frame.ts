@@ -67,6 +67,11 @@ export class LayoutFrame {
       () => frame.contentWindow!.postMessage(null, location.origin, [port2]),
       { once: true },
     );
+    frame.addEventListener("error", () => {
+      const p = this.#pending;
+      this.#pending = null;
+      p?.reject(new Error("The layout frame failed to load"));
+    }, { once: true });
     document.body.append(frame);
   }
 

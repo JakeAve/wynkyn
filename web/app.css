@@ -1720,14 +1720,11 @@ body.typing #editor .pane-head {
 }
 /* Progress while a render is staged (data-rendering, set by preview.ts —
    never :has(> .preview-stage), which Chrome re-evaluates on every node
-   Paged.js inserts): CSS counts the pages laid out so far, so the message
-   ticks with no script. First load (nothing live yet) centres it in the
-   empty pane; a re-render pins it to the pane's foot. */
+   added under the pane): --staged is the pages the layout frame has laid
+   this render. First load (nothing live yet) centres it in the empty pane;
+   a re-render pins it to the pane's foot. */
 #preview {
-  counter-reset: staged;
-}
-#preview .preview-stage .pagedjs_page {
-  counter-increment: staged;
+  counter-reset: staged var(--staged, 0);
 }
 #preview[data-rendering]::after {
   content: "Setting type… " counter(staged) " pages";

@@ -495,8 +495,12 @@ async function runRender(
     stage.dataset.scope = book?.scope ??
       Math.random().toString(36).slice(2, 10);
     // app.css keys the progress message and the dimming on this attribute,
-    // not on :has(> .preview-stage): Chrome re-evaluates :has() on every
-    // node Paged.js inserts, which made a re-render twenty times slower.
+    // not on :has(> .preview-stage), which Chrome re-evaluates on every
+    // node added under the pane.
+    let pagesLaid = 0;
+    const tick = () =>
+      container.style.setProperty("--staged", `${++pagesLaid}`);
+    container.style.setProperty("--staged", "0");
     container.dataset.rendering = container.childElementCount
       ? "again"
       : "first";
@@ -629,6 +633,7 @@ async function runRender(
           },
         },
         () => {
+          tick();
           container.dataset.pagesLaid = String(
             Number(container.dataset.pagesLaid ?? 0) + 1,
           );
@@ -984,7 +989,10 @@ async function runRender(
         kept = null;
         stage.replaceChildren();
         whole = await Promise.race([
-          frame.lay({ ...request(update.html, seed), whole: { ornaments } }),
+          frame.lay(
+            { ...request(update.html, seed), whole: { ornaments } },
+            tick,
+          ),
           abort.promise,
         ]);
       }
@@ -1065,6 +1073,7 @@ async function runRender(
     rendering = false;
     cancelCurrent = null;
     delete container.dataset.rendering;
+    container.style.removeProperty("--staged");
     if (queuedUpdate) {
       const next = queuedUpdate;
       queuedUpdate = null;
@@ -1099,7 +1108,7 @@ function dropScreen(): PromiseWithResolvers<PageProblem[]> | undefined {
 }
 
 // Put a cached render on screen without laying out: every segment's pages,
-// assembled, plus the sheets Paged.js had inserted for them. targetHash is set
+// assembled, plus the sheets laid out with them. targetHash is set
 // so the first WebSocket update, which carries the same content, is skipped.
 // A render under way or queued is dropped, and the sheets of the pages it
 // replaces come down. `imageUrl`: this session's URL for an image file.
