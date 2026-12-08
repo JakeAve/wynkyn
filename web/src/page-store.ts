@@ -1,6 +1,6 @@
 // web/src/page-store.ts — laid-out segments by segment key: a meta row (each
-// page's PageInfo, problems) and one row of HTML per page, plus one manifest
-// per book+edition naming the keys it is assembled from. Page HTML is stored
+// page's PageInfo, problems) and a row holding its pages' HTML, plus one
+// manifest per book+edition naming the keys it is assembled from. Page HTML is stored
 // with `data-line`s relative to the segment and images tokenised
 // (preview-cache.ts), so a key's rows hold wherever the segment sits.
 import type { PageProblem } from "../../renderer/page-map-types.ts";
@@ -35,7 +35,7 @@ export interface Restored {
 export interface PageStore {
   segment(key: string): Promise<SegmentRow | null>;
   /** Pages `from` (default 0) up to `to` (exclusive, default all); null when
-   * the segment or any page in the range is missing. */
+   * the segment is missing. */
   pages(key: string, from?: number, to?: number): Promise<string[] | null>;
   /** Writes the rows in order, then `manifest` as saveManifest would, all
    * or nothing. */
@@ -143,7 +143,9 @@ export function memoryStore(): PageStore {
 
 const DB_NAME = "preview-cache";
 const META = "segments";
-const PAGES = "pages"; // keyed [segment key, page index]
+// One record per segment: thousands of small page rows made Chrome's unload
+// stall for seconds after a landing.
+const PAGES = "pages";
 const BOOKS = "books";
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
@@ -152,7 +154,7 @@ function openDb(): Promise<IDBDatabase | null> {
   return dbPromise ??= new Promise((resolve) => {
     let req: IDBOpenDBRequest;
     try {
-      req = indexedDB.open(DB_NAME, 3);
+      req = indexedDB.open(DB_NAME, 4);
     } catch {
       return resolve(null);
     }
@@ -206,29 +208,19 @@ async function transact<T>(
   });
 }
 
-const pageRange = (key: string, from = 0, to = Infinity) =>
-  IDBKeyRange.bound([key, from], [key, to], false, true);
-
 function idbPut(s: Stores, key: string, row: SegmentRow, pages: string[]) {
-  s.pages.delete(pageRange(key));
   s.meta.put(row, key);
-  pages.forEach((p, i) => s.pages.put(p, [key, i]));
+  s.pages.put(pages, key);
 }
 
 function idbWrite(s: Stores, { key, row, pages, splice }: Write) {
   if (!splice) return idbPut(s, key, row, pages);
   const { from, restart, end, shift } = splice;
-  const head = s.pages.getAll(pageRange(from, 0, restart));
-  const tail = s.pages.getAll(pageRange(from, end));
-  const meta = s.meta.get(from);
-  meta.onsuccess = () => {
-    if (!meta.result) return;
-    // Requests run in order, so head and tail have read the old rows
-    // before put deletes them (when from === key).
-    idbPut(s, key, row, [
-      ...head.result as string[],
-      ...spliced(tail.result as string[], 0, 0, pages, shift),
-    ]);
+  const old = s.pages.get(from);
+  old.onsuccess = () => {
+    const was = old.result as string[] | undefined;
+    if (!was) return;
+    idbPut(s, key, row, spliced(was, restart, end, pages, shift));
   };
 }
 
@@ -251,7 +243,7 @@ function idbSweep(s: Stores): void {
       for (const k of keys.result as string[]) {
         if (keep.has(k)) continue;
         s.meta.delete(k);
-        s.pages.delete(pageRange(k));
+        s.pages.delete(k);
       }
     };
   };
@@ -270,18 +262,9 @@ export function idbStore(): PageStore | null {
     },
     async pages(key, from = 0, to) {
       return await transact("readonly", (s) => {
-        const meta = s.meta.get(key);
-        let req: IDBRequest<unknown[]> | null = null;
-        let want = 0;
-        meta.onsuccess = () => {
-          const row = meta.result as SegmentRow | undefined;
-          if (!row) return;
-          const stop = Math.min(to ?? row.pages.length, row.pages.length);
-          want = Math.max(0, stop - from);
-          req = s.pages.getAll(pageRange(key, from, stop));
-        };
+        const req = s.pages.get(key);
         return () =>
-          req && req.result.length === want ? req.result as string[] : null;
+          (req.result as string[] | undefined)?.slice(from, to) ?? null;
       });
     },
     async write(writes, manifest) {
@@ -300,7 +283,7 @@ export function idbStore(): PageStore | null {
           for (const seg of render?.segments ?? []) {
             reads.push([
               s.meta.get(seg.key),
-              s.pages.getAll(pageRange(seg.key)),
+              s.pages.get(seg.key),
             ]);
           }
         };
@@ -308,10 +291,12 @@ export function idbStore(): PageStore | null {
           const render = book.result as CachedRender | undefined;
           const segments = reads.map(([meta, pages]) => ({
             row: meta.result as SegmentRow | undefined,
-            pages: pages.result as string[],
+            pages: pages.result as string[] | undefined,
           }));
           return render &&
-              segments.every((x) => x.row?.pages.length === x.pages.length)
+              segments.every((x) =>
+                x.row && x.pages && x.row.pages.length === x.pages.length
+              )
             ? { render, segments: segments as Restored["segments"] }
             : null;
         };
