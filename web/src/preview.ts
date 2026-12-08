@@ -68,6 +68,14 @@ declare const BookPageMap: {
     pageTemplate: HTMLTemplateElement,
     ornaments?: OrnamentConfig,
   ): RenderResult;
+  fillPage(
+    page: Element,
+    entry: PageEntry,
+    numbering: PageNumberingConfig,
+    ornaments?: OrnamentConfig,
+    opens?: Segment["opens"],
+  ): void;
+  blankPage(pageTemplate: HTMLTemplateElement, like?: Element): Element;
   setOrnaments(page: Element, config: OrnamentConfig): void;
   loadOrnaments(config: OrnamentConfig): Promise<void>;
   replaceArea(live: Element, laid: Element): void;

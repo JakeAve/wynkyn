@@ -116,6 +116,8 @@ interface Layout {
   /** A running head's face and figures, the text's figures and face; then the
    * head's and the text's figures again inside an app body. */
   fonts: string[];
+  /** Pages whose margin boxes a refill alone changed. */
+  refilled: string[];
 }
 
 const layouts = new Map<string, Promise<Layout>>();
@@ -200,6 +202,32 @@ async function layOut(
         };
       });
     });
+    // The windowed view fills a page alone: its margin boxes cleared, moved to
+    // the other side and back, it must get the ones assembly gave it.
+    const refilled = whole ? [] : await page.evaluate(() => {
+      // deno-lint-ignore no-explicit-any
+      const { BookPageMap } = globalThis as any;
+      // A top-level const of export-html's script: global, not on globalThis.
+      const numbering = (0, eval)("BOOK_NUMBERING");
+      const pages = [...document.querySelectorAll(".pagedjs_page")];
+      const entry = (p: Element | undefined) =>
+        // deno-lint-ignore no-explicit-any
+        p && (p as any)[Object.getOwnPropertySymbols(p)[0]!];
+      const boxes = (p: Element) =>
+        [...p.classList].sort().join(" ") + " | " +
+        [...p.querySelectorAll(".pagedjs_margin.hasContent")]
+          .map((b) => b.className).join(" ");
+      const entries = pages.map(entry);
+      return pages.flatMap((p, i) => {
+        const was = boxes(p);
+        for (const b of p.querySelectorAll(".hasContent")) {
+          b.classList.remove("hasContent");
+        }
+        BookPageMap.fillPage(p, entries[i ^ 1] ?? entries[i - 1], numbering);
+        BookPageMap.fillPage(p, entries[i], numbering);
+        return boxes(p) === was ? [] : [`page ${i + 1}: ${was} → ${boxes(p)}`];
+      });
+    });
     // Last: it restyles the body.
     const fonts = await page.evaluate(() => {
       const after = (el: Element | null) => {
@@ -224,6 +252,7 @@ async function layOut(
       ms,
       pages,
       fonts,
+      refilled,
     };
   } finally {
     await page.context().close();
@@ -261,6 +290,7 @@ async function assertParity(book: string, variant: Variant): Promise<void> {
   assertEquals(whole.layout, "whole");
   assertEquals(segmented.layout, "segments", "fell back to the whole flow");
   assertEquals(segmented.pages.length, whole.pages.length, "page count");
+  assertEquals(segmented.refilled, [], `${book}: filled alone`);
   whole.pages.forEach((w, i) =>
     assertEquals(segmented.pages[i], w, `${book}: page ${i + 1}`)
   );
