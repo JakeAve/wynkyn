@@ -87,6 +87,17 @@ jobs:
     needs: [fmt, lint, types, unit, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
     steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1
+      # needs.e2e.result read as passing when one shard never got a macOS
+      # runner, so every job's own conclusion is checked instead. filter=latest
+      # counts a re-run job, not the attempt it replaced.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "needs: ${{ join(needs.*.result, ' ') }}"
+          bad=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest" \
+            --jq '.jobs[] | select(.name != "gate" and .conclusion != "success") | "\(.name): \(.conclusion)"')
+          [ -z "$bad" ] || { echo "$bad"; exit 1; }
