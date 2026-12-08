@@ -80,8 +80,9 @@ async function time(name: string, act: () => Promise<void>, fresh = false) {
     const m = line.match(/^⏱ preview: lay out \S+ (\d+) ms — (\d+) pages/);
     if (m) layMs += Number(m[1]), laid += Number(m[2]);
   }
-  // The render the case waited on is the last one logged.
-  const after = logged.findLast((l) => l.startsWith("⏱ preview: after layout "))
+  // The case's own render is the first one logged; a later one is a no-op
+  // push (a reload's "unchanged"), whose time depends on perf.ts's threshold.
+  const after = logged.find((l) => l.startsWith("⏱ preview: after layout "))
     ?.match(/ (\d+) ms/);
   const { pages, longest } = await page.evaluate(
     ({ live, from }) => ({
