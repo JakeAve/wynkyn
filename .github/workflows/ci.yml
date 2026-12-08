@@ -58,7 +58,7 @@ jobs:
   e2e:
     name: e2e (${{ matrix.shard }}/4)
     # macOS: golden page maps were generated there, and its runners ship
-    # Chrome. scripts/shard.ts picks this shard's Chrome test files.
+    # Chrome. scripts/shard.ts picks this shard's Chrome and macOS-only files.
     runs-on: macos-latest
     # A hung download or test fails here, not at 6 h.
     timeout-minutes: 15

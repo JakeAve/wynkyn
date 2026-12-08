@@ -225,10 +225,10 @@ brought in: fix it there too.
 `.github/workflows/ci.yml` runs every job at once: `fmt`, `lint`, `types`
 and `unit` on Ubuntu, and four `e2e (n/4)` shards on macOS, where Chrome is
 preinstalled and the golden page maps get their font rasterisation. Each
-shard builds the site and runs the Chrome test files `scripts/shard.ts`
-gives it: `server/pagination_test.ts` alone (it is twice any other), the rest
+shard builds the site and runs the Chrome and macOS-only test files
+`scripts/shard.ts` gives it: `server/pagination_test.ts` alone (it is twice any other), the rest
 spread by size. A new Chrome test file joins a shard by importing the
-harness; nothing to list. `gate` needs every job and is the only check the
+harness, a macOS-only one by reading `Deno.build.os`; nothing to list. `gate` needs every job and is the only check the
 `main` ruleset requires, so jobs can be renamed or added freely; a new job
 must go in `gate`'s `needs`. Branches must be up to date with `main` to
 merge (`gh pr update-branch <n>`).
