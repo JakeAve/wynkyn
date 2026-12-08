@@ -10,6 +10,7 @@ import {
 } from "./style-catalog.ts";
 import { parseSentinelLine } from "../../parser/sentinel.ts";
 import {
+  bookModel,
   type CachedBook,
   clearPreview,
   clearStale,
@@ -21,8 +22,8 @@ import {
   markEdited,
   type Mode,
   pageMap,
-  pageTurns,
   previewLink,
+  readCachedRender,
   renderPreview,
   restoreCachedRender,
   scrollPreviewTo,
@@ -31,7 +32,7 @@ import {
   type UpdateMessage,
 } from "./preview.ts";
 import type { ServerMessage } from "../../server/pipeline.ts";
-import { cacheId, loadCachedRender, untokenImages } from "./preview-cache.ts";
+import { cacheId, untokenImages } from "./preview-cache.ts";
 import { installPerfLog, measure } from "./perf.ts";
 import {
   formatProblem,
@@ -533,11 +534,11 @@ let layoutCaughtUp = () => {};
 // An image it can't read (removed, renamed, refused) is a miss, never a
 // throw: the editor starts on it.
 async function loadCachedBook(): Promise<CachedBook | null> {
-  const cached = await loadCachedRender(cacheId(book, edition));
+  const cached = await readCachedRender(cacheId(book, edition));
   if (!cached) return null;
   const names = new Set<string>(); // the images it names, read as untokenImages does
   for (const s of cached.segments) {
-    untokenImages(s.pages, (n) => (names.add(n), ""));
+    for (const p of s.pages) untokenImages(p, (n) => (names.add(n), ""));
   }
   // Set at assembly, so in no row.
   for (const o of Object.values(cached.render.ornaments ?? {}).flat()) {
@@ -1057,7 +1058,7 @@ async function main(): Promise<void> {
   const preview = $("preview");
   const palette = installPalette({
     mode: () => mode,
-    pages: () => preview.querySelectorAll(LIVE_PAGE).length,
+    pages: () => bookModel().pageCount(),
     goToPage(n) {
       // Expanded writing hides the pages as surely as Mod+. does.
       if (!preview.checkVisibility()) panes.returnFromExpand();
@@ -1170,7 +1171,7 @@ async function main(): Promise<void> {
       return;
     }
     behind = null;
-    setPageTurns(editor, pageTurns(previewEl));
+    setPageTurns(editor, bookModel().turns());
     clearStale(previewEl);
     countLayout();
   };
@@ -1205,7 +1206,7 @@ async function main(): Promise<void> {
     showPageProblems(cached?.render.problems ?? []);
     afterLayout();
     if (version === sync.base && !sync.manuscriptDirty()) {
-      setPageTurns(editor, pageTurns(previewEl));
+      setPageTurns(editor, bookModel().turns());
     }
     countLayout();
     if (cached) {

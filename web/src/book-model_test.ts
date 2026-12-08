@@ -1,0 +1,137 @@
+import { assertEquals } from "@std/assert";
+import type { PageNumberingConfig } from "../../metadata/css-generator.ts";
+import type { PageFacts, Segment } from "../../renderer/page-map-types.ts";
+import "../../renderer/folios.js";
+import { BookModel, type PlanAssembly } from "./book-model.ts";
+
+const { planAssembly } = (globalThis as unknown as {
+  BookPageMap: { planAssembly: PlanAssembly };
+}).BookPageMap;
+
+const numbering: PageNumberingConfig = {
+  front: { style: "roman-lower", show: true },
+  body: { style: "arabic", show: true },
+  back: { style: "arabic", show: true },
+  openers: { show: true, position: null },
+};
+
+const facts = (p: Partial<PageFacts> = {}): PageFacts => ({
+  zone: "body",
+  display: false,
+  blank: false,
+  empty: false,
+  opener: false,
+  chapterTitles: [],
+  partTitles: [],
+  anchors: [],
+  ...p,
+});
+const page = (firstLine: number | null, p: Partial<PageFacts> = {}) => ({
+  facts: facts(p),
+  firstLine,
+  end: null,
+});
+const seg = (
+  id: string,
+  line: number,
+  opens: Segment["opens"] = "page",
+): Segment => ({ id, html: "", line, opens, reads: [], ids: [id] });
+
+function book(segments: Segment[]): BookModel {
+  const m = new BookModel(planAssembly);
+  m.setBook(
+    segments,
+    new Map(segments.map((s) => [s, s.id])),
+    "g1",
+    numbering,
+  );
+  return m;
+}
+
+const where = (m: BookModel) => m.slots().map((s) => `${s.segment}:${s.page}`);
+
+Deno.test("turns: one per line, the first page that begins in it", () => {
+  const a = seg("a", 1);
+  const m = book([a]);
+  // Line 5's block runs onto page 2, which also begins at 5.
+  m.setLaid(
+    "a",
+    "a",
+    [page(1, { opener: true }), page(5), page(5), page(9)],
+    [],
+  );
+  assertEquals(m.turns(), [
+    { line: 1, page: "1" },
+    { line: 5, page: "2" },
+    { line: 9, page: "4" },
+  ]);
+  assertEquals(m.pageOfLine(7), 1);
+  assertEquals(m.pageOfLine(0), -1);
+});
+
+Deno.test("a blank goes before a recto opener that would land verso", () => {
+  const a = seg("a", 1);
+  const b = seg("matter-colophon", 20, "right");
+  const m = book([a, b]);
+  m.setLaid("a", "a", [page(1)], []);
+  m.setLaid("matter-colophon", "matter-colophon", [
+    page(20, { anchors: ["matter-colophon"] }),
+  ], [
+    { page: 1, message: "x" },
+  ]);
+  assertEquals(where(m), ["a:0", "null:-1", "matter-colophon:0"]);
+  assertEquals(m.problems()[0], { page: 3, message: "x" });
+  assertEquals(m.pageOfAnchor("matter-colophon"), 2);
+  assertEquals(m.endsWithColophon(), true);
+});
+
+Deno.test("a book laid out whole ends with its colophon by the anchor", () => {
+  const m = book([seg("whole", 0)]);
+  m.setLaid("whole", "whole", [page(1), page(20)], []);
+  assertEquals(m.endsWithColophon(), false);
+  m.setLaid("whole", "whole", [
+    page(1),
+    page(20, { anchors: ["matter-colophon"] }),
+  ], []);
+  assertEquals(m.endsWithColophon(), true);
+});
+
+Deno.test("a segment's new page count renumbers the slots after it", () => {
+  const a = seg("a", 1);
+  const b = seg("b", 10);
+  const m = book([a, b]);
+  m.setLaid("a", "a", [page(1)], []);
+  m.setLaid("b", "b", [page(10)], []);
+  assertEquals(m.slots()[1]!.entry.folioText, "2");
+  m.setBook([a, b], new Map([[a, "a2"], [b, "b"]]), "g1", numbering);
+  m.setLaid("a", "a2", [page(1), page(4)], []);
+  assertEquals(where(m), ["a:0", "a:1", "b:0"]);
+  assertEquals(m.slots()[2]!.entry.folioText, "3");
+});
+
+Deno.test("a pending segment keeps its old slots; a never-laid one has none", () => {
+  const a = seg("a", 1);
+  const b = seg("b", 10);
+  const m = book([a]);
+  m.setLaid("a", "a", [page(1), page(3)], []);
+  m.setBook([a, b], new Map([[a, "a2"], [b, "b"]]), "g2", numbering);
+  assertEquals(m.segment("a")!.pending, true);
+  assertEquals(where(m), ["a:0", "a:1"]);
+  // A landing for a key the book has moved past changes nothing.
+  m.setLaid("a", "a", [page(1)], []);
+  assertEquals(m.pageCount(), 2);
+  assertEquals(m.segment("b")!.pages, null);
+  m.setBook([b], new Map([[b, "b"]]), "g2", numbering);
+  assertEquals(m.pageCount(), 0);
+  assertEquals(m.segment("a"), undefined);
+});
+
+Deno.test("a kept segment's lines move with it", () => {
+  const a = seg("a", 3);
+  const m = book([a]);
+  m.setLaid("a", "a", [page(3), page(7)], []);
+  const moved = seg("a", 5);
+  m.setBook([moved], new Map([[moved, "a"]]), "g1", numbering);
+  assertEquals(m.segment("a")!.pending, false);
+  assertEquals(m.turns().map((t) => t.line), [5, 9]);
+});

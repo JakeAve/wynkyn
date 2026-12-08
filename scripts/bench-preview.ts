@@ -54,6 +54,7 @@ interface Row {
   pages: number;
   laid: number;
   msPerPage: number | null;
+  afterLayout: number | null;
   longestTask: number;
 }
 const rows: Row[] = [];
@@ -79,6 +80,10 @@ async function time(name: string, act: () => Promise<void>, fresh = false) {
     const m = line.match(/^⏱ preview: lay out \S+ (\d+) ms — (\d+) pages/);
     if (m) layMs += Number(m[1]), laid += Number(m[2]);
   }
+  // The case's own render is the first one logged; a later one is a no-op
+  // push (a reload's "unchanged"), whose time depends on perf.ts's threshold.
+  const after = logged.find((l) => l.startsWith("⏱ preview: after layout "))
+    ?.match(/ (\d+) ms/);
   const { pages, longest } = await page.evaluate(
     ({ live, from }) => ({
       pages: document.querySelectorAll(live).length,
@@ -93,6 +98,7 @@ async function time(name: string, act: () => Promise<void>, fresh = false) {
     pages,
     laid,
     msPerPage: laid ? +(layMs / laid).toFixed(1) : null,
+    afterLayout: after ? Number(after[1]) : null,
     longestTask: Math.round(longest),
   });
   console.error(`${name}: ${seconds.toFixed(1)} s`);

@@ -26,11 +26,19 @@ export function measure(
   return end - start;
 }
 
+// Registered by preview.ts: perf.ts sits below it and can't import it.
+let model: () => unknown = () => null;
+/** Lets tests read the preview's book model as `wynkyn.model()`. */
+export function exposeModel(get: () => unknown): void {
+  model = get;
+}
+
 /** Puts `wynkyn.perf(on)` on the console; on, logs every measure and every
  * main-thread task of 500 ms or more, which the measures may not cover
  * (typing that stutters), from the next load. */
 export function installPerfLog(): void {
   (globalThis as { wynkyn?: object }).wynkyn = {
+    model: () => model(),
     perf(on: boolean) {
       if (on) localStorage.setItem(FLAG, "1");
       else localStorage.removeItem(FLAG);

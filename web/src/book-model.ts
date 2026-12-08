@@ -1,0 +1,230 @@
+// web/src/book-model.ts — the book's pages as facts, per segment, and the
+// page map renderer/folios.js plans from them. Pure: no DOM, no storage.
+import type { PageNumberingConfig } from "../../metadata/css-generator.ts";
+import type {
+  AssemblyPlan,
+  PageEnd,
+  PageEntry,
+  PageFacts,
+  PageProblem,
+  Seed,
+  Segment,
+} from "../../renderer/page-map-types.ts";
+
+/** `BookPageMap.planAssembly` (renderer/folios.js). */
+export type PlanAssembly = (
+  parts: Array<
+    & { facts: PageFacts[]; problems: PageProblem[] }
+    & Pick<Segment, "opens" | "ids" | "reads">
+  >,
+  numbering: PageNumberingConfig,
+) => AssemblyPlan;
+
+export interface PageInfo {
+  facts: PageFacts;
+  firstLine: number | null;
+  end: PageEnd | null;
+}
+
+/** `pages` with every line moved by `by`. */
+export function movePages(pages: PageInfo[], by: number): PageInfo[] {
+  return by
+    ? pages.map((p) => ({
+      facts: p.facts,
+      firstLine: p.firstLine === null ? null : p.firstLine + by,
+      end: p.end && { ...p.end, line: p.end.line + by },
+    }))
+    : pages;
+}
+
+export interface SegmentState {
+  id: string;
+  key: string;
+  generation: string;
+  line: number;
+  opens: Segment["opens"];
+  ids: string[];
+  reads: string[];
+  pages: PageInfo[] | null;
+  problems: PageProblem[];
+  pending: boolean;
+}
+
+export interface Slot {
+  index: number;
+  entry: PageEntry;
+  segment: string | null;
+  page: number;
+}
+
+// Where each printed page begins in the manuscript (design-language.md §8.1
+// page turns), 1-based lines. `page` is its printed folio ("vii", "12"), as
+// numbered even when hidden.
+export interface PageTurn {
+  line: number;
+  page: string;
+}
+
+export class BookModel {
+  #segments: SegmentState[] = [];
+  #generation = "";
+  #numbering: PageNumberingConfig | null = null;
+  #plan: { slots: Slot[]; result: AssemblyPlan } | null = null;
+
+  constructor(private readonly planAssembly: PlanAssembly) {}
+
+  setBook(
+    segments: Segment[],
+    keys: Map<Segment, string>,
+    generation: string,
+    numbering: PageNumberingConfig,
+  ): void {
+    const was = new Map(this.#segments.map((s) => [s.id, s]));
+    this.#segments = segments.map((s) => {
+      const key = keys.get(s) ?? "";
+      const old = was.get(s.id);
+      return {
+        id: s.id,
+        key,
+        generation: old?.pages ? old.generation : generation,
+        line: s.line,
+        opens: s.opens,
+        ids: s.ids,
+        reads: s.reads,
+        // A key holds wherever the segment sits, so kept pages move with it.
+        pages: old?.pages ? movePages(old.pages, s.line - old.line) : null,
+        problems: old?.problems ?? [],
+        pending: old?.key !== key || old.pending,
+      };
+    });
+    this.#generation = generation;
+    this.#numbering = numbering;
+    this.#plan = null;
+  }
+
+  // A landing for a key the book has moved past is dropped: a newer one
+  // follows it.
+  setLaid(
+    id: string,
+    key: string,
+    pages: PageInfo[],
+    problems: PageProblem[],
+  ): void {
+    const s = this.segment(id);
+    if (!s || s.key !== key) return;
+    Object.assign(s, {
+      pages,
+      problems,
+      pending: false,
+      generation: this.#generation,
+    });
+    this.#plan = null;
+  }
+
+  segment(id: string): SegmentState | undefined {
+    return this.#segments.find((s) => s.id === id);
+  }
+
+  #planned(): { slots: Slot[]; result: AssemblyPlan } {
+    if (this.#plan) return this.#plan;
+    const laid = this.#segments.filter((s) => s.pages);
+    const result = this.#numbering && laid.length
+      ? this.planAssembly(
+        laid.map((s) => ({
+          opens: s.opens,
+          facts: s.pages!.map((p) => p.facts),
+          problems: s.problems,
+          ids: s.ids,
+          reads: s.reads,
+        })),
+        this.#numbering,
+      )
+      : { slots: [], map: [], seed: {}, problems: [] };
+    const slots = result.slots.map((at, index): Slot => ({
+      index,
+      entry: result.map[index]!,
+      segment: at ? laid[at.part]!.id : null,
+      page: at ? at.page : -1,
+    }));
+    return this.#plan = { slots, result };
+  }
+
+  slots(): Slot[] {
+    return this.#planned().slots;
+  }
+
+  pageCount(): number {
+    return this.slots().length;
+  }
+
+  map(): PageEntry[] {
+    return this.#planned().result.map;
+  }
+
+  seed(): Seed {
+    return this.#planned().result.seed;
+  }
+
+  // Once each: a book laid out whole is one segment whose problems already
+  // hold checkPageMap's, which the plan adds again.
+  problems(): PageProblem[] {
+    const seen = new Set<string>();
+    return this.#planned().result.problems.filter((p) => {
+      const k = JSON.stringify(p);
+      return !seen.has(k) && !!seen.add(k);
+    });
+  }
+
+  #firstLine(slot: Slot): number | null {
+    return slot.segment === null
+      ? null
+      : this.segment(slot.segment)!.pages![slot.page]!.firstLine;
+  }
+
+  /** The 0-based slot whose first line is the greatest at or below `line`
+   * (the first such, when a block spans pages); −1 for none. */
+  pageOfLine(line: number): number {
+    let best = -1;
+    let at = 0;
+    for (const slot of this.slots()) {
+      const first = this.#firstLine(slot);
+      if (first !== null && first <= line && first > at) {
+        at = first;
+        best = slot.index;
+      }
+    }
+    return best;
+  }
+
+  pageOfAnchor(id: string): number {
+    return this.map().findIndex((e) => e.anchors.includes(id));
+  }
+
+  // refText: a page's number even where it is hidden.
+  turns(): PageTurn[] {
+    const out: PageTurn[] = [];
+    let last = 0;
+    for (const slot of this.slots()) {
+      const line = this.#firstLine(slot);
+      if (line === null || line <= last) continue;
+      last = line;
+      if (slot.entry.refText) out.push({ line, page: slot.entry.refText });
+    }
+    return out;
+  }
+
+  // renderer/render.ts matterIds: "matter-colophon[-label]". A book laid
+  // out whole is one segment, so its colophon shows only as an anchor.
+  endsWithColophon(): boolean {
+    const last = this.slots().at(-1);
+    const colophon = (id: string | null | undefined) =>
+      id?.startsWith("matter-colophon") ?? false;
+    return colophon(last?.segment) || !!last?.entry.anchors.some(colophon);
+  }
+
+  clear(): void {
+    this.#segments = [];
+    this.#numbering = null;
+    this.#plan = null;
+  }
+}

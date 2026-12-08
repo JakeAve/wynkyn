@@ -26,7 +26,7 @@ import { wrapRanges } from "./bml-language.ts";
 import { type ProseLine, proseLines } from "./prose-model.ts";
 import type { ImageHost } from "./editor-images.ts";
 import { IMAGE_EXTS, type ImageFile } from "../../server/images.ts";
-import type { PageTurn } from "./preview.ts";
+import type { PageTurn } from "./book-model.ts";
 
 // A line's margin marks: its rubric (label, slug beneath), on a folded row
 // the stand-in that takes the line's place (⁂), and on the right its page
@@ -222,7 +222,7 @@ export const turnsField = StateField.define<Map<number, string>>({
   },
 });
 
-// The last layout's page turns (preview.ts pageTurns); null clears them.
+// The last layout's page turns (BookModel.turns); null clears them.
 export function setPageTurns(view: EditorView, turns: PageTurn[] | null): void {
   view.dispatch({ effects: turnsEffect.of(turns) });
 }

@@ -15,9 +15,6 @@ import {
 } from "./style-catalog.ts";
 import {
   type CachedRender,
-  type CachedSegment,
-  loadCachedSegment,
-  saveCachedRender,
   segmentKey,
   segmentStyleHash,
   shiftLines,
@@ -26,7 +23,15 @@ import {
   untokenImages,
 } from "./preview-cache.ts";
 import { scopeSheet } from "./scope-css.ts";
-import { measure } from "./perf.ts";
+import { BookModel, movePages, type PageInfo } from "./book-model.ts";
+import {
+  idbStore,
+  memoryStore,
+  type PageStore,
+  type SegmentRow,
+  type Write,
+} from "./page-store.ts";
+import { exposeModel, measure } from "./perf.ts";
 import type {
   AssemblyPlan,
   Laid,
@@ -66,7 +71,6 @@ declare const BookPageMap: {
   pageProblems(pages: Element[], first: number): PageProblem[];
   pageFacts(page: Element): PageFacts;
   tailOf(html: string, line: number, head?: string): string | null;
-  pageEnd(page: Element): PageEnd | null;
 };
 
 export type UpdateMessage = Extract<ServerMessage, { type: "update" }>;
@@ -94,18 +98,92 @@ let manifest: CachedRender | null = null;
 // settles in one pass.
 let seed: Seed = {};
 let problems: PageProblem[] = [];
-// The on-screen render's page map, for Inspect; [] when unknown.
-let map: PageEntry[] = [];
+// The pages on screen. BookPageMap is a global folios.js sets, so it is
+// looked up per plan.
+const model = new BookModel((parts, numbering) =>
+  BookPageMap.planAssembly(parts, numbering)
+);
+
+export function bookModel(): BookModel {
+  return model;
+}
+exposeModel(bookModel);
+
+// A book laid out as one flow is one segment of the model.
+const WHOLE_KEY = "whole";
+const WHOLE_SEGMENT: Omit<Segment, "line"> = {
+  id: WHOLE_KEY,
+  html: "",
+  opens: "page",
+  reads: [],
+  ids: [],
+};
+
+// While assembly still lays out the pages, the model must plan the same.
+function assertModel(r: { map: PageEntry[]; seed: Seed }): void {
+  console.assert(
+    model.pageCount() === r.map.length &&
+      BookPageMap.sameSeed(model.seed(), r.seed),
+    "book model: its plan differs from the pages assembled",
+  );
+}
 
 /** The page map of the pages on screen: index = physical page − 1. */
 export function pageMap(): PageEntry[] {
-  return map;
+  return model.map();
 }
 
 /** Anchor id → refText of the pages on screen (cross-references). */
 export function pageSeed(): Seed {
-  return seed;
+  return model.seed();
 }
+
+/** A segment's cache rows: lines relative to it, images tokenised. */
+export interface CachedRows {
+  row: SegmentRow;
+  pages: string[];
+}
+
+// Cache writes in the order made: a manifest's sweep must not run between
+// another landing's row writes and the manifest that names them. Reads wait
+// for it too, or they miss rows the last landing has yet to write.
+let saving: Promise<unknown> = Promise.resolve();
+function save(work: () => Promise<unknown>): void {
+  saving = saving.then(work);
+}
+
+/** Drops an edition's cached render once the writes queued for it are in. */
+export function dropCachedRender(id: string): Promise<unknown> {
+  const store = idbStore();
+  if (store) save(() => store.drop(id));
+  return saving;
+}
+
+// A segment's rows, or null when any is missing.
+async function readSegment(
+  store: PageStore,
+  key: string,
+): Promise<CachedRows | null> {
+  await saving;
+  const row = await store.segment(key);
+  const pages = row && await store.pages(key);
+  return pages ? { row, pages } : null;
+}
+
+/** The book's cached render as the store holds it; null when any row is
+ * missing. */
+export async function readCachedRender(
+  id: string,
+): Promise<{ render: CachedRender; segments: CachedRows[] } | null> {
+  await saving;
+  return await idbStore()?.restore(id) ?? null;
+}
+
+const infoOf = (p: PageInfo): PageInfo => ({
+  facts: p.facts,
+  firstLine: p.firstLine,
+  end: p.end,
+});
 // The render for targetHash (in flight, queued or done); null after a restore.
 let pending: Promise<PageProblem[]> | null = null;
 let queuedUpdate: {
@@ -212,12 +290,12 @@ function templateOf(html: string): HTMLTemplateElement {
 // A cached segment's pages, its lines back in place and its images at this
 // session's URLs. Parsed in a div, not a template, so the images load.
 function pagesOf(
-  row: CachedSegment,
+  pages: string[],
   line: number,
   imageUrl: (name: string) => string,
 ): Element[] {
   const div = document.createElement("div");
-  div.innerHTML = shiftLines(untokenImages(row.pages, imageUrl), line);
+  div.innerHTML = shiftLines(untokenImages(pages.join(""), imageUrl), line);
   return [...div.children];
 }
 
@@ -353,7 +431,9 @@ async function reOrnament(
   ].map((p) => JSON.parse(p) as PageProblem);
   manifest = { ...book, ornaments: u.pageOrnaments, problems };
   if (!queuedUpdate) targetHash = targetOf(u, seed);
-  void saveCachedRender(cacheKey, manifest, new Map());
+  const saved = manifest;
+  const store = idbStore();
+  if (store) save(() => store.saveManifest(cacheKey, saved));
   return problems;
 }
 
@@ -368,7 +448,8 @@ type Tail = {
   q: number;
   by: number;
   head: number;
-  row: CachedSegment;
+  key: string;
+  row: SegmentRow;
   ends: (PageEnd | null)[];
   settled: number;
 };
@@ -376,6 +457,8 @@ type Tail = {
 // tail from a restart page. `from`: the index of the first live page it
 // replaces; −1 when none of its pages is on screen.
 type Unit = { segment: Segment; from: number; tail: Tail | null };
+// A unit's pages, and its PageInfos as the model takes them: lines absolute.
+type Landing = Laid & { info: PageInfo[] };
 
 // The segments whose pages are on screen, by id, as of the last landing.
 let lastSegments = new Map<string, Segment>();
@@ -458,7 +541,9 @@ async function runRender(
     | null;
   let copies: Element[] = [];
   const keys = new Map<Segment, string>();
-  const rows = new Map<string, CachedSegment>();
+  // Rows go to IndexedDB only for the book's own pages.
+  const store = (cacheKey === null ? null : idbStore()) ?? memoryStore();
+  const saves: Write[] = [];
   try {
     const ornaments = { items: update.pageOrnaments, urls: update.imageUrls };
     if (book && cacheKey !== null && ornamentsOnly(update, container, book)) {
@@ -544,8 +629,9 @@ async function runRender(
     const tailFor = async (s: Segment): Promise<Tail | null> => {
       const old = lastSegments.get(s.id);
       const w = was.get(s.id);
-      const pages = live(s.id);
-      if (!old || !w || !pages.length) return null;
+      if (old && w) await saving;
+      const row = old && w && await store.segment(w.key);
+      if (!old || !w || !row?.pages.length) return null;
       const olds = blocksOf(old.html);
       const news = blocksOf(s.html);
       let i = 0;
@@ -554,19 +640,25 @@ async function runRender(
       }
       const block = olds[Math.min(i, olds.length - 1)];
       if (!block) return null;
-      const restart = pages.findIndex((p) =>
-        p.querySelector(`[data-line="${lineOf(block)}"]:not([data-split-from])`)
+      const info = movePages(row.pages, w.line);
+      // Blocks run in order, so the block starts on the first page that ends
+      // at or after it.
+      const restart = info.findIndex((p) =>
+        p.end !== null && p.end.line >= lineOf(block)
       );
       if (restart < 1) return null;
-      const first = pages[restart]!.querySelector(`.pagedjs_area ${TOP}`);
+      const page = await store.pages(w.key, restart, restart + 1);
+      if (!page?.[0]) return null;
+      const first = templateOf(shiftLines(
+        untokenImages(page[0], (n) => update.imageUrls[n] ?? ""),
+        w.line,
+      )).content.querySelector(`.pagedjs_area ${TOP}`);
       const at = news[olds.findIndex((b) => lineOf(b) === lineOf(first))];
       const head = first?.hasAttribute("data-split-from")
         ? shiftLines(first.outerHTML, s.line - w.line)
-          .replace(/ data-edit-hl=""/g, "")
         : undefined;
       const html = at && BookPageMap.tailOf(s.html, lineOf(at), head);
-      const row = html && await loadCachedSegment(w.key);
-      if (!html || !row) return null;
+      if (!html) return null;
       // Blocks after the last changed one keep their text and move by the
       // edit's delta; only there can a page end where an old one did.
       let t = 0;
@@ -576,15 +668,15 @@ async function runRender(
       ) t++;
       const settled = t ? lineOf(news[news.length - t]) : Infinity;
       const by = (lineOf(news.at(-1)) - lineOf(olds.at(-1))) || 0;
-      const ends = pages.slice(restart).map((p) => BookPageMap.pageEnd(p));
       return {
         html,
         restart,
         q: -1,
         by,
         head: s.line - w.line,
+        key: w.key,
         row,
-        ends,
+        ends: info.slice(restart).map((p) => p.end),
         settled,
       };
     };
@@ -599,7 +691,7 @@ async function runRender(
     const together = !book || !shown ||
       queue.length === update.segments.length ||
       container.querySelector(`${LIVE_PAGE}:not([data-segment])`) !== null;
-    const pending: { unit: Unit; laid: Laid }[] = [];
+    const pending: { unit: Unit; laid: Landing }[] = [];
     const times = new Map<Segment, number>();
     const landedIds = new Set([...clean].map((s) => s.id));
     let cur = seed; // the folios the units are laid under
@@ -608,20 +700,31 @@ async function runRender(
     let stuck = false;
     // A tail's Laid is the whole segment: its live pages before the restart
     // and from convergence on (the same elements), the tail's between.
-    const layOut = async ({ segment: s, tail }: Unit): Promise<Laid> => {
+    const layOut = async ({ segment: s, tail }: Unit): Promise<Landing> => {
       if (cancelled) throw CANCELLED;
       const key = keyOf(update, s, cur);
       keys.set(s, key);
-      const row = !tail && cacheKey !== null && (book || kept) &&
-        await loadCachedSegment(key);
+      const hit = !tail && cacheKey !== null && (book || kept) &&
+        await readSegment(store, key);
       if (cancelled) throw CANCELLED;
-      if (row) {
-        const pages = pagesOf(row, s.line, (n) => update.imageUrls[n] ?? "");
+      if (hit) {
+        const pages = pagesOf(
+          hit.pages,
+          s.line,
+          (n) => update.imageUrls[n] ?? "",
+        );
         await decoded(pages);
         if (cancelled) throw CANCELLED;
         did.cached++;
-        const { facts, problems } = row;
-        return { segment: s, pages, facts, problems, sheet: null };
+        const { row } = hit;
+        return {
+          segment: s,
+          pages,
+          facts: row.pages.map((p) => p.facts),
+          problems: row.problems,
+          sheet: null,
+          info: movePages(row.pages, s.line),
+        };
       }
       const laidFrom = performance.now();
       let laidHere = 0;
@@ -673,13 +776,17 @@ async function runRender(
         }`,
       );
       const facts = result.pages.map((p) => p.facts);
+      const info = result.pages.map(infoOf);
       const { problems } = result;
       // As laid out alone: landing renumbers and moves them next.
-      const alone = tokenImages(shiftLines(html, -s.line), update.imageUrls);
+      const alone = result.pages.map((p) =>
+        tokenImages(shiftLines(p.html, -s.line), update.imageUrls)
+      );
       const sheet = kept.styles.join("\n");
       if (!tail) {
-        if (cacheKey !== null) rows.set(key, { pages: alone, facts, problems });
-        return { segment: s, pages, facts, problems, sheet };
+        const row = { pages: movePages(info, -s.line), problems };
+        saves.push({ key, row, pages: alone });
+        return { segment: s, pages, facts, problems, sheet, info };
       }
       const old = live(s.id);
       tail.q = q < 0 ? old.length : q;
@@ -698,15 +805,13 @@ async function runRender(
       // The row's lines are relative to the segment: the old pages before
       // the restart stay as they are, those after move by the edit's delta
       // less the segment's own.
-      const olds = [...templateOf(had.pages).content.children]
-        .map((p, i) =>
-          i < restart
-            ? p.outerHTML
-            : shiftLines(p.outerHTML, tail.by - tail.head)
-        );
-      rows.set(key, {
-        pages: splice(olds, [alone]).join(""),
-        facts: splice(had.facts, facts),
+      const shift = tail.by - tail.head;
+      const row: SegmentRow = {
+        pages: [
+          ...had.pages.slice(0, restart),
+          ...movePages(info, -s.line),
+          ...movePages(had.pages.slice(tail.q), shift),
+        ],
         problems: [
           ...had.problems.filter((p) => p.page === null || p.page <= restart),
           ...on(problems, restart),
@@ -715,13 +820,21 @@ async function runRender(
             pages.length - (tail.q - restart),
           ),
         ],
+      };
+      const { key: from, q: end } = tail;
+      saves.push({
+        key,
+        row,
+        pages: alone,
+        splice: { from, restart, end, shift },
       });
       return {
         segment: s,
         pages: splice(old, pages),
-        facts: splice(old.map((p) => BookPageMap.pageFacts(p)), facts),
+        facts: row.pages.map((p) => p.facts),
         problems: on(problems, restart),
         sheet,
+        info: movePages(row.pages, s.line),
       };
     };
     // The book's parts in order: a unit's pages, else the segment's live ones.
@@ -801,10 +914,17 @@ async function runRender(
     // same facts keeps its pages' numbers, sides and folios, and no other
     // page can move, so only its text changes; otherwise every page is
     // assembled again. Returns the folios on screen.
-    const land = (batch: { unit: Unit; laid: Laid }[]): Seed => {
+    const land = (batch: { unit: Unit; laid: Landing }[]): Seed => {
       if (!landed) arrive();
       const area = root!.querySelector<HTMLElement>(".pagedjs_pages")!;
+      model.setBook(update.segments, keys, sh, update.pageNumbering);
       for (const { unit, laid } of batch) {
+        model.setLaid(
+          unit.segment.id,
+          keys.get(unit.segment)!,
+          laid.info,
+          laid.problems,
+        );
         const old = live(unit.segment.id);
         for (const p of laid.pages) {
           p.setAttribute("data-segment", unit.segment.id);
@@ -863,9 +983,10 @@ async function runRender(
         );
         area.style.setProperty("--pagedjs-page-count", String(r.map.length));
         measure("preview: assemble", from, `${r.map.length} pages`);
+        assertModel(r);
         did.assembled++;
         assembled = true;
-        ({ problems, map } = r);
+        problems = r.problems;
         next = r.seed;
       }
       seed = next;
@@ -878,7 +999,9 @@ async function runRender(
           : lastSegments.get(s.id);
         return seg ? [[s.id, seg] as const] : [];
       }));
-      if (cacheKey !== null) {
+      const writes = saves.splice(0);
+      if (cacheKey === null) save(() => store.write(writes));
+      else {
         const render: CachedRender = {
           styleHash: sh,
           bookTitle: update.bookTitle,
@@ -905,13 +1028,12 @@ async function runRender(
           }),
         };
         manifest = render;
-        // fire-and-forget: never throws, and the render shouldn't wait on it
-        const saving = performance.now();
-        const n = rows.size;
-        void saveCachedRender(cacheKey, render, new Map(rows)).then(() =>
-          measure("preview: save to cache", saving, `${n} segments`)
-        );
-        rows.clear();
+        // Never throws, and the render shouldn't wait on it.
+        save(async () => {
+          const from = performance.now();
+          await store.write(writes, { id: cacheKey, render });
+          measure("preview: save to cache", from, `${writes.length} segments`);
+        });
       }
       return next;
     };
@@ -1033,9 +1155,19 @@ async function runRender(
       stage.append(area);
       stage.className = "";
       fitPreview(container);
-      ({ seed, map } = whole.whole!);
+      seed = whole.whole!.seed;
       problems = whole.problems;
       lastSegments = new Map();
+      // Never saved: a whole flow has no segment keys to restore by.
+      const one: Segment = { ...WHOLE_SEGMENT, line: 0 };
+      model.setBook(
+        [one],
+        new Map([[one, WHOLE_KEY]]),
+        sh,
+        update.pageNumbering,
+      );
+      model.setLaid(WHOLE_KEY, WHOLE_KEY, whole.pages.map(infoOf), problems);
+      assertModel(whole.whole!);
     } else {
       // A unit laid after cached ones: its sheets take over from the
       // manifest's copies.
@@ -1053,7 +1185,7 @@ async function runRender(
       whole
         ? `whole book in ${whole.whole!.passes} pass${
           whole.whole!.passes === 1 ? "" : "es"
-        }, ${map.length} pages${
+        }, ${whole.pages.length} pages${
           did.whole
             ? ` (${did.whole})`
             : update.segments.length
@@ -1092,7 +1224,7 @@ async function runRender(
 /** A book's cached render, with this session's URL for each image it shows. */
 export interface CachedBook {
   render: CachedRender;
-  segments: CachedSegment[];
+  segments: CachedRows[];
   imageUrl(name: string): string;
 }
 
@@ -1114,7 +1246,7 @@ function dropScreen(): PromiseWithResolvers<PageProblem[]> | undefined {
 // A render under way or queued is dropped, and the sheets of the pages it
 // replaces come down. `imageUrl`: this session's URL for an image file.
 export function restoreCachedRender(
-  cached: { render: CachedRender; segments: CachedSegment[] },
+  cached: { render: CachedRender; segments: CachedRows[] },
   container: HTMLElement,
   imageUrl: (name: string) => string,
 ): void {
@@ -1129,14 +1261,22 @@ export function restoreCachedRender(
   area.className = "pagedjs_pages";
   root.append(area);
   container.replaceChildren(root);
-  const laid = render.segments.map((s, i): Laid => {
-    const row = cached.segments[i]!;
-    const pages = pagesOf(row, s.line, imageUrl);
+  const segments = render.segments.map((s) => ({ ...s, html: "", reads: [] }));
+  model.setBook(
+    segments,
+    new Map(segments.map((s) => [s, s.key])),
+    render.styleHash,
+    render.pageNumbering,
+  );
+  const laid = segments.map((s, i): Laid => {
+    const { row, pages: html } = cached.segments[i]!;
+    const pages = pagesOf(html, s.line, imageUrl);
     for (const p of pages) p.setAttribute("data-segment", s.id);
+    model.setLaid(s.id, s.key, movePages(row.pages, s.line), row.problems);
     return {
-      segment: { ...s, html: "", reads: [] },
+      segment: s,
       pages,
-      facts: row.facts,
+      facts: row.pages.map((p) => p.facts),
       problems: row.problems,
       sheet: null,
     };
@@ -1156,6 +1296,7 @@ export function restoreCachedRender(
     },
   );
   area.style.setProperty("--pagedjs-page-count", String(r.map.length));
+  assertModel(r);
   manifest = render;
   targetHash = target(
     render.styleHash,
@@ -1166,7 +1307,6 @@ export function restoreCachedRender(
   // The saved problems: these images haven't loaded, so assembly can't
   // judge them.
   ({ seed, problems } = render);
-  map = r.map;
   lastSegments = new Map();
   fitPreview(container);
   dropped?.resolve(problems);
@@ -1179,7 +1319,7 @@ export function clearPreview(container: HTMLElement): void {
   targetHash = null;
   seed = {};
   problems = [];
-  map = [];
+  model.clear();
   lastSegments = new Map();
   dropped?.resolve(problems);
 }
@@ -1471,9 +1611,8 @@ export function previewLink(
   )];
   return {
     pages,
-    pageCount: () => pages().length,
-    endsWithColophon: () =>
-      pages().at(-1)?.querySelector(".matter-colophon") != null,
+    pageCount: () => model.pageCount(),
+    endsWithColophon: () => model.endsWithColophon(),
     pagesFor(key) {
       if (!countedOn?.isConnected) {
         counts.clear();
@@ -1518,38 +1657,6 @@ export function marginShows(box: Element): boolean {
     content.replace(/["\s]/g, "") !== "";
 }
 
-// Where each printed page begins in the manuscript (design-language.md §8.1
-// page turns), 1-based lines, read from the live pages of the last layout.
-// `page` is its printed folio ("vii", "12"), as numbered even when hidden.
-export interface PageTurn {
-  line: number;
-  page: string;
-}
-export function pageTurns(container: HTMLElement): PageTurn[] {
-  const out: PageTurn[] = [];
-  let last = 0;
-  for (
-    const p of container.querySelectorAll<HTMLElement>(
-      ":scope > :not(.preview-stage) .pagedjs_page",
-    )
-  ) {
-    // The first leaf block on the page: a section's own data-line is its
-    // opening, not where this page starts. A block split across pages keeps
-    // its data-line on the continuation, so the turn lands on that block.
-    // ponytail: block granularity, not the exact line where the page breaks.
-    const line = Number(
-      p.querySelector("[data-line]:not(:has([data-line]))")
-        ?.getAttribute("data-line"),
-    );
-    const page = p.dataset.folio;
-    // One turn per line: the first page that begins in it.
-    if (!(line > last)) continue;
-    last = line;
-    if (page) out.push({ line, page });
-  }
-  return out;
-}
-
 // The live pages and the index of the one nearest the pane's vertical centre
 // (the first of a spread, on a tie); -1 when there are none.
 function nearestPage(
@@ -1579,7 +1686,7 @@ export function installPageIndicator(
     raf = 0;
     const { pages, at } = nearestPage(container);
     out.textContent = pages[at]
-      ? `Page ${pages[at].dataset.pageNumber ?? "?"} of ${pages.length}`
+      ? `Page ${pages[at].dataset.pageNumber ?? "?"} of ${model.pageCount()}`
       : "";
   };
   const schedule = () => {
