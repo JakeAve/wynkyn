@@ -30,7 +30,7 @@ import {
   type PageStore,
   type SegmentRow,
 } from "./page-store.ts";
-import { measure } from "./perf.ts";
+import { exposeModel, measure } from "./perf.ts";
 import type {
   AssemblyPlan,
   Laid,
@@ -106,6 +106,7 @@ const model = new BookModel((parts, numbering) =>
 export function bookModel(): BookModel {
   return model;
 }
+exposeModel(bookModel);
 
 // A book laid out as one flow is one segment of the model.
 const WHOLE_KEY = "whole";

@@ -31,6 +31,67 @@ const cachedKeys = (page: Page) =>
     })
   );
 
+// The book model's pages beside the live pages they describe: count, each
+// page's printed number and first leaf line, and the page turns.
+const parity = (page: Page) =>
+  page.evaluate(() => {
+    type Turn = { line: number; page: string };
+    const model = (globalThis as unknown as {
+      wynkyn: {
+        model(): {
+          pageCount(): number;
+          slots(): Array<{
+            index: number;
+            entry: { refText: string };
+            segment: string | null;
+            page: number;
+          }>;
+          segment(id: string): {
+            pages: Array<{ firstLine: number | null }> | null;
+          } | undefined;
+          turns(): Turn[];
+        };
+      };
+    }).wynkyn.model();
+    const live = [
+      ...document.querySelectorAll<HTMLElement>(
+        "#preview > :not(.preview-stage) .pagedjs_page",
+      ),
+    ];
+    const leaf = (p: HTMLElement) => {
+      const at = p.querySelector("[data-line]:not(:has([data-line]))")
+        ?.getAttribute("data-line");
+      return at ? Number(at) : null;
+    };
+    const turns: Turn[] = [];
+    let last = 0;
+    for (const p of live) {
+      const line = leaf(p);
+      if (line === null || line <= last) continue;
+      last = line;
+      if (p.dataset.folio) turns.push({ line, page: p.dataset.folio });
+    }
+    const slots = model.slots();
+    return {
+      model: {
+        count: model.pageCount(),
+        folios: slots.map((s) => s.entry.refText || null),
+        firstLines: slots.map((s) =>
+          s.segment === null
+            ? null
+            : model.segment(s.segment)!.pages![s.page]!.firstLine
+        ),
+        turns: model.turns(),
+      },
+      dom: {
+        count: live.length,
+        folios: live.map((p) => p.dataset.folio || null),
+        firstLines: live.map(leaf),
+        turns,
+      },
+    };
+  });
+
 // An edit dims the preview, or only the pages it can move.
 const dimmed = (page: Page) =>
   page.locator("#preview[data-stale], #preview .pagedjs_page[data-stale]")
@@ -338,6 +399,8 @@ appTest({
     });
     const page = await openApp(b);
     let n = await laidOut(page);
+    let p = await parity(page);
+    assertEquals(p.model, p.dom, "the model describes the pages on screen");
     const pages = (segment: string) =>
       page.locator(`#preview .pagedjs_page[data-segment="${segment}"]`);
     const folios = (segment: string) =>
@@ -465,6 +528,8 @@ appTest({
       threeFolios.map((f) => f + 1),
       "the next chapter moved by one page",
     );
+    p = await parity(page);
+    assertEquals(p.model, p.dom, "the model follows a page added");
     await saved();
     const before = {
       total: await page.locator("#preview .pagedjs_page").count(),
@@ -510,5 +575,7 @@ appTest({
       "1",
       "the first segment, then the book whole",
     );
+    const { model, dom } = await parity(page);
+    assertEquals(model, dom, "the model describes the book laid out whole");
   },
 });
