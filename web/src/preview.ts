@@ -1364,16 +1364,12 @@ export function markEdited(container: HTMLElement, line: number | null): void {
     el.removeAttribute("data-edit-hl");
   }
   if (line === null) return;
-  const at = model.pageOfLine(line);
+  const { at, hits } = blocksAt(line);
   if (at < 0) return;
-  const view = previewView();
-  // A block split by a page break starts on the page before the one its
-  // line maps to.
-  const hits = blocksAt([at - 1, at, at + 1].map(view.pageEl), line);
   for (const el of hits) el.setAttribute("data-edit-hl", "");
   const r = hits[0]?.getBoundingClientRect();
   if (!r) {
-    view.scrollToPage(at, "nearest");
+    previewView().scrollToPage(at, "nearest");
     return;
   }
   // The block, not its page, which can be taller than the pane. By hand, not
@@ -1391,7 +1387,7 @@ export function markEdited(container: HTMLElement, line: number | null): void {
 // end, so only those dim. With no page holding the line, the whole preview
 // dims.
 export function staleFrom(container: HTMLElement, line: number): void {
-  const from = model.pageOfLine(line);
+  const from = blocksAt(line).at;
   if (from < 0) {
     container.dataset.stale = "";
     return;
@@ -1404,15 +1400,26 @@ export function staleFrom(container: HTMLElement, line: number): void {
   }
 }
 
-// The block the editor's line is part of on `pages`: the nearest
-// `data-line` at or above it, every fragment of it when a page break splits
-// it.
-function blocksAt(pages: Array<HTMLElement | null>, line: number): Element[] {
-  const live = pages.flatMap((p) =>
-    p ? [...p.querySelectorAll("[data-line]")] : []
-  );
+// The block the editor's line is part of: the nearest `data-line` at or
+// above it, every fragment of it when a page break splits it, and the page
+// its first fragment is on (-1 when no page holds the line). The model names
+// the page a split block continues on, as that page's first line is the
+// block's, so the block is looked for from the page before.
+function blocksAt(line: number): { at: number; hits: Element[] } {
+  const at = model.pageOfLine(line);
+  if (at < 0) return { at, hits: [] };
+  const view = previewView();
+  const pages = [at - 1, at, at + 1].flatMap((i) => {
+    const el = view.pageEl(i);
+    return el ? [{ i, el }] : [];
+  });
+  const live = pages.flatMap((p) => [...p.el.querySelectorAll("[data-line]")]);
   const best = Math.max(0, ...live.map(lineOf).filter((n) => n <= line));
-  return best ? live.filter((el) => lineOf(el) === best) : [];
+  const hits = best ? live.filter((el) => lineOf(el) === best) : [];
+  return {
+    at: pages.find((p) => hits[0] && p.el.contains(hits[0]))?.i ?? at,
+    hits,
+  };
 }
 
 export function clearStale(container: HTMLElement): void {
