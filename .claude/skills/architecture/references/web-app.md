@@ -92,6 +92,9 @@ The Publish view is grouped Binding / PDF / E-book:
   imposes the live preview's pages onto sheet-sized print layers and opens the
   browser's print dialog.
 - **PDF** — Print pages: the preview's pages at the page size.
+- Both Print buttons wait for `page-check.ts` (`installPageCheck`, wired in
+  `app.ts`): opening Publish fills every owed page off screen and runs its
+  checks (`BookModel.unchecked`), so the problems are complete first.
 - **E-book** — Export EPUB (`POST /api/books/<book>/epub`, the same
   `exportEpub` as `bml epub`; in-page on the hosted site).
 

@@ -86,6 +86,10 @@ talk; the UI shows the names, not the nouns.
 - Derived facts are shown, not editable: the imposition summary, where furniture
   is dropped, "Used by" chips on a font.
 - Status text is short and says what to do next ("Server restarted — reload").
+- Print waits for Publish's page check rather than surprise: "Checking pages…
+  640 of 1,780" with "You can print when every page has been checked.", then,
+  with problems, "2 pages to check before you print." and "Show page 412" in
+  the pages' footer. Problems never disable Print; the binder decides.
 - Don't copy Vellum or Atticus; they only toggle things on and off. The
   differentiators here are typographic control (TOC leaders, numbering styles,
   furniture placement) presented in plain words.

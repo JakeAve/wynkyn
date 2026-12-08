@@ -549,16 +549,25 @@ kbd {
   gap: var(--s-5);
   overflow: hidden;
 }
+#page-problems > span {
+  color: var(--warn);
+  white-space: nowrap;
+}
 #page-problems button {
   font: inherit;
-  color: var(--warn);
+  color: inherit;
+  text-decoration: underline;
   background: none;
   border: 0;
   padding: 0;
   cursor: pointer;
 }
-#page-problems button:disabled {
-  cursor: default;
+/* Publish's check fills each page here, off screen: hidden, a page's margin
+   boxes would measure zero (page-check.ts). */
+.page-check {
+  position: absolute;
+  left: -1000vw;
+  top: 0;
 }
 #status {
   margin-left: var(--s-5);
@@ -3447,6 +3456,43 @@ body.typing #editor .pane-head {
 #config-overlay .export-status .err,
 #config-overlay .export-status ul {
   color: var(--err);
+}
+/* Publish's page check (§6.10 Busy): Print waits for it. */
+#config-overlay .print-check p {
+  margin: var(--s-3) 0 0;
+}
+#config-overlay .print-check .busy {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+#config-overlay .print-check .busy::before {
+  content: "";
+  flex: none;
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: var(--acc);
+  animation: busy 1.2s ease-in-out infinite;
+}
+@keyframes busy {
+  50% {
+    opacity: .25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #config-overlay .print-check .busy::before {
+    animation: none;
+  }
+}
+#config-overlay .print-check .hint {
+  margin-top: var(--s-1);
+}
+#config-overlay .print-check .warn {
+  color: var(--warn);
 }
 #config-overlay .export-status ul {
   margin: 0;

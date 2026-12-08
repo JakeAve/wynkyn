@@ -45,6 +45,7 @@ import {
   windowedView,
 } from "./preview-view.ts";
 import { furniturePages, pagesMatching, parsePages } from "./page-search.ts";
+import { furnitureOf } from "./page-check.ts";
 import type {
   Laid,
   PageEnd,
@@ -109,6 +110,12 @@ export function known(): PageProblem[] {
     const k = JSON.stringify(p);
     return !seen.has(k) && !!seen.add(k);
   });
+}
+let renderingChanged: (on: boolean) => void = () => {};
+/** `cb` hears a render start, and end (done, failed or cancelled) with no
+ * other queued behind it. */
+export function onRendering(cb: (on: boolean) => void): void {
+  renderingChanged = cb;
 }
 let problemsChanged: (problems: PageProblem[]) => void = () => {};
 /** `cb` gets the page problems anew whenever a page's checks, run as it
@@ -544,6 +551,7 @@ async function runRender(
   cacheKey: string | null,
 ): Promise<PageProblem[]> {
   rendering = true;
+  renderingChanged(true);
   const t0 = performance.now();
   // What this render did, for its summary line (perf.ts).
   const did = {
@@ -1141,6 +1149,8 @@ async function runRender(
         next.done.reject,
       );
     }
+    // A queued update has just started the next render.
+    if (!rendering) renderingChanged(false);
   }
 }
 
@@ -1541,7 +1551,7 @@ export function previewLink(
   container: HTMLElement,
   catalog: () => StyleEntry[],
   meta: () => Pick<Metadata, "running" | "numbering">,
-): PreviewLink {
+): Omit<PreviewLink, "printCheck" | "onPrintCheck"> {
   const view = windowedView(container);
   // The entry highlight() has on, for the pages filled since.
   let lit: StyleEntry | null = null;
@@ -1716,7 +1726,8 @@ export function previewView(): PreviewView {
     decorated.add(view);
     view.onFill(decorate);
     view.onProblems((i, found) => {
-      model.setChecked(i, found);
+      const src = viewSource();
+      model.setChecked(i, found, src ? furnitureOf(src) : "");
       problemsChanged(known());
     });
   }

@@ -2736,6 +2736,20 @@ none` is two runs, Print fronts and Print backs, honouring `flip` and
 `reverse-backs`. Print pages is the same layer with a 1 × 1 grid at the page
 size and no imposition. Chrome and Edge; proofs stay with the exporter.
 
+**The check before printing** (`web/src/page-check.ts`): the preview fills only
+the pages near the reader (§7.6), and a page's margin, ornament and image checks
+run as it fills, so a page never viewed has not been checked. Opening Publish
+fills every page whose checks are owed once, off screen under the pages' styles,
+a few pages at a time, and the Print buttons stay off until it ends: "Checking
+pages… 640 of 1,780" over "You can print when every page has been checked." Then
+the problems are complete and nothing new turns up after the click; with
+problems, Print stays on and the area says "2 pages to check before you print.",
+each listed in the pages' footer with "Show page 412" (which opens the page in
+Style). A page is owed again only when its segment's key, its number, side or
+folio, or the numbering and ornaments change, so reopening Publish with nothing
+changed checks nothing. A render starting stops the check; it starts again when
+the render ends.
+
 ### 7.8 E-book Export
 
 `bml epub <book> [--edition e] [--out dir]`, or the Publish tab's E-book

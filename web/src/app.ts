@@ -5,6 +5,7 @@ import type { BmlDocument } from "../../parser/types.ts";
 import {
   catalogFor,
   type EpubResult,
+  type PrintCheck,
   type StyleStep,
   syncIsNames,
 } from "./style-catalog.ts";
@@ -18,9 +19,11 @@ import {
   installPageIndicator,
   installPreviewClicks,
   installStyleHover,
+  known,
   markEdited,
   type Mode,
   onPageProblems,
+  onRendering,
   pageMap,
   previewLink,
   previewView,
@@ -32,14 +35,13 @@ import {
   setPreviewTarget,
   staleFrom,
   type UpdateMessage,
+  viewSource,
 } from "./preview.ts";
+import { installPageCheck } from "./page-check.ts";
 import type { ServerMessage } from "../../server/pipeline.ts";
 import { cacheId, untokenImages } from "./preview-cache.ts";
 import { installPerfLog, measure } from "./perf.ts";
-import {
-  formatProblem,
-  type PageProblem,
-} from "../../renderer/page-map-types.ts";
+import type { PageProblem } from "../../renderer/page-map-types.ts";
 import {
   applyDiagnostics,
   createEditor,
@@ -332,20 +334,63 @@ function reparse(text: string): void {
 
 // Pages report their checks as they fill: most reports change nothing.
 let problemsShown = "";
+let problemPages = 0;
 function showPageProblems(problems: PageProblem[]): void {
   const json = JSON.stringify(problems);
   if (json === problemsShown) return;
   problemsShown = json;
+  problemPages = new Set(problems.flatMap((p) => p.page ?? [])).size;
+  printCheckShown?.();
   $("page-problems").replaceChildren(...problems.map((p) => {
     const { page } = p;
-    const item = document.createElement("button");
-    item.textContent = formatProblem(p);
-    if (page !== null) {
-      item.title = "click to show the page";
-      item.onclick = () => previewView().scrollToPage(page - 1, "start");
-    } else item.disabled = true;
+    if (page === null) {
+      const item = document.createElement("span");
+      item.textContent = p.message;
+      return item;
+    }
+    const item = document.createElement("span");
+    const show = document.createElement("button");
+    show.type = "button";
+    show.textContent = `Show page ${page}`;
+    // Publish shows the sheets: the page is in Style's column.
+    show.onclick = () => {
+      if (mode === "publish") {
+        setMode("style");
+        fitPreview($("preview"));
+      }
+      previewView().scrollToPage(page - 1, "center");
+    };
+    item.append(`${p.message} `, show);
     return item;
   }));
+}
+
+// Publish's check (spec §7.7): Print waits until every page has been filled
+// and checked once, so no problem turns up after the click.
+let checking: PrintCheck["checking"] = { done: 0, total: 0 };
+let renderingNow = false;
+let printCheckShown: (() => void) | null = null;
+const setChecking = (c: PrintCheck["checking"]) => {
+  checking = c;
+  printCheckShown?.();
+};
+const pageCheck = installPageCheck({
+  model: bookModel,
+  source: viewSource,
+  onProgress(done, total) {
+    showPageProblems(known());
+    setChecking({ done, total });
+  },
+});
+async function checkPages(): Promise<void> {
+  if (renderingNow) return; // it runs when the render ends
+  if (await pageCheck.run()) setChecking(null);
+}
+// The pages changed under the check (a render or a restore): it starts again.
+function pagesReplaced(): void {
+  pageCheck.cancel();
+  setChecking({ done: 0, total: 0 });
+  if (mode === "publish") void checkPages();
 }
 
 let treeLines: number[] = []; // start line of every tree node, ascending
@@ -503,7 +548,11 @@ function ensureConfigPanel(): Promise<ConfigPanel | null> {
         metadata,
         saveSections: (s, alone) => saveMetadataSections(s, true, alone),
         onEdit: () => $("preview").dataset.stale = "",
-        preview: previewLink($("preview"), styleCatalog, styleMeta),
+        preview: {
+          ...previewLink($("preview"), styleCatalog, styleMeta),
+          printCheck: () => ({ checking, problemPages }),
+          onPrintCheck: (cb) => printCheckShown = cb,
+        },
         isNames: () => isNames,
         exportEpub,
         images: {
@@ -607,6 +656,7 @@ function setMode(next: Mode): void {
   syncUrl();
   followCursor(cursorLine);
   if (next !== "style") themes.end(); // the panel ends it on Publish too
+  if (next === "publish" && checking) void checkPages();
   if (next === "write") return;
   ensureConfigPanel().then((panel) => {
     if (mode !== "write") panel?.setMode(mode); // the latest, if it changed meanwhile
@@ -1126,6 +1176,10 @@ async function main(): Promise<void> {
 
   const previewEl = $("preview");
   onPageProblems(showPageProblems);
+  onRendering((on) => {
+    renderingNow = on;
+    pagesReplaced();
+  });
   new ResizeObserver(() => fitPreview(previewEl)).observe(previewEl);
   installPreviewZoom({ container: previewEl, out: $("zoom") });
   const refreshPageIndicator = installPageIndicator(
@@ -1210,6 +1264,7 @@ async function main(): Promise<void> {
     const t0 = performance.now();
     if (cached) restoreCachedRender(cached, previewEl, cached.imageUrl);
     else clearPreview(previewEl);
+    pagesReplaced();
     showPageProblems(cached?.render.problems ?? []);
     afterLayout();
     if (version === sync.base && !sync.manuscriptDirty()) {

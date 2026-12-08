@@ -623,8 +623,13 @@ at the right.
 - **Status** (planned): icon + bold lead word + plain sentence in the status
   color: "Can't save: the folder is read-only." Never color alone. Today's lines
   are the sentence in the status color (`.sw-err`, `#image-note.warn`).
-- **Busy** (planned, with §9's "Setting type…"): a pulsing 6px `--acc` dot +
-  "Setting type… 30 pages" in `--fs-xs` `--muted`.
+- **Busy:** a pulsing 0.375rem `--acc` dot (still under reduced motion) + the
+  count in `--fs-xs` `--muted`, tabular figures. Built for Publish's page check
+  under the Print buttons (`.print-check .busy`): "Checking pages… 640 of
+  1,780", the `.hint` "You can print when every page has been checked." below;
+  once checked, problems leave one `--warn` line, "2 pages to check before you
+  print.". The pages' footer lists each problem in `--warn` with an underlined
+  "Show page 412". §9's "Setting type…" is planned to use it.
 - **Chip:** `--h-sm`, `--fs-xs`, 1px `--line` inset ring, `--r` + corner (quiet
   variant: a `--hover` fill, no ring; experimental: `--warn` text and a 40%
   `--warn` ring). "Used by" chips (`#config-overlay .chip`), tags on a choice

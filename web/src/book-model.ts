@@ -49,8 +49,9 @@ export interface SegmentState {
   problems: PageProblem[];
   pending: boolean;
   /** Page within the segment → what a filled page's checks found, its page
-   * numbers as of the check. */
-  checked: Map<number, PageProblem[]>;
+   * numbers as of the check, and the place and furniture it was checked for
+   * (`checkKey`). */
+  checked: Map<number, { as: string; problems: PageProblem[] }>;
 }
 
 export interface Slot {
@@ -67,6 +68,11 @@ export interface PageTurn {
   line: number;
   page: string;
 }
+
+// A page's checks read its number, side and folio (its entry) and the
+// furniture drawn on it, beside its segment's key.
+const checkKey = (entry: PageEntry, furniture: string) =>
+  `${JSON.stringify(entry)}\x1f${furniture}`;
 
 export class BookModel {
   #segments: SegmentState[] = [];
@@ -172,13 +178,31 @@ export class BookModel {
     return this.#planned().result.seed;
   }
 
-  /** What slot `index`'s checks found when it was filled. */
-  setChecked(index: number, problems: PageProblem[]): void {
+  /** What slot `index`'s checks found when it was filled, with `furniture`
+   * (numbering and ornaments) as it was filled with. */
+  setChecked(
+    index: number,
+    problems: PageProblem[],
+    furniture = "",
+  ): void {
     const slot = this.slots()[index];
     // ponytail: a blank page's checks are dropped; its ornaments are the
     // book's, checked on the pages beside it.
     if (slot?.segment == null) return;
-    this.segment(slot.segment)!.checked.set(slot.page, problems);
+    this.segment(slot.segment)!.checked.set(slot.page, {
+      as: checkKey(slot.entry, furniture),
+      problems,
+    });
+  }
+
+  /** The slots whose checks are owed: never checked, or checked at another
+   * number or side, or under other furniture. Blanks are never owed. */
+  unchecked(furniture = ""): number[] {
+    return this.slots().filter((slot) =>
+      slot.segment !== null &&
+      this.segment(slot.segment)!.checked.get(slot.page)?.as !==
+        checkKey(slot.entry, furniture)
+    ).map((slot) => slot.index);
   }
 
   /** Every checked page's problems are owed again (ornaments changed). */
@@ -194,9 +218,8 @@ export class BookModel {
     const checked = this.slots().flatMap((slot) =>
       slot.segment === null
         ? []
-        : (this.segment(slot.segment)!.checked.get(slot.page) ?? []).map((
-          p,
-        ) => p.page === null ? p : { ...p, page: slot.index + 1 })
+        : (this.segment(slot.segment)!.checked.get(slot.page)?.problems ?? [])
+          .map((p) => p.page === null ? p : { ...p, page: slot.index + 1 })
     );
     return [...this.#planned().result.problems, ...checked].filter((p) => {
       const k = JSON.stringify(p);
