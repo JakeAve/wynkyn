@@ -200,6 +200,15 @@ export class BookModel {
     return this.map().findIndex((e) => e.anchors.includes(id));
   }
 
+  /** The first opener page past `from` going `dir`; −1 for none. */
+  nextOpener(from: number, dir: 1 | -1): number {
+    const map = this.map();
+    for (let i = from + dir; i >= 0 && i < map.length; i += dir) {
+      if (map[i]!.opener) return i;
+    }
+    return -1;
+  }
+
   // refText: a page's number even where it is hidden.
   turns(): PageTurn[] {
     const out: PageTurn[] = [];

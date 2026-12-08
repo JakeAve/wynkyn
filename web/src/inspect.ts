@@ -8,8 +8,12 @@
 import type { Metadata } from "../../metadata/types.ts";
 import type { PageEntry } from "../../renderer/page-map-types.ts";
 import { fmtLength } from "../../metadata/page-setup.ts";
-import { marginShows, type Mode, resolveStyle } from "./preview.ts";
-import { LIVE_PAGE } from "./preview-view.ts";
+import {
+  marginShows,
+  type Mode,
+  previewView,
+  resolveStyle,
+} from "./preview.ts";
 import type { StyleEntry } from "./style-catalog.ts";
 import {
   type Line,
@@ -62,8 +66,11 @@ export function installInspect(deps: {
   const active = () =>
     on && deps.mode() !== "publish" &&
     getComputedStyle(container).visibility !== "hidden";
-  const livePages = () => [...container.querySelectorAll(LIVE_PAGE)];
-  const entryAt = (page: Element) => deps.pageMap()[livePages().indexOf(page)];
+  const livePages = () => previewView().mounted().map((m) => m.el);
+  const entryAt = (page: Element) => {
+    const at = previewView().mounted().find((m) => m.el === page);
+    return at && deps.pageMap()[at.index];
+  };
 
   // Running heads and page numbers the page map dropped on this page: the
   // margin box is there (its @page area has content), it shows nothing.

@@ -132,7 +132,7 @@ function table(d: ShortcutDeps): Command[] {
     keys: `alt+${keys}`,
     mac: `ctrl+${keys}`,
     when: () => d.preview.checkVisibility(),
-    run: () => stepPreview(d.preview, dir, unit),
+    run: () => stepPreview(dir, unit),
   });
   const view = (
     id: string,

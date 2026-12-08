@@ -22,6 +22,7 @@ import {
   type Mode,
   pageMap,
   previewLink,
+  previewView,
   readCachedRender,
   renderPreview,
   restoreCachedRender,
@@ -71,7 +72,6 @@ import { installPalette } from "./palette.ts";
 import { paletteItems } from "./palette-items.ts";
 import { insertSnippet } from "./editor-insert.ts";
 import { installPreviewZoom } from "./preview-zoom.ts";
-import { LIVE_PAGE } from "./preview-view.ts";
 import { installInspect } from "./inspect.ts";
 import { changeLibrary, connect, lastBookKey, whereBooks } from "./library.ts";
 import { chooseBook } from "./choose-book.ts";
@@ -335,10 +335,7 @@ function showPageProblems(problems: PageProblem[]): void {
     item.textContent = formatProblem(p);
     if (page !== null) {
       item.title = "click to show the page";
-      item.onclick = () =>
-        $("preview").querySelector(
-          `:scope > :not(.preview-stage) .pagedjs_page[data-page-number="${page}"]`,
-        )?.scrollIntoView({ block: "start", behavior: "auto" });
+      item.onclick = () => previewView().scrollToPage(page - 1, "start");
     } else item.disabled = true;
     return item;
   }));
@@ -354,7 +351,7 @@ function refreshTree(doc: BmlDocument): void {
     .sort((a, b) => a - b);
   renderTree($("tree"), nodes, (node) => {
     scrollEditorToLine(editor, node.line);
-    scrollPreviewTo(node.anchorId, $("preview"));
+    scrollPreviewTo(node.anchorId);
   });
   highlightTreeNode(cursorLine);
 }
@@ -1063,8 +1060,7 @@ async function main(): Promise<void> {
       // Expanded writing hides the pages as surely as Mod+. does.
       if (!preview.checkVisibility()) panes.returnFromExpand();
       if (!preview.checkVisibility()) panes.togglePages();
-      preview.querySelector(`${LIVE_PAGE}[data-page-number="${n}"]`)
-        ?.scrollIntoView({ block: "start" });
+      previewView().scrollToPage(n - 1, "start");
     },
     items: () =>
       paletteItems({

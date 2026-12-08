@@ -1351,17 +1351,9 @@ export function setFontLinks(html: string, { keep = false } = {}): void {
 // Scroll the preview pane to a rendered section anchor (renderer id formats:
 // "<slug>" for parts/chapters, "matter-<type>[-<label>]" for matter blocks).
 // Duplicate slugs resolve to the first occurrence, per spec §3.2.4.
-export function scrollPreviewTo(
-  anchorId: string,
-  container: HTMLElement,
-): void {
-  const el = container.querySelector(`#${CSS.escape(anchorId)}`);
-  // Scroll the page, not the element: the section start is the page start,
-  // and instant scroll can't be raced by the next Paged.js re-render.
-  (el?.closest(".pagedjs_page") ?? el)?.scrollIntoView({
-    block: "start",
-    behavior: "auto",
-  });
+export function scrollPreviewTo(anchorId: string): void {
+  const at = model.pageOfAnchor(anchorId);
+  if (at >= 0) previewView().scrollToPage(at, "start");
 }
 
 // Follow the cursor (spec §7.3): outline the rendered block the editor's line
@@ -1372,13 +1364,22 @@ export function markEdited(container: HTMLElement, line: number | null): void {
     el.removeAttribute("data-edit-hl");
   }
   if (line === null) return;
-  const hits = blocksAt(container, line);
+  const at = model.pageOfLine(line);
+  if (at < 0) return;
+  const view = previewView();
+  // A block split by a page break starts on the page before the one its
+  // line maps to.
+  const hits = blocksAt([at - 1, at, at + 1].map(view.pageEl), line);
   for (const el of hits) el.setAttribute("data-edit-hl", "");
-  // By hand, not scrollIntoView: the pages are CSS-zoomed (fitPreview), and
-  // Chrome scrolls a zoomed element to the wrong place.
   const r = hits[0]?.getBoundingClientRect();
+  if (!r) {
+    view.scrollToPage(at, "nearest");
+    return;
+  }
+  // The block, not its page, which can be taller than the pane. By hand, not
+  // scrollIntoView: the pages are CSS-zoomed (fitPreview), and Chrome
+  // scrolls a zoomed element to the wrong place.
   const c = container.getBoundingClientRect();
-  if (!r) return;
   if (r.top < c.top || r.height > c.height) {
     container.scrollTop += r.top - c.top - 24;
   } else if (r.bottom > c.bottom) {
@@ -1390,23 +1391,26 @@ export function markEdited(container: HTMLElement, line: number | null): void {
 // end, so only those dim. With no page holding the line, the whole preview
 // dims.
 export function staleFrom(container: HTMLElement, line: number): void {
-  const pages = [...container.querySelectorAll<HTMLElement>(LIVE_PAGE)];
-  const hit = blocksAt(container, line)[0]?.closest(".pagedjs_page");
-  const from = hit ? pages.indexOf(hit as HTMLElement) : -1;
+  const from = model.pageOfLine(line);
   if (from < 0) {
     container.dataset.stale = "";
     return;
   }
-  for (let i = from; pages[i]; i++) {
-    if (i > from && pages[i]!.querySelector(OPENER)) break;
-    pages[i]!.dataset.stale = "";
+  const next = model.nextOpener(from, 1);
+  const view = previewView();
+  for (let i = from; i < (next < 0 ? model.pageCount() : next); i++) {
+    const p = view.pageEl(i);
+    if (p) p.dataset.stale = "";
   }
 }
 
-// The live block the editor's line is part of: the nearest `data-line` at
-// or above it, every fragment of it when a page break splits it.
-function blocksAt(container: HTMLElement, line: number): Element[] {
-  const live = [...container.querySelectorAll(`${LIVE_PAGE} [data-line]`)];
+// The block the editor's line is part of on `pages`: the nearest
+// `data-line` at or above it, every fragment of it when a page break splits
+// it.
+function blocksAt(pages: Array<HTMLElement | null>, line: number): Element[] {
+  const live = pages.flatMap((p) =>
+    p ? [...p.querySelectorAll("[data-line]")] : []
+  );
   const best = Math.max(0, ...live.map(lineOf).filter((n) => n <= line));
   return best ? live.filter((el) => lineOf(el) === best) : [];
 }
@@ -1655,24 +1659,6 @@ export function marginShows(box: Element): boolean {
     content.replace(/["\s]/g, "") !== "";
 }
 
-// The live pages and the index of the one nearest the pane's vertical centre
-// (the first of a spread, on a tie); -1 when there are none.
-function nearestPage(
-  container: HTMLElement,
-): { pages: HTMLElement[]; at: number } {
-  const pages = [...container.querySelectorAll<HTMLElement>(LIVE_PAGE)];
-  const mid = container.getBoundingClientRect().top +
-    container.clientHeight / 2;
-  let at = -1;
-  let bestDist = Infinity;
-  pages.forEach((p, i) => {
-    const r = p.getBoundingClientRect();
-    const d = Math.abs((r.top + r.bottom) / 2 - mid);
-    if (d < bestDist) [at, bestDist] = [i, d];
-  });
-  return { pages, at };
-}
-
 // "Page 12 of 208" for the footer: the page nearest the pane's vertical
 // centre, refreshed on scroll and after each render.
 export function installPageIndicator(
@@ -1682,10 +1668,8 @@ export function installPageIndicator(
   let raf = 0;
   const update = () => {
     raf = 0;
-    const { pages, at } = nearestPage(container);
-    out.textContent = pages[at]
-      ? `Page ${pages[at].dataset.pageNumber ?? "?"} of ${model.pageCount()}`
-      : "";
+    const at = previewView().centerPage();
+    out.textContent = at < 0 ? "" : `Page ${at + 1} of ${model.pageCount()}`;
   };
   const schedule = () => {
     if (!raf) raf = requestAnimationFrame(update);
@@ -1694,37 +1678,16 @@ export function installPageIndicator(
   return schedule;
 }
 
-// Where a chapter or part begins: the fragment with its id, not a split
-// continuation (folios.js's `opener`).
-const OPENER = ".chapter:not([data-split-from]), .part:not([data-split-from])";
-
 // The next or previous page, or page holding a chapter or part opening, from
 // the one the indicator names. Pages sit in spreads, so a step leaves the
 // current row: next page from a spread is the next spread.
-export function stepPreview(
-  container: HTMLElement,
-  dir: 1 | -1,
-  unit: "page" | "chapter",
-): void {
-  const { pages, at } = nearestPage(container);
-  const here = pages[at];
-  if (!here) return;
-  const top = here.offsetTop;
-  let i = at;
-  while (pages[i]?.offsetTop === top) i += dir;
-  if (unit === "chapter") {
-    while (pages[i] && !pages[i]!.querySelector(OPENER)) i += dir;
-  }
-  const p = pages[i];
-  if (!p) return;
-  // By hand, not scrollIntoView (see markEdited). A page shorter than the
-  // pane is centred, so it is the one the indicator then names; a taller one
-  // shows its top.
-  const r = p.getBoundingClientRect();
-  const c = container.getBoundingClientRect();
-  const h = container.clientHeight;
-  container.scrollTop += r.top - c.top -
-    (r.height < h ? (h - r.height) / 2 : 16);
+export function stepPreview(dir: 1 | -1, unit: "page" | "chapter"): void {
+  const view = previewView();
+  const row = view.rowOf(view.centerPage());
+  const edge = dir > 0 ? row.at(-1) : row[0];
+  if (edge === undefined) return;
+  const i = unit === "chapter" ? model.nextOpener(edge, dir) : edge + dir;
+  if (i >= 0 && i < model.pageCount()) view.scrollToPage(i, "center");
 }
 
 // Fit a full spread (two pages + gap) to the pane width via CSS zoom, never

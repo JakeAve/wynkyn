@@ -69,6 +69,18 @@ Deno.test("turns: one per line, the first page that begins in it", () => {
   assertEquals(m.pageOfLine(0), -1);
 });
 
+Deno.test("nextOpener steps past `from` either way, -1 at the ends", () => {
+  const m = book([seg("whole", 0)]);
+  const o = { opener: true };
+  m.setLaid("whole", "whole", [page(1, o), page(3), page(5, o), page(7)], []);
+  assertEquals(
+    [[0, 1], [2, 1], [3, -1], [2, -1], [0, -1]].map(([from, dir]) =>
+      m.nextOpener(from!, dir as 1 | -1)
+    ),
+    [2, -1, 2, 0, -1],
+  );
+});
+
 Deno.test("a blank goes before a recto opener that would land verso", () => {
   const a = seg("a", 1);
   const b = seg("matter-colophon", 20, "right");
