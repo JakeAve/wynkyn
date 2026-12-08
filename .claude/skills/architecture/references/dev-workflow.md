@@ -191,7 +191,9 @@ RunningBoard (`sample <pid>` shows `rbs_acquire_appnap_assertion`), about one
 launch in 150. Every launch goes through `launchChrome` (`server/pdf.ts`),
 which turns App Nap off so Chrome never asks. If it comes back, check that
 nothing calls `chromium.launch` directly. Chromes stuck this way outlive the
-run (`pgrep -fl "Chrome.*headless"`, parent pid 1).
+run: find them with `pgrep -fl "Chrome.*headless"` (parent pid 1), confirm
+each with `sample <pid> 1`, then `kill -9` it. Leave a Chrome whose parent
+is alive, since another session's tests own it.
 
 **5. Prove a race fix, not every test.** A new Chrome test runs once,
 locally, and then on CI. A fix for a flake has to show that it fails the old
