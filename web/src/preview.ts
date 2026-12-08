@@ -102,7 +102,8 @@ const WHOLE_SEGMENT: Omit<Segment, "line"> = {
 // Problems the model can't know: a restore's saved ones until the next
 // landing, a render that found no fixed point.
 let carried: PageProblem[] = [];
-function known(): PageProblem[] {
+/** The page problems known now: complete only once every page has filled. */
+export function known(): PageProblem[] {
   const seen = new Set<string>();
   return [...carried, ...model.problems()].filter((p) => {
     const k = JSON.stringify(p);
@@ -187,21 +188,47 @@ let onScreen: {
   imageUrl: (name: string) => string;
 } | null = null;
 
+// The rows landings made whose save is still queued, by key: a fill reads
+// them here rather than wait for IndexedDB.
+const fresh = new Map<string, Write>();
+function saveRows(writes: Write[], work: () => Promise<unknown>): void {
+  for (const w of writes) fresh.set(w.key, w);
+  save(async () => {
+    await work();
+    for (const w of writes) if (fresh.get(w.key) === w) fresh.delete(w.key);
+  });
+}
+
 /** Where the windowed view fills the pages on screen from. */
 export function viewSource(): ViewSource | null {
   const src = onScreen;
   if (!src) return null;
   const one = async (store: PageStore | null, key: string, i: number) =>
     (await store?.pages(key, i, i + 1))?.[0] ?? null;
-  return {
-    ...src,
-    async page(key, i) {
-      await saving;
-      // A theme on trial keeps the segments it didn't lay out: their rows
-      // are the book's.
-      return await one(src.store, key, i) ?? await one(idbStore(), key, i);
-    },
+  // A theme on trial keeps the segments it didn't lay out: their rows are
+  // the book's.
+  const stored = async (key: string, i: number) =>
+    await one(src.store, key, i) ?? await one(idbStore(), key, i);
+  const page = async (key: string, i: number): Promise<string | null> => {
+    const w = fresh.get(key);
+    const sp = w?.splice;
+    if (w && !sp) return w.pages[i] ?? null;
+    if (w && sp) {
+      const tail = i - sp.restart;
+      if (tail >= 0 && tail < w.pages.length) return w.pages[tail]!;
+      // A tail's pages around it are its old row's, those after it moved.
+      const old = await page(
+        sp.from,
+        tail < 0 ? i : i + sp.end - sp.restart - w.pages.length,
+      );
+      if (old !== null) return tail < 0 ? old : shiftLines(old, sp.shift);
+    }
+    const now = await stored(key, i);
+    if (now !== null) return now;
+    await saving;
+    return await stored(key, i);
   };
+  return { ...src, page };
 }
 
 /** The pages on screen, built anew from the store for the print layer:
@@ -920,7 +947,7 @@ async function runRender(
         segments,
         imageUrl: (n) => update.imageUrls[n] ?? "",
       };
-      if (cacheKey === null) save(() => store.write(writes));
+      if (cacheKey === null) saveRows(writes, () => store.write(writes));
       else {
         const render: CachedRender = {
           styleHash: sh,
@@ -937,13 +964,12 @@ async function runRender(
         };
         manifest = render;
         // Never throws, and the render shouldn't wait on it.
-        save(async () => {
+        saveRows(writes, async () => {
           const from = performance.now();
           await store.write(writes, { id: cacheKey, render });
           measure("preview: save to cache", from, `${writes.length} segments`);
         });
       }
-      // After the writes are queued: a fill reads its row once they're in.
       view.sync(model, viewSource()!);
       fitPreview(container);
       return seed;

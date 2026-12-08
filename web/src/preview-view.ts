@@ -194,6 +194,10 @@ function makeView(container: HTMLElement): PreviewView {
   // Slot → the sig its child was filled (or tried) for.
   const done = new Map<number, string>();
   const rowOfEl = new WeakMap<Element, string>();
+  // A page's stored HTML and line, and what fillPage last wrote on it: a
+  // relaid segment's unchanged pages stay the elements on screen.
+  const htmlOfEl = new WeakMap<Element, string>();
+  const filledAs = new WeakMap<Element, string>();
   let epoch = 0;
   let busy = false;
   let queued = false;
@@ -313,9 +317,23 @@ function makeView(container: HTMLElement): PreviewView {
     } else if (seg) {
       const html = await s.page(seg.key, slot.page);
       if (e !== epoch) return;
-      page = html === null
-        ? undefined
-        : pagesOf([html], seg.line, s.imageUrl)[0];
+      const source = `${seg.line}\x1f${html}`;
+      const mine = isPage(was) && was.dataset.segment === seg.id;
+      if (html === null) page = undefined;
+      else if (mine && htmlOfEl.get(was) === source) page = was;
+      else {
+        page = pagesOf([html], seg.line, s.imageUrl)[0];
+        // Same place in the book, new text: only the text block changes.
+        if (
+          page && mine &&
+          filledAs.get(was)?.startsWith(JSON.stringify(slot.entry))
+        ) {
+          BookPageMap.replaceArea(was, page);
+          filledAs.delete(was);
+          page = was;
+        }
+      }
+      if (page) htmlOfEl.set(page, source);
     }
     // Tried: a missing row stays a skeleton until the slot changes.
     done.set(i, sigs[i]!);
@@ -330,19 +348,20 @@ function makeView(container: HTMLElement): PreviewView {
     if (seg && s.pageTemplate !== null) el.dataset.segment = seg.id;
     // In the document before it is filled: margin boxes measure.
     if (at !== el) at.replaceWith(el);
-    if (s.pageTemplate === null) {
-      if (s.ornaments) BookPageMap.setOrnaments(el, s.ornaments);
-    } else {
-      BookPageMap.fillPage(
-        el,
-        slot.entry,
-        s.numbering,
-        s.ornaments,
-        slot.page === 0 && seg && seg.id !== firstSegment
-          ? seg.opens
-          : undefined,
-      );
+    const opens = slot.page === 0 && seg && seg.id !== firstSegment
+      ? seg.opens
+      : undefined;
+    const as = `${JSON.stringify(slot.entry)}\x1f${opens}\x1f${optsSig}`;
+    if (filledAs.get(el) !== as) {
+      if (s.pageTemplate === null) {
+        if (s.ornaments) BookPageMap.setOrnaments(el, s.ornaments);
+      } else {
+        BookPageMap.fillPage(el, slot.entry, s.numbering, s.ornaments, opens);
+      }
+      filledAs.set(el, as);
     }
+    // Landed: onFill marks it again if an edit since still dims it.
+    delete el.dataset.stale;
     for (const cb of fillCbs) cb(i, el);
     // Off the fill's turn: an image's decode would hold up the next fill.
     void decoded([el]).then(() => {
