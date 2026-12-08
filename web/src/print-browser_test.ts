@@ -30,6 +30,21 @@ appTest({
         document.documentElement.setAttribute("data-printed", "");
     });
     await page.locator('#modes [data-mode="publish"]').click();
+    // Every page element the preview holds from here on, to tell its nodes
+    // from the print layer's.
+    await page.evaluate(() => {
+      const seen = new Set<Element>();
+      const note = () =>
+        document.querySelectorAll("#preview .pagedjs_page").forEach((p) =>
+          seen.add(p)
+        );
+      note();
+      new MutationObserver(note).observe(document.getElementById("preview")!, {
+        childList: true,
+        subtree: true,
+      });
+      (globalThis as { seen?: Set<Element> }).seen = seen;
+    });
     await page.getByRole("button", { name: "Print sheets" }).click();
     await page.locator("html[data-printed]").waitFor();
 
@@ -46,6 +61,34 @@ appTest({
       duplex: setup.duplex,
       flip: "short-edge",
     });
+    const first = sidesFor(
+      imp,
+      "duplex",
+      false,
+      marksFor(imp, setup.page, resolveMarks(meta.page?.marks)),
+    )[0]!.slots.flatMap((t) => t.page === null ? [] : [t.page]);
+    const printed = await page.evaluate((first) => {
+      const seen = (globalThis as { seen?: Set<Element> }).seen!;
+      const live = [
+        ...document.querySelectorAll(
+          "#preview > :not(.preview-stage) .pagedjs_page",
+        ),
+      ];
+      const text = (p: Element | undefined) =>
+        p?.textContent?.replace(/\s+/g, " ").trim();
+      const layer = [
+        ...document.querySelectorAll("#print-sheets .pagedjs_page"),
+      ];
+      return {
+        fromPreview: layer.filter((p) => seen.has(p)).length,
+        first: [...document.querySelectorAll(
+          "#print-sheets .print-sheet:first-child .pagedjs_page",
+        )].map(text),
+        live: first.map((i) => text(live[i])),
+      };
+    }, first);
+    assertEquals(printed.fromPreview, 0);
+    assertEquals(printed.first, printed.live);
     const slots = imp.sheets.flatMap((s) => [...s.front, ...s.back]);
     assertEquals(
       await page.locator("#print-sheets .pagedjs_page").count(),
@@ -64,7 +107,7 @@ appTest({
     assertAlmostEquals(height / 72, imp.sheet.h, 0.01);
 
     // Print pages: every page in reading order at the page size. A picked
-    // and a highlighted element in the preview print without their marks.
+    // and a highlighted element in the preview don't reach the print.
     await page.evaluate(() => {
       document.documentElement.removeAttribute("data-printed");
       const els = document.querySelectorAll(
@@ -86,7 +129,7 @@ appTest({
         return `${s.outlineStyle} ${s.backgroundColor}`;
       })
     );
-    assertEquals(marks, ["none rgba(0, 0, 0, 0)", "none rgba(0, 0, 0, 0)"]);
+    assertEquals(marks, []);
     const pages = await PDFDocument.load(
       await page.pdf({ preferCSSPageSize: true, printBackground: true }),
     );

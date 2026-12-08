@@ -525,34 +525,35 @@ function printSection(
 ): { sec: HTMLElement; update(): void } {
   const status = el("div", "export-status");
   status.setAttribute("aria-live", "polite");
-  const run = (mode: "duplex" | "fronts" | "backs") => {
+  const run = async (b: HTMLButtonElement, mode: Mode) => {
     status.replaceChildren();
-    const pages = ctx.preview.pages();
-    if (!pages.length) {
+    const n = ctx.preview.pageCount();
+    if (!n) {
       status.append(
         el("p", "err", "Nothing to print until the preview has paginated."),
       );
       return;
     }
-    const setup = resolvePageSetup(page, { pageCount: pages.length });
+    const setup = resolvePageSetup(page, { pageCount: n });
     if (setup.error !== null) {
       status.append(el("p", "err", setup.error));
       return;
     }
-    const imp = liveImposition(
-      ctx,
-      setup,
-      pages.length,
-      page.flip ?? "short-edge",
-    );
+    const imp = liveImposition(ctx, setup, n, page.flip ?? "short-edge");
     const marks = marksFor(imp, setup.page, resolveMarks(page.marks));
-    printSheets(
-      pages,
-      sidesFor(imp, mode, page["reverse-backs"] === true, marks),
-      { sheet: imp.sheet, page: setup.page },
-    );
+    b.disabled = true;
+    try {
+      printSheets(
+        await ctx.preview.printPages(),
+        sidesFor(imp, mode, page["reverse-backs"] === true, marks),
+        { sheet: imp.sheet, page: setup.page },
+      );
+    } finally {
+      b.disabled = false;
+    }
   };
-  const btn = (label: string, mode: "duplex" | "fronts" | "backs") => {
+  type Mode = "duplex" | "fronts" | "backs";
+  const btn = (label: string, mode: Mode) => {
     // One primary on a screen: Print sheets.
     const b = el(
       "button",
@@ -560,7 +561,7 @@ function printSection(
       label,
     );
     b.type = "button";
-    b.onclick = () => run(mode);
+    b.onclick = () => run(b, mode);
     return b;
   };
   const sheets = btn("Print sheets", "duplex");
@@ -626,22 +627,28 @@ function pagesSection(ctx: PanelContext): HTMLElement {
   status.setAttribute("aria-live", "polite");
   const btn = el("button", "tog outline", "Print pages");
   btn.type = "button";
-  btn.onclick = () => {
+  btn.onclick = async () => {
     status.replaceChildren();
-    const pages = ctx.preview.pages();
+    const n = ctx.preview.pageCount();
     const size = tryParseDims(ctx.meta.page?.size ?? DEFAULT_SIZE);
-    if (!pages.length || !size) {
+    if (!n || !size) {
       status.append(
         el("p", "err", "Nothing to print until the preview has paginated."),
       );
       return;
     }
-    const sides = pages.map((_, i) => ({
-      label: `page ${i + 1}`,
-      slots: [{ page: i, rotate: 0 as const, folio: 0, x: 0, y: 0 }],
-      marks: { dots: [], lines: [] }, // book pages never carry binding marks
-    }));
-    printSheets(pages, sides, { sheet: size, page: size });
+    btn.disabled = true;
+    try {
+      const built = await ctx.preview.printPages();
+      const sides = built.pages.map((_, i) => ({
+        label: `page ${i + 1}`,
+        slots: [{ page: i, rotate: 0 as const, folio: 0, x: 0, y: 0 }],
+        marks: { dots: [], lines: [] }, // book pages never carry binding marks
+      }));
+      printSheets(built, sides, { sheet: size, page: size });
+    } finally {
+      btn.disabled = false;
+    }
   };
   return section("PDF", "pdf", [
     el("div", "actions", btn),

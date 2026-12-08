@@ -1,6 +1,6 @@
 // web/src/print.ts — print the imposed sheets from this browser (spec §7.7).
-// Clones the live preview's Paged.js pages onto sheet-sized print pages, laid
-// out by the same impose() the PDF export uses, then opens the print dialog:
+// Puts the book's pages (preview.ts printPages) onto sheet-sized print pages,
+// laid out by the same impose() the PDF export uses, then opens the print dialog:
 // a printer gets the sheets, Save as PDF gives the same file as sheets.pdf.
 // Nothing runs on the server, so it needs no Chrome there. The layer and its
 // @page rule go away once the dialog closes.
@@ -13,16 +13,14 @@ export interface SheetLayout {
 }
 
 export function printSheets(
-  pages: HTMLElement[],
+  { pages, scope }: { pages: HTMLElement[]; scope: string },
   sides: Side[],
   geom: SheetLayout,
 ): void {
   document.getElementById("print-sheets")?.remove();
   const layer = document.createElement("div");
   layer.id = "print-sheets";
-  // The pages' sheets are scoped to their render (preview.ts); the clones
-  // sit in that scope too.
-  const scope = pages[0]?.closest<HTMLElement>("[data-scope]")?.dataset.scope;
+  // The pages' sheets are scoped to their render (preview.ts).
   if (scope) layer.dataset.scope = scope;
   const { w: W, h: H } = geom.sheet;
   for (const side of sides) {
@@ -37,14 +35,13 @@ export function printSheets(
       if (slot.page === null) continue;
       const src = pages[slot.page];
       if (!src) throw new Error(`the preview has no page ${slot.page + 1}`);
-      const clone = src.cloneNode(true) as HTMLElement;
-      clone.style.left = `${slot.x}in`; // where impose() put it, as the PDFs do
-      clone.style.top = `${slot.y}in`;
-      if (slot.rotate) clone.style.transform = "rotate(180deg)";
-      sheet.append(clone);
+      src.style.left = `${slot.x}in`; // where impose() put it, as the PDFs do
+      src.style.top = `${slot.y}in`;
+      if (slot.rotate) src.style.transform = "rotate(180deg)";
+      sheet.append(src);
     }
     const marks = marksSvg(side.marks, W, H);
-    if (marks) sheet.append(marks); // after the clones, so it paints on top
+    if (marks) sheet.append(marks); // after the pages, so it paints on top
     layer.append(sheet);
   }
   // Last in <head>, so it outranks the trim-size @page Paged.js wrote.

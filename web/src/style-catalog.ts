@@ -355,7 +355,7 @@ export interface Route {
 }
 
 export interface PreviewLink {
-  pages(): HTMLElement[]; // the live preview's pages in order; [] until it paginates
+  printPages(): Promise<{ pages: HTMLElement[]; scope: string }>; // built anew for the print layer; none until it paginates
   pageCount(): number; // the book model's, which a page not yet mounted still counts in
   endsWithColophon(): boolean; // the last page is the colophon (pinned last when printed)
   pagesFor(key: string): Promise<number>; // from the stored pages, so it waits on the store

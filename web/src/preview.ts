@@ -178,6 +178,92 @@ export async function readCachedRender(
   return await idbStore()?.restore(id) ?? null;
 }
 
+// Where the pages on screen can be built again from, for print: each
+// segment's rows in `store` (a theme on trial's own memory store, a whole
+// flow's one row of pages already assembled: `pageTemplate` null).
+let onScreen: {
+  store: PageStore;
+  scope: string;
+  pageTemplate: string | null;
+  numbering: PageNumberingConfig;
+  ornaments: OrnamentConfig | undefined;
+  segments: CachedRender["segments"];
+  imageUrl: (name: string) => string;
+} | null = null;
+
+/** The pages on screen, built anew from the store for the print layer:
+ * detached, in reading order, their images decoded. */
+export async function printPages(): Promise<
+  { pages: HTMLElement[]; scope: string }
+> {
+  const src = onScreen;
+  if (!src) return { pages: [], scope: "" };
+  await Promise.all([
+    fontSheets(),
+    src.ornaments && BookPageMap.loadOrnaments(src.ornaments),
+  ]);
+  // A theme on trial keeps the segments it didn't lay out on screen: their
+  // rows are the book's.
+  const idb = idbStore();
+  const rows = await Promise.all(
+    src.segments.map(async (s) =>
+      await readSegment(src.store, s.key) ??
+        (idb && await readSegment(idb, s.key))
+    ),
+  );
+  // In the document under the render's scope: assembly reads the margin
+  // boxes' styles.
+  const holder = document.createElement("div");
+  holder.hidden = true;
+  holder.dataset.scope = src.scope;
+  const area = document.createElement("div");
+  area.className = "pagedjs_pages";
+  holder.append(area);
+  document.body.append(holder);
+  if (rows.some((r) => !r)) {
+    // A blocked IndexedDB saves nothing: copies of the pages on screen.
+    area.innerHTML = previewView().mounted().map((p) => p.el.outerHTML).join(
+      "",
+    );
+  } else if (src.pageTemplate === null) {
+    area.append(...pagesOf(rows[0]!.pages, 0, src.imageUrl));
+    // reOrnament may have changed them on screen since.
+    if (src.ornaments) {
+      for (const p of area.children) BookPageMap.setOrnaments(p, src.ornaments);
+    }
+  } else {
+    BookPageMap.assemble(
+      laidOf(src.segments, rows as CachedRows[], src.imageUrl),
+      src.numbering,
+      area,
+      templateOf(src.pageTemplate),
+      src.ornaments,
+    );
+  }
+  const pages = [...area.children] as HTMLElement[];
+  await decoded(pages);
+  holder.remove();
+  return { pages, scope: src.scope };
+}
+
+// Stored segments as assembly takes them.
+function laidOf(
+  segments: CachedRender["segments"],
+  rows: CachedRows[],
+  imageUrl: (name: string) => string,
+): Laid[] {
+  return segments.map((s, i) => {
+    const { row, pages } = rows[i]!;
+    return {
+      segment: { ...s, html: "", reads: [] },
+      pages: pagesOf(pages, s.line, imageUrl),
+      facts: row.pages.map((p) => p.facts),
+      problems: row.problems,
+      sheet: null,
+    };
+  });
+}
+
 const infoOf = (p: PageInfo): PageInfo => ({
   facts: p.facts,
   firstLine: p.firstLine,
@@ -429,6 +515,7 @@ async function reOrnament(
     ),
   ].map((p) => JSON.parse(p) as PageProblem);
   manifest = { ...book, ornaments: u.pageOrnaments, problems };
+  if (onScreen) onScreen = { ...onScreen, ornaments };
   if (!queuedUpdate) targetHash = targetOf(u, seed);
   const saved = manifest;
   const store = idbStore();
@@ -999,6 +1086,29 @@ async function runRender(
         return seg ? [[s.id, seg] as const] : [];
       }));
       const writes = saves.splice(0);
+      const segments = update.segments.flatMap((s) => {
+        if (landedIds.has(s.id)) {
+          return [{
+            id: s.id,
+            key: keys.get(s)!,
+            line: s.line,
+            opens: s.opens,
+            ids: s.ids,
+          }];
+        }
+        const w = was.get(s.id);
+        return w ? [w] : [];
+      });
+      const pageTemplate = kept?.pageTemplate ?? book!.pageTemplate;
+      onScreen = {
+        store,
+        scope: root!.dataset.scope!,
+        pageTemplate,
+        numbering: update.pageNumbering,
+        ornaments,
+        segments,
+        imageUrl: (n) => update.imageUrls[n] ?? "",
+      };
       if (cacheKey === null) save(() => store.write(writes));
       else {
         const render: CachedRender = {
@@ -1006,25 +1116,13 @@ async function runRender(
           bookTitle: update.bookTitle,
           scope: root!.dataset.scope!,
           styles: kept?.styles ?? book!.styles,
-          pageTemplate: kept?.pageTemplate ?? book!.pageTemplate,
+          pageTemplate,
           fontLinks: update.fontLinks,
           pageNumbering: update.pageNumbering,
           ornaments: update.pageOrnaments,
           seed,
           problems,
-          segments: update.segments.flatMap((s) => {
-            if (landedIds.has(s.id)) {
-              return [{
-                id: s.id,
-                key: keys.get(s)!,
-                line: s.line,
-                opens: s.opens,
-                ids: s.ids,
-              }];
-            }
-            const w = was.get(s.id);
-            return w ? [w] : [];
-          }),
+          segments,
         };
         manifest = render;
         // Never throws, and the render shouldn't wait on it.
@@ -1157,8 +1255,23 @@ async function runRender(
       seed = whole.whole!.seed;
       problems = whole.problems;
       lastSegments = new Map();
-      // Never saved: a whole flow has no segment keys to restore by.
+      // Never in IndexedDB: a whole flow has no segment keys to restore by.
       const one: Segment = { ...WHOLE_SEGMENT, line: 0 };
+      const rows = memoryStore();
+      void rows.write([{
+        key: WHOLE_KEY,
+        row: { pages: whole.pages.map(infoOf), problems },
+        pages: whole.pages.map((p) => p.html),
+      }]);
+      onScreen = {
+        store: rows,
+        scope: stage.dataset.scope!,
+        pageTemplate: null,
+        numbering: update.pageNumbering,
+        ornaments,
+        segments: [{ ...one, key: WHOLE_KEY }],
+        imageUrl: (n) => update.imageUrls[n] ?? "",
+      };
       model.setBook(
         [one],
         new Map([[one, WHOLE_KEY]]),
@@ -1267,33 +1380,38 @@ export function restoreCachedRender(
     render.styleHash,
     render.pageNumbering,
   );
-  const laid = segments.map((s, i): Laid => {
-    const { row, pages: html } = cached.segments[i]!;
-    const pages = pagesOf(html, s.line, imageUrl);
+  const laid = laidOf(render.segments, cached.segments, imageUrl);
+  segments.forEach((s, i) => {
+    const pages = laid[i]!.pages;
+    const { row } = cached.segments[i]!;
     for (const p of pages) p.setAttribute("data-segment", s.id);
     model.setLaid(s.id, s.key, movePages(row.pages, s.line), row.problems);
-    return {
-      segment: s,
-      pages,
-      facts: row.pages.map((p) => p.facts),
-      problems: row.problems,
-      sheet: null,
-    };
   });
+  const ornaments = render.ornaments && {
+    items: render.ornaments,
+    urls: Object.fromEntries(
+      Object.values(render.ornaments).flat().flatMap((o) =>
+        o.file ? [[o.file, imageUrl(o.file)]] : []
+      ),
+    ),
+  };
   const r = BookPageMap.assemble(
     laid,
     render.pageNumbering,
     area,
     templateOf(render.pageTemplate),
-    render.ornaments && {
-      items: render.ornaments,
-      urls: Object.fromEntries(
-        Object.values(render.ornaments).flat().flatMap((o) =>
-          o.file ? [[o.file, imageUrl(o.file)]] : []
-        ),
-      ),
-    },
+    ornaments,
   );
+  const store = idbStore();
+  onScreen = store && {
+    store,
+    scope: render.scope,
+    pageTemplate: render.pageTemplate,
+    numbering: render.pageNumbering,
+    ornaments,
+    segments: render.segments,
+    imageUrl,
+  };
   area.style.setProperty("--pagedjs-page-count", String(r.map.length));
   assertModel(r);
   manifest = render;
@@ -1319,6 +1437,7 @@ export function clearPreview(container: HTMLElement): void {
   seed = {};
   problems = [];
   model.clear();
+  onScreen = null;
   lastSegments = new Map();
   dropped?.resolve(problems);
 }
@@ -1657,7 +1776,7 @@ export function previewLink(
   };
   const entryOf = (key: string) => catalog().find((e) => e.key === key);
   return {
-    pages: () => view.mounted().map((p) => p.el),
+    printPages,
     pageCount: () => model.pageCount(),
     endsWithColophon: () => model.endsWithColophon(),
     async pagesFor(key) {
