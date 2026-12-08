@@ -165,8 +165,14 @@ export class BookModel {
     return this.#planned().result.seed;
   }
 
+  // Once each: a book laid out whole is one segment whose problems already
+  // hold checkPageMap's, which the plan adds again.
   problems(): PageProblem[] {
-    return this.#planned().result.problems;
+    const seen = new Set<string>();
+    return this.#planned().result.problems.filter((p) => {
+      const k = JSON.stringify(p);
+      return !seen.has(k) && !!seen.add(k);
+    });
   }
 
   #firstLine(slot: Slot): number | null {
