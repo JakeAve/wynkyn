@@ -8,7 +8,8 @@
 import type { Metadata } from "../../metadata/types.ts";
 import type { PageEntry } from "../../renderer/page-map-types.ts";
 import { fmtLength } from "../../metadata/page-setup.ts";
-import { LIVE_PAGE, marginShows, type Mode, resolveStyle } from "./preview.ts";
+import { marginShows, type Mode, resolveStyle } from "./preview.ts";
+import { LIVE_PAGE } from "./preview-view.ts";
 import type { StyleEntry } from "./style-catalog.ts";
 import {
   type Line,

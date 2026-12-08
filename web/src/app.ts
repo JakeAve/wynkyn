@@ -18,7 +18,6 @@ import {
   installPageIndicator,
   installPreviewClicks,
   installStyleHover,
-  LIVE_PAGE,
   markEdited,
   type Mode,
   pageMap,
@@ -72,6 +71,7 @@ import { installPalette } from "./palette.ts";
 import { paletteItems } from "./palette-items.ts";
 import { insertSnippet } from "./editor-insert.ts";
 import { installPreviewZoom } from "./preview-zoom.ts";
+import { LIVE_PAGE } from "./preview-view.ts";
 import { installInspect } from "./inspect.ts";
 import { changeLibrary, connect, lastBookKey, whereBooks } from "./library.ts";
 import { chooseBook } from "./choose-book.ts";

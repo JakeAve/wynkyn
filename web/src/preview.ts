@@ -32,6 +32,7 @@ import {
   type Write,
 } from "./page-store.ts";
 import { exposeModel, measure } from "./perf.ts";
+import { fullView, LIVE_PAGE, type PreviewView } from "./preview-view.ts";
 import type {
   AssemblyPlan,
   Laid,
@@ -74,9 +75,6 @@ declare const BookPageMap: {
 };
 
 export type UpdateMessage = Extract<ServerMessage, { type: "update" }>;
-
-/** The pages on screen, not a render being staged beside them. */
-export const LIVE_PAGE = ":scope > :not(.preview-stage) .pagedjs_page";
 
 const frame = new LayoutFrame();
 let rendering = false;
@@ -1735,9 +1733,8 @@ export function stepPreview(
 const SPREAD_GAP = 8;
 const PANE_PADDING = 48; // 2×16px pane padding + slack so the spread never wraps
 export function fitPreview(container: HTMLElement): void {
-  const pages = container.querySelector<HTMLElement>(".pagedjs_pages");
-  const page = pages?.querySelector<HTMLElement>(".pagedjs_page");
-  if (!pages || !page) return;
+  const page = previewView().pageEl(0);
+  if (!page) return;
   // Computed width is the unzoomed CSS length, so measuring is zoom-independent.
   const spread = 2 * parseFloat(getComputedStyle(page).width) + SPREAD_GAP;
   const k = Math.min(1, (container.clientWidth - PANE_PADDING) / spread);
@@ -1745,6 +1742,10 @@ export function fitPreview(container: HTMLElement): void {
   // zoom survives re-renders and pages don't flash at 1:1 mid-render. app.css
   // applies it to the live pages, and to each finished page of a staged render.
   container.style.setProperty("--preview-fit", k.toFixed(3));
+}
+
+export function previewView(): PreviewView {
+  return fullView(document.getElementById("preview")!);
 }
 
 // The book's paper stock (`page.paper`, design-language.md §2.5) on the live
