@@ -4,12 +4,11 @@
 // Installed once a book and edition are open; app.ts hands in what it owns.
 import type { EditorView } from "@codemirror/view";
 import { parse } from "../../parser/parser.ts";
-import type { Mode } from "./preview.ts";
+import { dropCachedRender, type Mode } from "./preview.ts";
 import type { Backend } from "./backend.ts";
 import type { Sync } from "./sync.ts";
 import { scrollEditorToLine } from "./editor.ts";
 import { cacheId } from "./preview-cache.ts";
-import { idbStore } from "./page-store.ts";
 import {
   editionHref,
   type EditionInfo,
@@ -243,7 +242,7 @@ export function installSwitcher(d: SwitcherDeps): Switcher {
           // Style edits waiting for the open edition go with it.
           if (selBook === book && slug === edition) d.sync().dropMetadata();
           await backend.deleteEdition(selBook, slug);
-          await idbStore()?.drop(cacheId(selBook, slug));
+          await dropCachedRender(cacheId(selBook, slug));
           if (selBook === book && slug === edition) {
             await leave(editionHref(book, null));
           } else await selectBook(selBook);
@@ -297,7 +296,7 @@ export function installSwitcher(d: SwitcherDeps): Switcher {
           .then(() => selBook === book ? d.rebaseAfterRename() : undefined);
         renaming = done.catch(() => {});
         await done;
-        await idbStore()?.drop(cacheId(selBook, e.slug));
+        await dropCachedRender(cacheId(selBook, e.slug));
         if (selBook === book && e.slug === edition) {
           await leave(editionHref(book, next));
           return;

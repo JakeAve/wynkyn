@@ -118,8 +118,7 @@ const WHOLE_SEGMENT: Omit<Segment, "line"> = {
   ids: [],
 };
 
-// Until assembly goes (preview PR 4), the model must plan the pages it put
-// on screen.
+// While assembly still lays out the pages, the model must plan the same.
 function assertModel(r: { map: PageEntry[]; seed: Seed }): void {
   console.assert(
     model.pageCount() === r.map.length &&
@@ -145,10 +144,18 @@ export interface CachedRows {
 }
 
 // Cache writes in the order made: a manifest's sweep must not run between
-// another landing's row writes and the manifest that names them.
+// another landing's row writes and the manifest that names them. Reads wait
+// for it too, or they miss rows the last landing has yet to write.
 let saving: Promise<unknown> = Promise.resolve();
 function save(work: () => Promise<unknown>): void {
   saving = saving.then(work);
+}
+
+/** Drops an edition's cached render once the writes queued for it are in. */
+export function dropCachedRender(id: string): Promise<unknown> {
+  const store = idbStore();
+  if (store) save(() => store.drop(id));
+  return saving;
 }
 
 // A segment's rows, or null when any is missing.
@@ -156,6 +163,7 @@ async function readSegment(
   store: PageStore,
   key: string,
 ): Promise<CachedRows | null> {
+  await saving;
   const row = await store.segment(key);
   const pages = row && await store.pages(key);
   return pages ? { row, pages } : null;
@@ -628,6 +636,7 @@ async function runRender(
     const tailFor = async (s: Segment): Promise<Tail | null> => {
       const old = lastSegments.get(s.id);
       const w = was.get(s.id);
+      if (old && w) await saving;
       const row = old && w && await store.segment(w.key);
       if (!old || !w || !row?.pages.length) return null;
       const olds = blocksOf(old.html);
