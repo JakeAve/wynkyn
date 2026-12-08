@@ -5,6 +5,7 @@ const SOURCES = [
   "../vendor/pagedjs/paged.js",
   "./folios.js",
   "./plates.js",
+  "../web/src/frame/main.ts",
 ];
 
 Deno.test("BUILD_ID matches the layout code it names", async () => {

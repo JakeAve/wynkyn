@@ -1720,17 +1720,13 @@ body.typing #editor .pane-head {
 }
 /* Progress while a render is staged (data-rendering, set by preview.ts —
    never :has(> .preview-stage), which Chrome re-evaluates on every node
-   Paged.js inserts): CSS counts the pages laid out so far, so the message
-   ticks with no script. First load (nothing live yet) centres it in the
-   empty pane; a re-render pins it to the pane's foot. */
-#preview {
-  counter-reset: staged;
-}
-#preview .preview-stage .pagedjs_page {
-  counter-increment: staged;
-}
+   added under the pane): data-staged is the pages the layout frame has
+   laid this render. An attribute, not an inherited custom property: one
+   restyles the message, the other every page under the pane. First load
+   (nothing live yet) centres it in the empty pane; a re-render pins it to
+   the pane's foot. */
 #preview[data-rendering]::after {
-  content: "Setting type… " counter(staged) " pages";
+  content: "Setting type… " attr(data-staged) " pages";
   color: var(--muted);
   font-size: var(--fs-xs);
   display: block;
@@ -1762,15 +1758,13 @@ body.typing #editor .pane-head {
 /* A render is laid out here and landed among the live pages (preview.ts).
    Out of sight, and clipped at no height so it adds nothing to the pane's
    scroll extent: its pages are in lay order, not the book's, and would show
-   over the reader's own. Paged.js paginates by measuring rects, and a zoomed
-   page fits twice as much text, so the stage stays 1:1. */
+   over the reader's own. */
 #preview .preview-stage {
   position: absolute;
   inset: 0 var(--s-6) auto;
   height: 0;
   overflow: clip;
   visibility: hidden;
-  --preview-zoom: 1;
 }
 /* Spread layout (spec §7.6): two book pages per row, page 1 recto-alone.
    --preview-zoom is fit × the reader's zoom, so at 100% a spread fits the pane.

@@ -514,10 +514,6 @@
     printDpi,
   };
 
-  /** @type {any} */
-  const Paged = /** @type {any} */ (globalThis).Paged;
-  if (!Paged) return; // Deno unit tests import only the pure core
-
   /** @param {Node} n @returns {Node | null} */
   function nodeAfter(n) {
     for (let x = /** @type {Node | null} */ (n); x; x = x.parentNode) {
@@ -1137,6 +1133,10 @@
     pageProblems,
     pageFacts,
   });
+
+  /** @type {any} */
+  const Paged = /** @type {any} */ (globalThis).Paged;
+  if (!Paged) return; // Deno, and a document that only assembles pages
 
   Paged.registerHandlers(
     class Folios extends Paged.Handler {

@@ -6,6 +6,7 @@ docs
 .claude/worktrees
 .claude/settings.local.json
 web/app.js
+web/frame.js
 .playwright-mcp
 .playwright-profile
 .impeccable

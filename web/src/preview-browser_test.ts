@@ -83,6 +83,12 @@ appTest({
     });
     assert(build.landings <= 1, "a first build lands once, whole");
     assert(!build.staged, "pages being laid out neither show nor scroll");
+    // Without Paged.js in the app's document nothing there can build a
+    // Previewer; the layout frame lays out every page.
+    assert(
+      await page.evaluate(() => !("Paged" in globalThis)),
+      "Paged.js loads in the frame only",
+    );
 
     // Which pages the edit marks, and which look dimmed once its render is
     // staged, recorded in the page as each happens, so a render that lands

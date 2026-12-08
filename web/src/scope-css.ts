@@ -1,5 +1,5 @@
 // web/src/scope-css.ts — keep one preview render's CSS on its own pages.
-// Paged.js puts every render's sheets in the document, so while a new render
+// Every render's sheets land in the app's document, so while a new render
 // is laid out beside the pages on screen each would take the other's look.
 // preview.ts marks a render's root `data-scope` and scopes its sheets here.
 
