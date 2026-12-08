@@ -1,9 +1,10 @@
 // One Chrome per test process, kept across its tests: a test opens a page in
 // its own context (its own storage) instead of launching a browser, which
 // costs a second or more on CI.
-import { type Browser, chromium, type Page } from "playwright";
+import type { Browser, Page } from "playwright";
+import { launchChrome } from "../server/pdf.ts";
 
-const launch = () => chromium.launch({ channel: "chrome", timeout: 15_000 });
+const launch = () => launchChrome({ timeout: 15_000 });
 
 // Playwright leaves newContext, evaluate and close without a deadline, and CI
 // has hung on each; a hang must fail its own test by name, not run the job
