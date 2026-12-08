@@ -26,6 +26,7 @@ import {
   untokenImages,
 } from "./preview-cache.ts";
 import { scopeSheet } from "./scope-css.ts";
+import type { PageTurn } from "./book-model.ts";
 import { measure } from "./perf.ts";
 import type {
   AssemblyPlan,
@@ -1518,13 +1519,7 @@ export function marginShows(box: Element): boolean {
     content.replace(/["\s]/g, "") !== "";
 }
 
-// Where each printed page begins in the manuscript (design-language.md §8.1
-// page turns), 1-based lines, read from the live pages of the last layout.
-// `page` is its printed folio ("vii", "12"), as numbered even when hidden.
-export interface PageTurn {
-  line: number;
-  page: string;
-}
+// Page turns read from the live pages of the last layout.
 export function pageTurns(container: HTMLElement): PageTurn[] {
   const out: PageTurn[] = [];
   let last = 0;
