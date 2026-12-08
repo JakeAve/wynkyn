@@ -3,7 +3,6 @@
 // rewrites that make a segment's pages hold wherever it sits.
 import type { PageOrnaments } from "../../metadata/ornaments.ts";
 import type {
-  PageFacts,
   PageProblem,
   Seed,
   Segment,
@@ -14,7 +13,6 @@ import type {
 } from "../../metadata/css-generator.ts";
 import { BUILD_ID } from "../../renderer/build-id.ts";
 import { escapeHtml } from "../../renderer/render.ts";
-import { idbStore } from "./page-store.ts";
 
 /** A book's manifest: what assembly needs besides the segment rows. */
 export interface CachedRender {
@@ -159,63 +157,4 @@ export function untokenImages(
 
 export function cacheId(book: string, edition: string | null): string {
   return `${book}|${edition ?? ""}`;
-}
-
-// Shims over the PageStore until preview.ts and app.ts use it (preview PR 2,
-// task 3). Pages are split back out with a template, so browser only.
-export interface CachedSegment {
-  pages: string;
-  facts: PageFacts[];
-  problems: PageProblem[];
-}
-
-export async function loadCachedSegment(
-  key: string,
-): Promise<CachedSegment | null> {
-  const store = idbStore();
-  const row = await store?.segment(key);
-  const pages = row && await store!.pages(key);
-  return pages
-    ? {
-      pages: pages.join(""),
-      facts: row.pages.map((p) => p.facts),
-      problems: row.problems,
-    }
-    : null;
-}
-
-export async function loadCachedRender(
-  id: string,
-): Promise<{ render: CachedRender; segments: CachedSegment[] } | null> {
-  const render = await idbStore()?.manifest(id);
-  if (!render) return null;
-  const segments: CachedSegment[] = [];
-  for (const s of render.segments) {
-    const row = await loadCachedSegment(s.key);
-    if (!row) return null;
-    segments.push(row);
-  }
-  return { render, segments };
-}
-
-export async function saveCachedRender(
-  id: string,
-  render: CachedRender,
-  rows: Map<string, CachedSegment>,
-): Promise<void> {
-  const store = idbStore();
-  if (!store) return;
-  for (const [key, row] of rows) {
-    const tpl = document.createElement("template");
-    tpl.innerHTML = row.pages;
-    await store.put(key, {
-      pages: row.facts.map((facts) => ({ facts, firstLine: null, end: null })),
-      problems: row.problems,
-    }, [...tpl.content.children].map((p) => p.outerHTML));
-  }
-  await store.saveManifest(id, render);
-}
-
-export async function deleteCachedRender(id: string): Promise<void> {
-  await idbStore()?.drop(id);
 }

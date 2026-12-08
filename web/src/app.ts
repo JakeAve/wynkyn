@@ -23,6 +23,7 @@ import {
   pageMap,
   pageTurns,
   previewLink,
+  readCachedRender,
   renderPreview,
   restoreCachedRender,
   scrollPreviewTo,
@@ -31,7 +32,7 @@ import {
   type UpdateMessage,
 } from "./preview.ts";
 import type { ServerMessage } from "../../server/pipeline.ts";
-import { cacheId, loadCachedRender, untokenImages } from "./preview-cache.ts";
+import { cacheId, untokenImages } from "./preview-cache.ts";
 import { installPerfLog, measure } from "./perf.ts";
 import {
   formatProblem,
@@ -533,11 +534,11 @@ let layoutCaughtUp = () => {};
 // An image it can't read (removed, renamed, refused) is a miss, never a
 // throw: the editor starts on it.
 async function loadCachedBook(): Promise<CachedBook | null> {
-  const cached = await loadCachedRender(cacheId(book, edition));
+  const cached = await readCachedRender(cacheId(book, edition));
   if (!cached) return null;
   const names = new Set<string>(); // the images it names, read as untokenImages does
   for (const s of cached.segments) {
-    untokenImages(s.pages, (n) => (names.add(n), ""));
+    for (const p of s.pages) untokenImages(p, (n) => (names.add(n), ""));
   }
   // Set at assembly, so in no row.
   for (const o of Object.values(cached.render.ornaments ?? {}).flat()) {
