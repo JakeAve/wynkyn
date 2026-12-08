@@ -184,6 +184,15 @@ attribute or a count, as `afterLayout` in `app.ts` counts layouts on
 - **A CodeMirror line:** it is drawn only near the viewport. Scroll less than
   a screen at a time and wait two `requestAnimationFrame`s after each step.
 
+**A Chrome that never answers on a Mac** (`… no answer after 30 s` or a 15 s
+launch timeout from `testing/chrome.ts`, in a random file that passes alone):
+a fresh Chrome's main thread deadlocked taking an App Nap assertion from
+RunningBoard (`sample <pid>` shows `rbs_acquire_appnap_assertion`), about one
+launch in 150. Every launch goes through `launchChrome` (`server/pdf.ts`),
+which turns App Nap off so Chrome never asks. If it comes back, check that
+nothing calls `chromium.launch` directly. Chromes stuck this way outlive the
+run (`pgrep -fl "Chrome.*headless"`, parent pid 1).
+
 **5. Prove a race fix, not every test.** A new Chrome test runs once,
 locally, and then on CI. A fix for a flake has to show that it fails the old
 way and passes the new: for a wait on a transition, stretch the app's `--t`

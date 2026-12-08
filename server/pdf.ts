@@ -1,5 +1,5 @@
 // server/pdf.ts — Paged.js-paginated HTML → PDF via headless Google Chrome.
-import { type Browser, chromium } from "playwright";
+import { type Browser, chromium, type LaunchOptions } from "playwright";
 import type { PageProblem, Seed } from "../renderer/page-map-types.ts";
 
 export interface RenderedPdf {
@@ -9,13 +9,30 @@ export interface RenderedPdf {
   seed: Seed; // the folios it settled on, to start the next render from
 }
 
+// On macOS a fresh Chrome's main thread now and then deadlocks taking an App
+// Nap assertion from RunningBoard (a race inside RunningBoardServices, about
+// one launch in 150 on a laptop): it never answers again. With App Nap off it
+// never asks. That is the NSUserDefaults argument `-NSAppSleepDisabled YES`,
+// which Playwright refuses as a page to open, hence the wrapper.
+const NO_NAP = decodeURIComponent(
+  new URL("./chrome-no-nap.sh", import.meta.url).pathname,
+);
+
+/** Google Chrome under Playwright. */
+export const launchChrome = (opts: LaunchOptions = {}): Promise<Browser> =>
+  chromium.launch(
+    Deno.build.os === "darwin"
+      ? { ...opts, executablePath: NO_NAP }
+      : { ...opts, channel: "chrome" },
+  );
+
 export async function renderPdf(html: string): Promise<RenderedPdf> {
   const file = await Deno.makeTempFile({ suffix: ".html" });
   await Deno.writeTextFile(file, html);
   let browser: Browser | undefined;
   try {
     try {
-      browser = await chromium.launch({ channel: "chrome" });
+      browser = await launchChrome();
     } catch (e) {
       throw new Error(
         `could not launch Google Chrome (install it from google.com/chrome): ${
