@@ -443,11 +443,12 @@ function makeView(container: HTMLElement): PreviewView {
       const before = at < 0
         ? null
         : { index: at, offset: old[at]!.getBoundingClientRect().top - c };
-      // Old slots by segment and page; before the first sync (pages assembled
-      // by a landing) by index.
-      const oldIds = b === box ? slots.map(idOf) : null;
+      // Old slots by segment and page; by index when none is still there (a
+      // book laid out whole for the first time, or no longer).
       const next = model.slots();
       const newIndex = new Map(next.map((x, i) => [idOf(x), i]));
+      const ids = b === box ? slots.map(idOf) : [];
+      const oldIds = ids.some((id) => id && newIndex.has(id)) ? ids : null;
       const moved = (i: number) => {
         if (!oldIds) return i < next.length ? i : -1;
         const id = oldIds[i];
