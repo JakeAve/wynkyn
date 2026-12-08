@@ -19,6 +19,8 @@ export const FILES: Record<string, string> = {
   "web/robots.txt": "robots.txt",
   "web/sitemap.xml": "sitemap.xml",
   "web/app.js": "web/app.js",
+  "web/frame.js": "web/frame.js",
+  "web/frame.html": "web/frame.html",
   "web/tokens.css": "web/tokens.css",
   "web/app.css": "web/app.css",
   // The component sheet: the chrome's own CSS on every component (design-language.md §6).
@@ -87,7 +89,10 @@ export async function build(base = "/"): Promise<void> {
   for (const [src, dest] of Object.entries(FILES)) {
     const to = `${OUT}/${dest}`;
     await Deno.mkdir(to.slice(0, to.lastIndexOf("/")), { recursive: true });
-    if (/\.(html|css|webmanifest)$/.test(dest) || dest === "web/app.js") {
+    if (
+      /\.(html|css|webmanifest)$/.test(dest) || dest === "web/app.js" ||
+      dest === "web/frame.js"
+    ) {
       await Deno.writeTextFile(to, rebase(await Deno.readTextFile(src), base));
     } else await Deno.copyFile(src, to);
   }

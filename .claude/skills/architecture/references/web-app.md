@@ -3,7 +3,10 @@
 `web/` is the browser app. `web/src/app.ts` bundles to `web/app.js`
 (gitignored, built per checkout); `web/index.html` holds the DOM;
 `web/app.css` is the chrome's stylesheet; its tokens live in `web/tokens.css`
-(`rubric-design` skill, `design-language.md`). Paged.js paginates the preview. The rules for adding to
+(`rubric-design` skill, `design-language.md`). Paged.js paginates the preview
+in a hidden same-origin iframe (`web/frame.html`, bundled from
+`web/src/frame/main.ts` to `web/frame.js`) so the app's big document isn't
+re-rendered for every page. The rules for adding to
 it are in `SKILL.md`, The web app; this is the map.
 
 ## Wiring
