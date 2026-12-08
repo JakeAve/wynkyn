@@ -33,6 +33,7 @@ import {
 } from "./page-store.ts";
 import { exposeModel, measure } from "./perf.ts";
 import { fullView, LIVE_PAGE, type PreviewView } from "./preview-view.ts";
+import { furniturePages, pagesMatching, parsePages } from "./page-search.ts";
 import type {
   AssemblyPlan,
   Laid,
@@ -1597,60 +1598,97 @@ export function previewLink(
   container: HTMLElement,
   catalog: () => StyleEntry[],
 ): PreviewLink {
-  let step: { key: string; el: Element; i: number } | null = null;
-  const matches = (key: string): Element[] => {
-    const entry = catalog().find((e) => e.key === key);
-    if (!entry) return [];
-    const margin = entry.section === "numbering" ||
-      entry.section === "running";
-    return [...container.querySelectorAll(entry.selector)].filter((el) =>
-      !el.closest(".preview-stage") && (!margin || marginShows(el))
+  const view = fullView(container);
+  let step: { key: string; el: Element; page: number; n: number } | null = null;
+  const furniture = (e: StyleEntry) =>
+    e.section === "numbering" || e.section === "running";
+  const liveMatches = (e: StyleEntry, page: Element): Element[] =>
+    [...page.querySelectorAll(e.selector)].filter((el) =>
+      !furniture(e) || marginShows(el)
     );
+  // A segment's stored pages, parsed once for a burst of asks (Fonts asks for
+  // every key at once), then let go: parsed, a book is as big as its pages.
+  const parsing = new Map<string, Promise<DocumentFragment[] | null>>();
+  const rowsOf = (key: string) => {
+    let p = parsing.get(key);
+    if (!p) {
+      const store = idbStore();
+      p = (store ? readSegment(store, key) : Promise.resolve(null))
+        .then((r) => r && parsePages(r.pages));
+      parsing.set(key, p);
+      void p.finally(() => parsing.delete(key));
+    }
+    return p;
   };
-  // Page counts hold until the pages they were counted on are replaced (a
-  // re-render or a cache restore disconnects the first live page).
-  const counts = new Map<string, number>();
-  let countedOn: Element | null = null;
-  const firstPage = () =>
-    [...container.querySelectorAll(".pagedjs_page")].find((p) =>
-      !p.closest(".preview-stage")
-    ) ?? null;
-  const pages = () => [...container.querySelectorAll<HTMLElement>(
-    ":scope > :not(.preview-stage) .pagedjs_page",
-  )];
+  // Segment key → selector → its pages that match. A key's pages never change.
+  const found = new Map<string, Map<string, Set<number>>>();
+  const pagesOf = async (e: StyleEntry): Promise<number[]> => {
+    if (e.section === "numbering" || e.section === "running") {
+      // "numbering.pages.front-matter" is the front zone's.
+      const zone = e.key.split(".")[2]?.replace("-matter", "");
+      return furniturePages(
+        model.map().filter((p) => !zone || p.zone === zone),
+        e.section,
+      );
+    }
+    const sel = e.selector;
+    const bySegment = Map.groupBy(
+      model.slots().filter((s) => s.segment !== null),
+      (s) => model.segment(s.segment!)!,
+    );
+    const keys = new Set([...bySegment.keys()].map((s) => s.key));
+    for (const k of found.keys()) if (!keys.has(k)) found.delete(k);
+    const hits = await Promise.all(
+      [...bySegment].map(async ([s, slots]) => {
+        let at = found.get(s.key)?.get(sel);
+        // A pending segment's slots are still its old pages.
+        const rows = !at && !s.pending ? await rowsOf(s.key) : null;
+        if (rows) {
+          at = new Set(pagesMatching(rows, sel));
+          found.set(s.key, (found.get(s.key) ?? new Map()).set(sel, at));
+        }
+        // Not stored (a whole-book flow, a theme on trial): its live pages.
+        return slots.filter((slot) =>
+          at ? at.has(slot.page) : !!view.pageEl(slot.index)?.querySelector(sel)
+        ).map((slot) => slot.index);
+      }),
+    );
+    return hits.flat().sort((a, b) => a - b);
+  };
+  const entryOf = (key: string) => catalog().find((e) => e.key === key);
   return {
-    pages,
+    pages: () => view.mounted().map((p) => p.el),
     pageCount: () => model.pageCount(),
     endsWithColophon: () => model.endsWithColophon(),
-    pagesFor(key) {
-      if (!countedOn?.isConnected) {
-        counts.clear();
-        countedOn = firstPage();
-      }
-      let n = counts.get(key);
-      if (n === undefined) {
-        n = new Set(matches(key).map((el) => el.closest(".pagedjs_page")))
-          .size;
-        if (countedOn) counts.set(key, n); // nothing paginated yet: don't keep
-      }
-      return n;
+    async pagesFor(key) {
+      const e = entryOf(key);
+      return e ? (await pagesOf(e)).length : 0;
     },
     highlight(key, on) {
-      for (const el of matches(key)) el.toggleAttribute("data-style-hl", on);
+      const e = entryOf(key);
+      if (!e) return;
+      for (const { el } of view.mounted()) {
+        for (const m of liveMatches(e, el)) {
+          m.toggleAttribute("data-style-hl", on);
+        }
+      }
     },
-    // Steps through the matches, wrapping; a new key, or a re-render (which
-    // disconnects the last revealed node), starts again from the first.
-    reveal(key) {
-      const all = matches(key);
-      const i = step?.key === key && step.el.isConnected
-        ? (step.i + 1) % all.length
-        : 0;
-      const el = all[i];
-      step = el ? { key, el, i } : null;
-      (el?.closest(".pagedjs_page") ?? el)?.scrollIntoView({
-        block: "start",
-        behavior: "auto",
-      });
+    // Steps through every match, a page's in turn, wrapping; a new key, or a
+    // re-render (which disconnects the last revealed page), starts again from
+    // the first.
+    async reveal(key) {
+      const e = entryOf(key);
+      const pages = e ? await pagesOf(e) : [];
+      let at = pages[0];
+      let n = 0;
+      if (e && step?.key === key && step.el.isConnected) {
+        if (step.n + 1 < liveMatches(e, step.el).length) {
+          [at, n] = [step.page, step.n + 1];
+        } else at = pages[(pages.indexOf(step.page) + 1) % pages.length];
+      }
+      const el = at === undefined ? null : view.pageEl(at);
+      step = el ? { key, el, page: at!, n } : null;
+      if (el) view.scrollToPage(at!, "start");
     },
   };
 }

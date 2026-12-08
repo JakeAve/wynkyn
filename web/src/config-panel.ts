@@ -8,6 +8,7 @@ import type { Metadata } from "../../metadata/types.ts";
 import { buildColorsTab } from "./panel-colors.ts";
 import { buildFontsTab } from "./panel-fonts.ts";
 import { buildPageTab, buildPublishTab } from "./panel-page.ts";
+import { counted } from "./panel-controls.ts";
 import { buildPartsTab } from "./panel-parts.ts";
 import { buildThemesTab, markTried } from "./panel-themes.ts";
 import {
@@ -186,6 +187,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     renderNav(true); // the "N set" counts follow the edit
   }
   let onPages: (() => void) | null = null; // the open view's redraw, if any
+  let renders = 0;
 
   // Both survive refresh(); the style route also survives a trip to publish.
   const home: Route = { tab: "parts", part: "folios" };
@@ -351,8 +353,18 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     }
     if (route.tab !== "publish") opts.sheetView.replaceChildren();
     body.replaceChildren(...build());
-    const on = body.querySelectorAll(".applies");
-    where.replaceChildren(...(on.length === 1 ? on : []));
+    const on = [...body.querySelectorAll<HTMLElement>(".applies")];
+    where.replaceChildren();
+    const at = ++renders;
+    void Promise.all(on.map((b) => counted.get(b))).then((ns) => {
+      if (at !== renders) return;
+      const used = on.filter((_, i) => ns[i]! > 0);
+      for (const b of on) {
+        if (used.includes(b)) b.hidden = false;
+        else b.remove();
+      }
+      where.replaceChildren(...(used.length === 1 ? used : []));
+    });
     const focus = route.focus;
     if (focus) {
       route = { ...route, focus: undefined }; // flash once, not on every refresh

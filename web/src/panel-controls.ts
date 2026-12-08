@@ -463,18 +463,22 @@ export function colorPick(
 }
 
 // "On N pages" for a style key: hover outlines every match, a click steps
-// through them. None while the key is on no page. A view with only one of
-// these shows it in its heading (config-panel.ts).
-export function applies(
-  ctx: PanelContext,
-  key: string,
-): HTMLElement | undefined {
-  const n = ctx.preview.pagesFor(key);
-  if (n <= 0) return undefined;
-  const b = h(
-    "button",
-    { type: "button", class: "applies", title: "Hover to outline every match" },
-    `On ${n} page${n === 1 ? "" : "s"}`,
+// through them. Hidden until counted: config-panel.ts shows it once every
+// count in the view is in (none on no page; alone, in the view's heading).
+export const counted = new WeakMap<Element, Promise<number>>();
+export function applies(ctx: PanelContext, key: string): HTMLElement {
+  const b = h("button", {
+    type: "button",
+    class: "applies",
+    title: "Hover to outline every match",
+    hidden: "",
+  });
+  counted.set(
+    b,
+    ctx.preview.pagesFor(key).then((n) => {
+      b.textContent = `On ${n} page${n === 1 ? "" : "s"}`;
+      return n;
+    }),
   );
   const hl = (on: boolean) => () => ctx.preview.highlight(key, on);
   b.onmouseenter = hl(true);
