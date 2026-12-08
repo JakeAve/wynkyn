@@ -1,36 +1,92 @@
 name: ci
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
 
 jobs:
-  # Lint, types and every test that needs no browser: a red here comes back
-  # in about a minute, before the Chrome job is half done.
-  fast:
+  fmt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.7
+      - run: deno fmt --check
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.7
+      - run: deno lint
+
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.7
+          cache: true
+      - run: deno check
+
+  unit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
-      - run: deno task check
+          deno-version: v2.9.7
+          cache: true
       - run: deno task test:fast
 
-  test:
-    # Named "test": the main ruleset requires that check. macOS: golden page
-    # maps were generated there, and its runners ship Chrome.
+  e2e:
+    name: e2e (${{ matrix.shard }}/4)
+    # macOS: golden page maps were generated there, and its runners ship
+    # Chrome. scripts/shard.ts picks this shard's Chrome test files.
     runs-on: macos-latest
     # A hung download or test fails here, not at 6 h.
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.x
+          deno-version: v2.9.7
+          cache: true
       # build:site (not build:web): local-browser_test drives dist/, the
       # hosted site that every push to main deploys.
       - run: deno task build:site
-      - run: deno task test
+      # Two lines: an assignment fails the step when shard.ts fails; a
+      # substitution inside the test command would not.
+      - run: |
+          files=$(deno run --allow-read --allow-run=git scripts/shard.ts ${{ matrix.shard }} 4)
+          deno task test $files
+
+  gate:
+    # Without always() a failed need skips gate, and skipped counts as passing.
+    if: always()
+    needs: [fmt, lint, types, unit, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
