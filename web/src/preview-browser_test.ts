@@ -473,6 +473,21 @@ appTest({
     );
     await saved();
 
+    // The cursor in a paragraph's continuation outlines its first fragment,
+    // on the page before (staleFrom starts from the same page).
+    const ref = await pages("four").evaluateAll((ps) =>
+      ps.map((p) =>
+        p.querySelector(".pagedjs_area section > [data-split-from]")
+      )
+        .find((el) => el)?.getAttribute("data-ref")
+    );
+    assert(ref, "a page of four opens mid-paragraph");
+    await page.locator(`#preview [data-ref="${ref}"][data-split-from]`).first()
+      .click();
+    await page.locator(
+      `#preview [data-ref="${ref}"]:not([data-split-from])[data-edit-hl]`,
+    ).waitFor();
+
     // A word in a short paragraph on a page that opens mid-paragraph: the
     // tail opens with that continuation, so it is that page alone, or the
     // next too when its paragraph runs on.

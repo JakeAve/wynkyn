@@ -28,13 +28,22 @@ export function buildFontsTab(ctx: PanelContext): Node[] {
   const holder = document.createElement("div");
   // Parts on no page of this book drop out of "Used by". Body text always
   // stays; before the preview has paginated (every count 0) nothing drops.
-  const counts = bookParts(meta).map((p) =>
-    [p.id, Math.max(0, ...p.keys.map((k) => ctx.preview.pagesFor(k)))] as const
-  );
-  const absent = new Set(
-    counts.some(([, n]) => n > 0)
-      ? counts.filter(([id, n]) => n === 0 && id !== "body").map(([id]) => id)
-      : [],
+  const absent = Promise.all(
+    bookParts(meta).map(async (p) =>
+      [
+        p.id,
+        Math.max(
+          0,
+          ...await Promise.all(p.keys.map((k) => ctx.preview.pagesFor(k))),
+        ),
+      ] as const
+    ),
+  ).then((counts) =>
+    new Set(
+      counts.some(([, n]) => n > 0)
+        ? counts.filter(([id, n]) => n === 0 && id !== "body").map(([id]) => id)
+        : [],
+    )
   );
 
   // A new alias has no family yet; an empty family would put a blank entry
@@ -103,24 +112,26 @@ export function buildFontsTab(ctx: PanelContext): Node[] {
       sample,
     );
 
-    const uses = usedBy(meta, alias).filter((u) =>
-      !u.route.part || !absent.has(u.route.part)
-    );
-    kids.push(el(
-      "div",
-      "uses",
-      el(
-        "span",
-        "from",
-        uses.length ? "Used by" : "Nothing uses this font yet.",
-      ),
-      ...uses.map((u) => {
-        const chip = el("button", "chip", u.label);
-        chip.type = "button";
-        chip.onclick = () => ctx.go(u.route);
-        return chip;
-      }),
-    ));
+    const usesRow = el("div", "uses");
+    kids.push(usesRow);
+    void absent.then((absent) => {
+      const uses = usedBy(meta, alias).filter((u) =>
+        !u.route.part || !absent.has(u.route.part)
+      );
+      usesRow.append(
+        el(
+          "span",
+          "from",
+          uses.length ? "Used by" : "Nothing uses this font yet.",
+        ),
+        ...uses.map((u) => {
+          const chip = el("button", "chip", u.label);
+          chip.type = "button";
+          chip.onclick = () => ctx.go(u.route);
+          return chip;
+        }),
+      );
+    });
 
     if (!FIXED.includes(alias)) {
       const rm = el("button", "tog", "Remove font");

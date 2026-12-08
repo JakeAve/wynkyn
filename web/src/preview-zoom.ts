@@ -5,7 +5,7 @@
 // It is --preview-user on #preview, which app.css multiplies by --preview-fit:
 // only CSS zoom, so a zoom never re-renders and nothing lands on the pages.
 import { store } from "./dom.ts";
-import { LIVE_PAGE } from "./preview.ts";
+import { previewView } from "./preview.ts";
 
 // 50% to 400% in tens.
 export const ZOOM_STEPS = Array.from({ length: 36 }, (_, i) => (i + 5) / 10);
@@ -38,6 +38,7 @@ export function installPreviewZoom(
   deps: { container: HTMLElement; out: HTMLElement },
 ): { zoom(): number } {
   const { container, out } = deps;
+  const view = previewView();
   const btn = (z: string) =>
     out.querySelector<HTMLButtonElement>(`[data-zoom="${z}"]`)!;
   const [minus, plus, pct] = [btn("out"), btn("in"), btn("menu")];
@@ -50,7 +51,7 @@ export function installPreviewZoom(
   };
 
   const fitPage = () => {
-    const page = container.querySelector<HTMLElement>(LIVE_PAGE);
+    const page = view.pageEl(0);
     if (!page) return 1;
     const pad = 2 * parseFloat(getComputedStyle(container).paddingLeft);
     const s = getComputedStyle(page); // unzoomed lengths
@@ -69,9 +70,7 @@ export function installPreviewZoom(
   // `wait`: a pinch saves once it rests, not on every wheel event.
   const set = (z: number, x?: number, y?: number, wait = 0) => {
     user = clamp(z);
-    const box = container.querySelector(
-      ":scope > :not(.preview-stage) .pagedjs_pages",
-    );
+    const box = view.pagesBox();
     const c = container.getBoundingClientRect();
     x ??= c.left + c.width / 2;
     y ??= c.top + c.height / 2;
@@ -113,7 +112,7 @@ export function installPreviewZoom(
     const mid = (r: DOMRect) => [r.left + r.width / 2, r.top + r.height / 2];
     const [cx, cy] = mid(c) as [number, number];
     let page: Element | undefined, best = Infinity;
-    for (const p of container.querySelectorAll(LIVE_PAGE)) {
+    for (const { el: p } of view.mounted()) {
       const [px, py] = mid(p.getBoundingClientRect()) as [number, number];
       const d = Math.hypot(px - cx, py - cy);
       if (d < best) [page, best] = [p, d];

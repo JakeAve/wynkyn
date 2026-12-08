@@ -18,11 +18,11 @@ import {
   installPageIndicator,
   installPreviewClicks,
   installStyleHover,
-  LIVE_PAGE,
   markEdited,
   type Mode,
   pageMap,
   previewLink,
+  previewView,
   readCachedRender,
   renderPreview,
   restoreCachedRender,
@@ -335,10 +335,7 @@ function showPageProblems(problems: PageProblem[]): void {
     item.textContent = formatProblem(p);
     if (page !== null) {
       item.title = "click to show the page";
-      item.onclick = () =>
-        $("preview").querySelector(
-          `:scope > :not(.preview-stage) .pagedjs_page[data-page-number="${page}"]`,
-        )?.scrollIntoView({ block: "start", behavior: "auto" });
+      item.onclick = () => previewView().scrollToPage(page - 1, "start");
     } else item.disabled = true;
     return item;
   }));
@@ -354,7 +351,7 @@ function refreshTree(doc: BmlDocument): void {
     .sort((a, b) => a - b);
   renderTree($("tree"), nodes, (node) => {
     scrollEditorToLine(editor, node.line);
-    scrollPreviewTo(node.anchorId, $("preview"));
+    scrollPreviewTo(node.anchorId);
   });
   highlightTreeNode(cursorLine);
 }
@@ -499,7 +496,7 @@ function ensureConfigPanel(): Promise<ConfigPanel | null> {
         metadata,
         saveSections: (s, alone) => saveMetadataSections(s, true, alone),
         onEdit: () => $("preview").dataset.stale = "",
-        preview: previewLink($("preview"), styleCatalog),
+        preview: previewLink($("preview"), styleCatalog, styleMeta),
         isNames: () => isNames,
         exportEpub,
         images: {
@@ -1063,8 +1060,7 @@ async function main(): Promise<void> {
       // Expanded writing hides the pages as surely as Mod+. does.
       if (!preview.checkVisibility()) panes.returnFromExpand();
       if (!preview.checkVisibility()) panes.togglePages();
-      preview.querySelector(`${LIVE_PAGE}[data-page-number="${n}"]`)
-        ?.scrollIntoView({ block: "start" });
+      previewView().scrollToPage(n - 1, "start");
     },
     items: () =>
       paletteItems({

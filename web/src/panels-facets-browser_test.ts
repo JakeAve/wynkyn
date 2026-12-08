@@ -1,15 +1,44 @@
 // web/src/panels-facets-browser_test.ts — a setting added from a section's
 // Add list moves the page, its × removes it, and one Undo brings it back.
 import { assertEquals, assertNotEquals } from "@std/assert";
+import type { Page } from "playwright";
 import { appTest, book, openApp } from "../../testing/app.ts";
-import { eventually, laidOut } from "../../testing/wait.ts";
+import { eventually, laidOut, until } from "../../testing/wait.ts";
 
 const TITLE = "#preview > :not(.preview-stage) .chapter .title";
+
+// Pages showing a match on screen, counted as "On N pages" was before it read
+// the stored pages: a margin box counts where its generated text shows.
+const onScreen = (page: Page, selector: string, margin: boolean) =>
+  page.evaluate(([selector, margin]) => {
+    const shows = (box: Element) => {
+      const inner = box.querySelector(".pagedjs_margin-content");
+      if (!inner || !box.classList.contains("hasContent")) return false;
+      const c = getComputedStyle(inner, "::after").content;
+      return c !== "none" && c !== "normal" && c.replace(/["\s]/g, "") !== "";
+    };
+    return [
+      ...document.querySelectorAll(
+        "#preview > :not(.preview-stage) .pagedjs_page",
+      ),
+    ].filter((p) =>
+      [...p.querySelectorAll(selector)].some((el) => !margin || shows(el))
+    ).length;
+  }, [selector, margin] as const);
 
 appTest({
   name: "facets: Add a setting → Indent moves the title; × and Undo",
   async fn() {
-    const b = await book();
+    // Pages enough for folios on both sides, each in its own box.
+    const b = await book({
+      manuscript: (demo) =>
+        `${demo}\n${
+          "\nThe clocks struck again, and again, all day.\n".repeat(200)
+        }`,
+      metadata: (m) => {
+        m.numbering!.pages!.position = "bottom-outside";
+      },
+    });
     const page = await openApp(b, "&mode=style&view=chapter");
     const sec = page.locator('#config-overlay .sec[data-focus="title"]');
     const indent = () =>
@@ -21,6 +50,7 @@ appTest({
         getComputedStyle(t).marginLeft
       );
     const before = await margin();
+    const pages = (n: number) => `On ${n} page${n === 1 ? "" : "s"}`;
 
     await sec.locator(".addrow > .add").click();
     await sec.getByRole("option", { name: "Indent", exact: true }).click();
@@ -47,5 +77,35 @@ appTest({
     await row.waitFor();
     await laidOut(page, n);
     await eventually(async () => assertNotEquals(await margin(), before));
+
+    await page.locator("#style-nav .ni", { hasText: "Page numbers" }).click();
+    const folios = await onScreen(
+      page,
+      ".pagedjs_margin-bottom-right, .pagedjs_margin-bottom-left",
+      true,
+    );
+    assertNotEquals(folios, 0);
+    // The view's only count sits in its heading.
+    const onPages = page.locator("#config-overlay .vh-row .applies:visible");
+    await eventually(async () =>
+      assertEquals(await onPages.textContent(), pages(folios))
+    );
+    await onPages.hover();
+    await eventually(async () =>
+      assertEquals(await page.locator("[data-style-hl]").count(), folios)
+    );
+    const scroll = () => page.locator("#preview").evaluate((p) => p.scrollTop);
+    await onPages.click();
+    await until(async () => await scroll() > 0, "the first page number");
+    const first = await scroll();
+    await onPages.click();
+    await until(async () => await scroll() > first, "the next page number");
+    await page.locator("#style-nav .ni", { hasText: "Chapter opener" }).click();
+    await eventually(async () =>
+      assertEquals(
+        await sec.locator(".applies:visible").textContent(),
+        pages(await onScreen(page, ".chapter > .title", false)),
+      )
+    );
   },
 });

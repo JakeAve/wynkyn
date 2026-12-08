@@ -3,6 +3,7 @@
 import type { ServerMessage } from "../../server/pipeline.ts";
 import type { PageNumberingConfig } from "../../metadata/css-generator.ts";
 import type { PageOrnaments } from "../../metadata/ornaments.ts";
+import type { Metadata } from "../../metadata/types.ts";
 import { CANCELLED, LayoutFrame } from "./layout-frame.ts";
 import type { LayResult, OrnamentConfig } from "./layout-protocol.ts";
 import {
@@ -32,6 +33,8 @@ import {
   type Write,
 } from "./page-store.ts";
 import { exposeModel, measure } from "./perf.ts";
+import { fullView, LIVE_PAGE, type PreviewView } from "./preview-view.ts";
+import { furniturePages, pagesMatching, parsePages } from "./page-search.ts";
 import type {
   AssemblyPlan,
   Laid,
@@ -74,9 +77,6 @@ declare const BookPageMap: {
 };
 
 export type UpdateMessage = Extract<ServerMessage, { type: "update" }>;
-
-/** The pages on screen, not a render being staged beside them. */
-export const LIVE_PAGE = ":scope > :not(.preview-stage) .pagedjs_page";
 
 const frame = new LayoutFrame();
 let rendering = false;
@@ -177,6 +177,97 @@ export async function readCachedRender(
 ): Promise<{ render: CachedRender; segments: CachedRows[] } | null> {
   await saving;
   return await idbStore()?.restore(id) ?? null;
+}
+
+// Where the pages on screen can be built again from, for print: each
+// segment's rows in `store` (a theme on trial's own memory store, a whole
+// flow's one row of pages already assembled: `pageTemplate` null).
+let onScreen: {
+  store: PageStore;
+  scope: string;
+  pageTemplate: string | null;
+  numbering: PageNumberingConfig;
+  ornaments: OrnamentConfig | undefined;
+  segments: CachedRender["segments"];
+  imageUrl: (name: string) => string;
+} | null = null;
+
+/** The pages on screen, built anew from the store for the print layer:
+ * detached, in reading order, their images decoded. */
+export async function printPages(): Promise<
+  { pages: HTMLElement[]; scope: string }
+> {
+  const src = onScreen;
+  if (!src) return { pages: [], scope: "" };
+  await Promise.all([
+    fontSheets(),
+    src.ornaments && BookPageMap.loadOrnaments(src.ornaments),
+  ]);
+  // A theme on trial keeps the segments it didn't lay out on screen: their
+  // rows are the book's.
+  const idb = idbStore();
+  const rows = await Promise.all(
+    src.segments.map(async (s) =>
+      await readSegment(src.store, s.key) ??
+        (idb && await readSegment(idb, s.key))
+    ),
+  );
+  // In the document under the render's scope: assembly reads the margin
+  // boxes' styles.
+  const holder = document.createElement("div");
+  holder.hidden = true;
+  holder.dataset.scope = src.scope;
+  const area = document.createElement("div");
+  area.className = "pagedjs_pages";
+  holder.append(area);
+  document.body.append(holder);
+  try {
+    if (rows.some((r) => !r)) {
+      // A blocked IndexedDB saves nothing: copies of the pages on screen.
+      area.innerHTML = previewView().mounted().map((p) => p.el.outerHTML).join(
+        "",
+      );
+    } else if (src.pageTemplate === null) {
+      area.append(...pagesOf(rows[0]!.pages, 0, src.imageUrl));
+      // reOrnament may have changed them on screen since.
+      if (src.ornaments) {
+        for (const p of area.children) {
+          BookPageMap.setOrnaments(p, src.ornaments);
+        }
+      }
+    } else {
+      BookPageMap.assemble(
+        laidOf(src.segments, rows as CachedRows[], src.imageUrl),
+        src.numbering,
+        area,
+        templateOf(src.pageTemplate),
+        src.ornaments,
+      );
+    }
+    const pages = [...area.children] as HTMLElement[];
+    await decoded(pages);
+    return { pages, scope: src.scope };
+  } finally {
+    holder.remove();
+  }
+}
+
+// Stored segments as assembly takes them.
+function laidOf(
+  segments: CachedRender["segments"],
+  rows: CachedRows[],
+  imageUrl: (name: string) => string,
+): Laid[] {
+  return segments.map((s, i) => {
+    const { row, pages } = rows[i]!;
+    return {
+      segment: { ...s, html: "", reads: [] },
+      pages: pagesOf(pages, s.line, imageUrl),
+      facts: row.pages.map((p) => p.facts),
+      problems: row.problems,
+      sheet: null,
+    };
+  });
 }
 
 const infoOf = (p: PageInfo): PageInfo => ({
@@ -430,6 +521,7 @@ async function reOrnament(
     ),
   ].map((p) => JSON.parse(p) as PageProblem);
   manifest = { ...book, ornaments: u.pageOrnaments, problems };
+  if (onScreen) onScreen = { ...onScreen, ornaments };
   if (!queuedUpdate) targetHash = targetOf(u, seed);
   const saved = manifest;
   const store = idbStore();
@@ -1000,6 +1092,29 @@ async function runRender(
         return seg ? [[s.id, seg] as const] : [];
       }));
       const writes = saves.splice(0);
+      const segments = update.segments.flatMap((s) => {
+        if (landedIds.has(s.id)) {
+          return [{
+            id: s.id,
+            key: keys.get(s)!,
+            line: s.line,
+            opens: s.opens,
+            ids: s.ids,
+          }];
+        }
+        const w = was.get(s.id);
+        return w ? [w] : [];
+      });
+      const pageTemplate = kept?.pageTemplate ?? book!.pageTemplate;
+      onScreen = {
+        store,
+        scope: root!.dataset.scope!,
+        pageTemplate,
+        numbering: update.pageNumbering,
+        ornaments,
+        segments,
+        imageUrl: (n) => update.imageUrls[n] ?? "",
+      };
       if (cacheKey === null) save(() => store.write(writes));
       else {
         const render: CachedRender = {
@@ -1007,25 +1122,13 @@ async function runRender(
           bookTitle: update.bookTitle,
           scope: root!.dataset.scope!,
           styles: kept?.styles ?? book!.styles,
-          pageTemplate: kept?.pageTemplate ?? book!.pageTemplate,
+          pageTemplate,
           fontLinks: update.fontLinks,
           pageNumbering: update.pageNumbering,
           ornaments: update.pageOrnaments,
           seed,
           problems,
-          segments: update.segments.flatMap((s) => {
-            if (landedIds.has(s.id)) {
-              return [{
-                id: s.id,
-                key: keys.get(s)!,
-                line: s.line,
-                opens: s.opens,
-                ids: s.ids,
-              }];
-            }
-            const w = was.get(s.id);
-            return w ? [w] : [];
-          }),
+          segments,
         };
         manifest = render;
         // Never throws, and the render shouldn't wait on it.
@@ -1158,8 +1261,25 @@ async function runRender(
       seed = whole.whole!.seed;
       problems = whole.problems;
       lastSegments = new Map();
-      // Never saved: a whole flow has no segment keys to restore by.
+      // For print. Never in IndexedDB: a whole flow has no segment keys to
+      // restore by. ponytail: the book's pages twice in memory; build print
+      // from the map alone if a whole-book flow grows too big for that.
       const one: Segment = { ...WHOLE_SEGMENT, line: 0 };
+      const rows = memoryStore();
+      void rows.write([{
+        key: WHOLE_KEY,
+        row: { pages: whole.pages.map(infoOf), problems },
+        pages: whole.pages.map((p) => p.html),
+      }]);
+      onScreen = {
+        store: rows,
+        scope: stage.dataset.scope!,
+        pageTemplate: null,
+        numbering: update.pageNumbering,
+        ornaments,
+        segments: [{ ...one, key: WHOLE_KEY }],
+        imageUrl: (n) => update.imageUrls[n] ?? "",
+      };
       model.setBook(
         [one],
         new Map([[one, WHOLE_KEY]]),
@@ -1268,33 +1388,38 @@ export function restoreCachedRender(
     render.styleHash,
     render.pageNumbering,
   );
-  const laid = segments.map((s, i): Laid => {
-    const { row, pages: html } = cached.segments[i]!;
-    const pages = pagesOf(html, s.line, imageUrl);
+  const laid = laidOf(render.segments, cached.segments, imageUrl);
+  segments.forEach((s, i) => {
+    const pages = laid[i]!.pages;
+    const { row } = cached.segments[i]!;
     for (const p of pages) p.setAttribute("data-segment", s.id);
     model.setLaid(s.id, s.key, movePages(row.pages, s.line), row.problems);
-    return {
-      segment: s,
-      pages,
-      facts: row.pages.map((p) => p.facts),
-      problems: row.problems,
-      sheet: null,
-    };
   });
+  const ornaments = render.ornaments && {
+    items: render.ornaments,
+    urls: Object.fromEntries(
+      Object.values(render.ornaments).flat().flatMap((o) =>
+        o.file ? [[o.file, imageUrl(o.file)]] : []
+      ),
+    ),
+  };
   const r = BookPageMap.assemble(
     laid,
     render.pageNumbering,
     area,
     templateOf(render.pageTemplate),
-    render.ornaments && {
-      items: render.ornaments,
-      urls: Object.fromEntries(
-        Object.values(render.ornaments).flat().flatMap((o) =>
-          o.file ? [[o.file, imageUrl(o.file)]] : []
-        ),
-      ),
-    },
+    ornaments,
   );
+  const store = idbStore();
+  onScreen = store && {
+    store,
+    scope: render.scope,
+    pageTemplate: render.pageTemplate,
+    numbering: render.pageNumbering,
+    ornaments,
+    segments: render.segments,
+    imageUrl,
+  };
   area.style.setProperty("--pagedjs-page-count", String(r.map.length));
   assertModel(r);
   manifest = render;
@@ -1320,6 +1445,7 @@ export function clearPreview(container: HTMLElement): void {
   seed = {};
   problems = [];
   model.clear();
+  onScreen = null;
   lastSegments = new Map();
   dropped?.resolve(problems);
 }
@@ -1353,17 +1479,9 @@ export function setFontLinks(html: string, { keep = false } = {}): void {
 // Scroll the preview pane to a rendered section anchor (renderer id formats:
 // "<slug>" for parts/chapters, "matter-<type>[-<label>]" for matter blocks).
 // Duplicate slugs resolve to the first occurrence, per spec §3.2.4.
-export function scrollPreviewTo(
-  anchorId: string,
-  container: HTMLElement,
-): void {
-  const el = container.querySelector(`#${CSS.escape(anchorId)}`);
-  // Scroll the page, not the element: the section start is the page start,
-  // and instant scroll can't be raced by the next Paged.js re-render.
-  (el?.closest(".pagedjs_page") ?? el)?.scrollIntoView({
-    block: "start",
-    behavior: "auto",
-  });
+export function scrollPreviewTo(anchorId: string): void {
+  const at = model.pageOfAnchor(anchorId);
+  if (at >= 0) previewView().scrollToPage(at, "start");
 }
 
 // Follow the cursor (spec §7.3): outline the rendered block the editor's line
@@ -1374,13 +1492,18 @@ export function markEdited(container: HTMLElement, line: number | null): void {
     el.removeAttribute("data-edit-hl");
   }
   if (line === null) return;
-  const hits = blocksAt(container, line);
+  const { at, hits } = blocksAt(line);
+  if (at < 0) return;
   for (const el of hits) el.setAttribute("data-edit-hl", "");
-  // By hand, not scrollIntoView: the pages are CSS-zoomed (fitPreview), and
-  // Chrome scrolls a zoomed element to the wrong place.
   const r = hits[0]?.getBoundingClientRect();
+  if (!r) {
+    previewView().scrollToPage(at, "nearest");
+    return;
+  }
+  // The block, not its page, which can be taller than the pane. By hand, not
+  // scrollIntoView: the pages are CSS-zoomed (fitPreview), and Chrome
+  // scrolls a zoomed element to the wrong place.
   const c = container.getBoundingClientRect();
-  if (!r) return;
   if (r.top < c.top || r.height > c.height) {
     container.scrollTop += r.top - c.top - 24;
   } else if (r.bottom > c.bottom) {
@@ -1392,25 +1515,52 @@ export function markEdited(container: HTMLElement, line: number | null): void {
 // end, so only those dim. With no page holding the line, the whole preview
 // dims.
 export function staleFrom(container: HTMLElement, line: number): void {
-  const pages = [...container.querySelectorAll<HTMLElement>(LIVE_PAGE)];
-  const hit = blocksAt(container, line)[0]?.closest(".pagedjs_page");
-  const from = hit ? pages.indexOf(hit as HTMLElement) : -1;
+  const from = blocksAt(line).at;
   if (from < 0) {
     container.dataset.stale = "";
     return;
   }
-  for (let i = from; pages[i]; i++) {
-    if (i > from && pages[i]!.querySelector(OPENER)) break;
-    pages[i]!.dataset.stale = "";
+  const next = model.nextOpener(from, 1);
+  const els = mountedPages();
+  for (let i = from; i < (next < 0 ? model.pageCount() : next); i++) {
+    const p = els.get(i);
+    if (p) p.dataset.stale = "";
   }
 }
 
-// The live block the editor's line is part of: the nearest `data-line` at
-// or above it, every fragment of it when a page break splits it.
-function blocksAt(container: HTMLElement, line: number): Element[] {
-  const live = [...container.querySelectorAll(`${LIVE_PAGE} [data-line]`)];
-  const best = Math.max(0, ...live.map(lineOf).filter((n) => n <= line));
-  return best ? live.filter((el) => lineOf(el) === best) : [];
+// For a loop over pages: one query, where each pageEl call queries them all.
+function mountedPages(view = previewView()): Map<number, HTMLElement> {
+  return new Map(view.mounted().map((m) => [m.index, m.el]));
+}
+
+// The block the editor's line is part of: the nearest `data-line` at or
+// above it, every fragment of it when page breaks split it, and the page its
+// first fragment is on (-1 when no page holds the line). The model names the
+// page a split block continues on, as that page's first line is the block's,
+// so the block is looked for from the page before, then followed both ways
+// while the next page holds more of it.
+function blocksAt(line: number): { at: number; hits: Element[] } {
+  const at = model.pageOfLine(line);
+  if (at < 0) return { at, hits: [] };
+  const els = mountedPages();
+  const lines = (i: number) => [
+    ...els.get(i)?.querySelectorAll("[data-line]") ?? [],
+  ];
+  const near = [at - 1, at, at + 1];
+  const best = Math.max(
+    0,
+    ...near.flatMap(lines).map(lineOf).filter((n) => n <= line),
+  );
+  const of = (i: number) => lines(i).filter((el) => lineOf(el) === best);
+  const on = best ? near.filter((i) => of(i).length) : [];
+  if (!on.length) return { at, hits: [] };
+  let from = on[0]!;
+  let to = on.at(-1)!;
+  while (of(from - 1).length) from--;
+  while (of(to + 1).length) to++;
+  const hits = [];
+  for (let i = from; i <= to; i++) hits.push(...of(i));
+  return { at: from, hits };
 }
 
 export function clearStale(container: HTMLElement): void {
@@ -1587,61 +1737,101 @@ export function installStyleHover(
 export function previewLink(
   container: HTMLElement,
   catalog: () => StyleEntry[],
+  meta: () => Pick<Metadata, "running" | "numbering">,
 ): PreviewLink {
-  let step: { key: string; el: Element; i: number } | null = null;
-  const matches = (key: string): Element[] => {
-    const entry = catalog().find((e) => e.key === key);
-    if (!entry) return [];
-    const margin = entry.section === "numbering" ||
-      entry.section === "running";
-    return [...container.querySelectorAll(entry.selector)].filter((el) =>
-      !el.closest(".preview-stage") && (!margin || marginShows(el))
+  const view = fullView(container);
+  let step: { key: string; el: Element; page: number; n: number } | null = null;
+  const furniture = (e: StyleEntry) =>
+    e.section === "numbering" || e.section === "running";
+  const liveMatches = (e: StyleEntry, page: Element): Element[] =>
+    [...page.querySelectorAll(e.selector)].filter((el) =>
+      !furniture(e) || marginShows(el)
     );
+  // A segment's stored pages, parsed once for a burst of asks (Fonts asks for
+  // every key at once), then let go: parsed, a book is as big as its pages.
+  const parsing = new Map<string, Promise<DocumentFragment[] | null>>();
+  const rowsOf = (key: string) => {
+    let p = parsing.get(key);
+    if (!p) {
+      const store = idbStore();
+      p = (store ? readSegment(store, key) : Promise.resolve(null))
+        .then((r) => r && parsePages(r.pages));
+      parsing.set(key, p);
+      void p.finally(() => parsing.delete(key));
+    }
+    return p;
   };
-  // Page counts hold until the pages they were counted on are replaced (a
-  // re-render or a cache restore disconnects the first live page).
-  const counts = new Map<string, number>();
-  let countedOn: Element | null = null;
-  const firstPage = () =>
-    [...container.querySelectorAll(".pagedjs_page")].find((p) =>
-      !p.closest(".preview-stage")
-    ) ?? null;
-  const pages = () => [...container.querySelectorAll<HTMLElement>(
-    ":scope > :not(.preview-stage) .pagedjs_page",
-  )];
+  // Segment key → selector → its pages that match. A key's pages never change.
+  const found = new Map<string, Map<string, Set<number>>>();
+  const pagesOf = async (e: StyleEntry): Promise<number[]> => {
+    if (e.section === "numbering" || e.section === "running") {
+      // "numbering.pages.front-matter" is the front zone's.
+      const zone = e.key.split(".")[2]?.replace("-matter", "");
+      return furniturePages(
+        model.map().filter((p) => !zone || p.zone === zone),
+        [...e.selector.matchAll(/pagedjs_margin-([a-z-]+)/g)].map((m) => m[1]!),
+        meta(),
+      );
+    }
+    const sel = e.selector;
+    const bySegment = Map.groupBy(
+      model.slots().filter((s) => s.segment !== null),
+      (s) => model.segment(s.segment!)!,
+    );
+    const keys = new Set([...bySegment.keys()].map((s) => s.key));
+    for (const k of found.keys()) if (!keys.has(k)) found.delete(k);
+    const hits = await Promise.all(
+      [...bySegment].map(async ([s, slots]) => {
+        // A pending segment's slots are still its old pages, not its key's.
+        let at = s.pending ? undefined : found.get(s.key)?.get(sel);
+        const rows = !at && !s.pending ? await rowsOf(s.key) : null;
+        if (rows) {
+          at = new Set(pagesMatching(rows, sel));
+          found.set(s.key, (found.get(s.key) ?? new Map()).set(sel, at));
+        }
+        // Not stored (a whole-book flow, a theme on trial): its live pages.
+        const live = at ? null : mountedPages(view);
+        return slots.filter((slot) =>
+          at ? at.has(slot.page) : !!live?.get(slot.index)?.querySelector(sel)
+        ).map((slot) => slot.index);
+      }),
+    );
+    return hits.flat().sort((a, b) => a - b);
+  };
+  const entryOf = (key: string) => catalog().find((e) => e.key === key);
   return {
-    pages,
+    printPages,
     pageCount: () => model.pageCount(),
     endsWithColophon: () => model.endsWithColophon(),
-    pagesFor(key) {
-      if (!countedOn?.isConnected) {
-        counts.clear();
-        countedOn = firstPage();
-      }
-      let n = counts.get(key);
-      if (n === undefined) {
-        n = new Set(matches(key).map((el) => el.closest(".pagedjs_page")))
-          .size;
-        if (countedOn) counts.set(key, n); // nothing paginated yet: don't keep
-      }
-      return n;
+    async pagesFor(key) {
+      const e = entryOf(key);
+      return e ? (await pagesOf(e)).length : 0;
     },
     highlight(key, on) {
-      for (const el of matches(key)) el.toggleAttribute("data-style-hl", on);
+      const e = entryOf(key);
+      if (!e) return;
+      for (const { el } of view.mounted()) {
+        for (const m of liveMatches(e, el)) {
+          m.toggleAttribute("data-style-hl", on);
+        }
+      }
     },
-    // Steps through the matches, wrapping; a new key, or a re-render (which
-    // disconnects the last revealed node), starts again from the first.
-    reveal(key) {
-      const all = matches(key);
-      const i = step?.key === key && step.el.isConnected
-        ? (step.i + 1) % all.length
-        : 0;
-      const el = all[i];
-      step = el ? { key, el, i } : null;
-      (el?.closest(".pagedjs_page") ?? el)?.scrollIntoView({
-        block: "start",
-        behavior: "auto",
-      });
+    // Steps through every match, a page's in turn, wrapping; a new key, or a
+    // re-render (which disconnects the last revealed page), starts again from
+    // the first.
+    async reveal(key) {
+      const e = entryOf(key);
+      const pages = e ? await pagesOf(e) : [];
+      let at = pages[0];
+      let n = 0;
+      if (e && step?.key === key && step.el.isConnected) {
+        if (step.n + 1 < liveMatches(e, step.el).length) {
+          [at, n] = [step.page, step.n + 1];
+        } else at = pages[(pages.indexOf(step.page) + 1) % pages.length];
+      }
+      const el = at === undefined ? null : view.pageEl(at);
+      step = el ? { key, el, page: at!, n } : null;
+      if (el) view.scrollToPage(at!, "start");
     },
   };
 }
@@ -1657,24 +1847,6 @@ export function marginShows(box: Element): boolean {
     content.replace(/["\s]/g, "") !== "";
 }
 
-// The live pages and the index of the one nearest the pane's vertical centre
-// (the first of a spread, on a tie); -1 when there are none.
-function nearestPage(
-  container: HTMLElement,
-): { pages: HTMLElement[]; at: number } {
-  const pages = [...container.querySelectorAll<HTMLElement>(LIVE_PAGE)];
-  const mid = container.getBoundingClientRect().top +
-    container.clientHeight / 2;
-  let at = -1;
-  let bestDist = Infinity;
-  pages.forEach((p, i) => {
-    const r = p.getBoundingClientRect();
-    const d = Math.abs((r.top + r.bottom) / 2 - mid);
-    if (d < bestDist) [at, bestDist] = [i, d];
-  });
-  return { pages, at };
-}
-
 // "Page 12 of 208" for the footer: the page nearest the pane's vertical
 // centre, refreshed on scroll and after each render.
 export function installPageIndicator(
@@ -1684,10 +1856,8 @@ export function installPageIndicator(
   let raf = 0;
   const update = () => {
     raf = 0;
-    const { pages, at } = nearestPage(container);
-    out.textContent = pages[at]
-      ? `Page ${pages[at].dataset.pageNumber ?? "?"} of ${model.pageCount()}`
-      : "";
+    const at = previewView().centerPage();
+    out.textContent = at < 0 ? "" : `Page ${at + 1} of ${model.pageCount()}`;
   };
   const schedule = () => {
     if (!raf) raf = requestAnimationFrame(update);
@@ -1696,37 +1866,16 @@ export function installPageIndicator(
   return schedule;
 }
 
-// Where a chapter or part begins: the fragment with its id, not a split
-// continuation (folios.js's `opener`).
-const OPENER = ".chapter:not([data-split-from]), .part:not([data-split-from])";
-
 // The next or previous page, or page holding a chapter or part opening, from
 // the one the indicator names. Pages sit in spreads, so a step leaves the
 // current row: next page from a spread is the next spread.
-export function stepPreview(
-  container: HTMLElement,
-  dir: 1 | -1,
-  unit: "page" | "chapter",
-): void {
-  const { pages, at } = nearestPage(container);
-  const here = pages[at];
-  if (!here) return;
-  const top = here.offsetTop;
-  let i = at;
-  while (pages[i]?.offsetTop === top) i += dir;
-  if (unit === "chapter") {
-    while (pages[i] && !pages[i]!.querySelector(OPENER)) i += dir;
-  }
-  const p = pages[i];
-  if (!p) return;
-  // By hand, not scrollIntoView (see markEdited). A page shorter than the
-  // pane is centred, so it is the one the indicator then names; a taller one
-  // shows its top.
-  const r = p.getBoundingClientRect();
-  const c = container.getBoundingClientRect();
-  const h = container.clientHeight;
-  container.scrollTop += r.top - c.top -
-    (r.height < h ? (h - r.height) / 2 : 16);
+export function stepPreview(dir: 1 | -1, unit: "page" | "chapter"): void {
+  const view = previewView();
+  const row = view.rowOf(view.centerPage());
+  const edge = dir > 0 ? row.at(-1) : row[0];
+  if (edge === undefined) return;
+  const i = unit === "chapter" ? model.nextOpener(edge, dir) : edge + dir;
+  if (i >= 0 && i < model.pageCount()) view.scrollToPage(i, "center");
 }
 
 // Fit a full spread (two pages + gap) to the pane width via CSS zoom, never
@@ -1735,9 +1884,8 @@ export function stepPreview(
 const SPREAD_GAP = 8;
 const PANE_PADDING = 48; // 2×16px pane padding + slack so the spread never wraps
 export function fitPreview(container: HTMLElement): void {
-  const pages = container.querySelector<HTMLElement>(".pagedjs_pages");
-  const page = pages?.querySelector<HTMLElement>(".pagedjs_page");
-  if (!pages || !page) return;
+  const page = previewView().pageEl(0);
+  if (!page) return;
   // Computed width is the unzoomed CSS length, so measuring is zoom-independent.
   const spread = 2 * parseFloat(getComputedStyle(page).width) + SPREAD_GAP;
   const k = Math.min(1, (container.clientWidth - PANE_PADDING) / spread);
@@ -1745,6 +1893,10 @@ export function fitPreview(container: HTMLElement): void {
   // zoom survives re-renders and pages don't flash at 1:1 mid-render. app.css
   // applies it to the live pages, and to each finished page of a staged render.
   container.style.setProperty("--preview-fit", k.toFixed(3));
+}
+
+export function previewView(): PreviewView {
+  return fullView(document.getElementById("preview")!);
 }
 
 // The book's paper stock (`page.paper`, design-language.md §2.5) on the live
