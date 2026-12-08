@@ -29,6 +29,7 @@ import {
   memoryStore,
   type PageStore,
   type SegmentRow,
+  type Write,
 } from "./page-store.ts";
 import { exposeModel, measure } from "./perf.ts";
 import type {
@@ -174,16 +175,8 @@ async function readSegment(
 export async function readCachedRender(
   id: string,
 ): Promise<{ render: CachedRender; segments: CachedRows[] } | null> {
-  const store = idbStore();
-  const render = await store?.manifest(id);
-  if (!render) return null;
-  const segments: CachedRows[] = [];
-  for (const s of render.segments) {
-    const rows = await readSegment(store!, s.key);
-    if (!rows) return null;
-    segments.push(rows);
-  }
-  return { render, segments };
+  await saving;
+  return await idbStore()?.restore(id) ?? null;
 }
 
 const infoOf = (p: PageInfo): PageInfo => ({
@@ -550,7 +543,7 @@ async function runRender(
   const keys = new Map<Segment, string>();
   // Rows go to IndexedDB only for the book's own pages.
   const store = (cacheKey === null ? null : idbStore()) ?? memoryStore();
-  const saves: Array<() => Promise<void>> = [];
+  const saves: Write[] = [];
   try {
     const ornaments = { items: update.pageOrnaments, urls: update.imageUrls };
     if (book && cacheKey !== null && ornamentsOnly(update, container, book)) {
@@ -792,7 +785,7 @@ async function runRender(
       const sheet = kept.styles.join("\n");
       if (!tail) {
         const row = { pages: movePages(info, -s.line), problems };
-        saves.push(() => store.put(key, row, alone));
+        saves.push({ key, row, pages: alone });
         return { segment: s, pages, facts, problems, sheet, info };
       }
       const old = live(s.id);
@@ -829,9 +822,12 @@ async function runRender(
         ],
       };
       const { key: from, q: end } = tail;
-      saves.push(() =>
-        store.splice(from, key, row, restart, end, alone, shift)
-      );
+      saves.push({
+        key,
+        row,
+        pages: alone,
+        splice: { from, restart, end, shift },
+      });
       return {
         segment: s,
         pages: splice(old, pages),
@@ -1004,7 +1000,7 @@ async function runRender(
         return seg ? [[s.id, seg] as const] : [];
       }));
       const writes = saves.splice(0);
-      if (cacheKey === null) save(() => Promise.all(writes.map((w) => w())));
+      if (cacheKey === null) save(() => store.write(writes));
       else {
         const render: CachedRender = {
           styleHash: sh,
@@ -1035,8 +1031,7 @@ async function runRender(
         // Never throws, and the render shouldn't wait on it.
         save(async () => {
           const from = performance.now();
-          for (const w of writes) await w();
-          await store.saveManifest(cacheKey, render);
+          await store.write(writes, { id: cacheKey, render });
           measure("preview: save to cache", from, `${writes.length} segments`);
         });
       }

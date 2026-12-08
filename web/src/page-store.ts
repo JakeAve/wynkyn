@@ -12,27 +12,36 @@ export interface SegmentRow {
   problems: PageProblem[];
 }
 
+/** A segment's rows. A splice is a tail's save: `key` gets `from`'s pages
+ * before `restart`, then `pages`, then `from`'s pages from `end` on with their
+ * lines shifted by `shift`; it writes nothing when `from` is missing. */
+export interface Write {
+  key: string;
+  row: SegmentRow;
+  pages: string[];
+  splice?: { from: string; restart: number; end: number; shift: number };
+}
+
+export interface Manifest {
+  id: string;
+  render: CachedRender;
+}
+
+export interface Restored {
+  render: CachedRender;
+  segments: { row: SegmentRow; pages: string[] }[];
+}
+
 export interface PageStore {
   segment(key: string): Promise<SegmentRow | null>;
   /** Pages `from` (default 0) up to `to` (exclusive, default all); null when
    * the segment or any page in the range is missing. */
   pages(key: string, from?: number, to?: number): Promise<string[] | null>;
-  put(key: string, row: SegmentRow, pages: string[]): Promise<void>;
-  /** A tail's save: `to` gets `from`'s pages before `restart`, then `pages`,
-   * then `from`'s pages from `end` on with their lines shifted by `shift`.
-   * Writes nothing when `from` is missing. */
-  splice(
-    from: string,
-    to: string,
-    row: SegmentRow,
-    restart: number,
-    end: number,
-    pages: string[],
-    shift: number,
-  ): Promise<void>;
-  /** Null when any segment it names has no meta row (a restore is all or
-   * nothing). */
-  manifest(id: string): Promise<CachedRender | null>;
+  /** Writes the rows in order, then `manifest` as saveManifest would, all
+   * or nothing. */
+  write(writes: Write[], manifest?: Manifest): Promise<void>;
+  /** The manifest and every row it names; null when any is missing. */
+  restore(id: string): Promise<Restored | null>;
   /** Saves the manifest; when it names other keys than before, sweeps rows no
    * manifest names or keeps. The keys the old one named are kept a while
    * (`kept`, at most KEEP), so an undo hits. */
@@ -88,24 +97,34 @@ export function memoryStore(): PageStore {
       const r = rows.get(key);
       return Promise.resolve(r ? r.pages.slice(from, to) : null);
     },
-    put(key, row, pages) {
-      rows.set(key, { row, pages: [...pages] });
-      return Promise.resolve();
-    },
-    splice(from, to, row, restart, end, pages, shift) {
-      const old = rows.get(from);
-      if (old) {
-        rows.set(to, {
+    write(writes, manifest) {
+      for (const { key, row, pages, splice: sp } of writes) {
+        const old = sp ? rows.get(sp.from) : { pages: [] };
+        if (!old) continue;
+        rows.set(key, {
           row,
-          pages: spliced(old.pages, restart, end, pages, shift),
+          pages: sp
+            ? spliced(old.pages, sp.restart, sp.end, pages, sp.shift)
+            : [...pages],
         });
       }
-      return Promise.resolve();
+      return manifest
+        ? this.saveManifest(manifest.id, manifest.render)
+        : Promise.resolve();
     },
-    manifest(id) {
-      const b = books.get(id);
+    restore(id) {
+      const render = books.get(id);
+      const segments = render?.segments.map((s) => rows.get(s.key));
       return Promise.resolve(
-        b && b.segments.every((s) => rows.has(s.key)) ? b : null,
+        render && segments!.every((x) => x)
+          ? {
+            render,
+            segments: segments!.map((x) => ({
+              row: x!.row,
+              pages: [...x!.pages],
+            })),
+          }
+          : null,
       );
     },
     saveManifest(id, render) {
@@ -196,6 +215,32 @@ function idbPut(s: Stores, key: string, row: SegmentRow, pages: string[]) {
   pages.forEach((p, i) => s.pages.put(p, [key, i]));
 }
 
+function idbWrite(s: Stores, { key, row, pages, splice }: Write) {
+  if (!splice) return idbPut(s, key, row, pages);
+  const { from, restart, end, shift } = splice;
+  const head = s.pages.getAll(pageRange(from, 0, restart));
+  const tail = s.pages.getAll(pageRange(from, end));
+  const meta = s.meta.get(from);
+  meta.onsuccess = () => {
+    if (!meta.result) return;
+    // Requests run in order, so head and tail have read the old rows
+    // before put deletes them (when from === key).
+    idbPut(s, key, row, [
+      ...head.result as string[],
+      ...spliced(tail.result as string[], 0, 0, pages, shift),
+    ]);
+  };
+}
+
+function idbSaveManifest(s: Stores, { id, render }: Manifest) {
+  const old = s.books.get(id);
+  old.onsuccess = () => {
+    const next = withKept(old.result as CachedRender | undefined, render);
+    s.books.put(next.render, id);
+    if (next.sweep) idbSweep(s);
+  };
+}
+
 // Deletes the rows no manifest names or keeps.
 function idbSweep(s: Stores): void {
   const books = s.books.getAll();
@@ -239,55 +284,42 @@ export function idbStore(): PageStore | null {
           req && req.result.length === want ? req.result as string[] : null;
       });
     },
-    async put(key, row, pages) {
+    async write(writes, manifest) {
       await transact("readwrite", (s) => {
-        idbPut(s, key, row, pages);
+        for (const w of writes) idbWrite(s, w);
+        if (manifest) idbSaveManifest(s, manifest);
         return () => {};
       });
     },
-    async splice(from, to, row, restart, end, pages, shift) {
-      await transact("readwrite", (s) => {
-        const head = s.pages.getAll(pageRange(from, 0, restart));
-        const tail = s.pages.getAll(pageRange(from, end));
-        const meta = s.meta.get(from);
-        meta.onsuccess = () => {
-          if (!meta.result) return;
-          // Requests run in order, so head and tail have read the old rows
-          // before put deletes them (when from === to).
-          idbPut(s, to, row, [
-            ...head.result as string[],
-            ...spliced(tail.result as string[], 0, 0, pages, shift),
-          ]);
-        };
-        return () => {};
-      });
-    },
-    async manifest(id) {
+    async restore(id) {
       return await transact("readonly", (s) => {
         const book = s.books.get(id);
-        const rows: IDBRequest<number>[] = [];
+        const reads: [IDBRequest, IDBRequest][] = [];
         book.onsuccess = () => {
-          for (
-            const seg of (book.result as CachedRender | undefined)?.segments ??
-              []
-          ) {
-            rows.push(s.meta.count(seg.key));
+          const render = book.result as CachedRender | undefined;
+          for (const seg of render?.segments ?? []) {
+            reads.push([
+              s.meta.get(seg.key),
+              s.pages.getAll(pageRange(seg.key)),
+            ]);
           }
         };
         return () => {
           const render = book.result as CachedRender | undefined;
-          return render && rows.every((r) => r.result > 0) ? render : null;
+          const segments = reads.map(([meta, pages]) => ({
+            row: meta.result as SegmentRow | undefined,
+            pages: pages.result as string[],
+          }));
+          return render &&
+              segments.every((x) => x.row?.pages.length === x.pages.length)
+            ? { render, segments: segments as Restored["segments"] }
+            : null;
         };
       });
     },
     async saveManifest(id, render) {
       await transact("readwrite", (s) => {
-        const old = s.books.get(id);
-        old.onsuccess = () => {
-          const next = withKept(old.result as CachedRender | undefined, render);
-          s.books.put(next.render, id);
-          if (next.sweep) idbSweep(s);
-        };
+        idbSaveManifest(s, { id, render });
         return () => {};
       });
     },

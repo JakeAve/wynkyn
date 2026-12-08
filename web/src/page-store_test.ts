@@ -28,7 +28,11 @@ function manifest(keys: string[]): CachedRender {
 
 Deno.test("put then read a page range", async () => {
   const s = memoryStore();
-  await s.put("a", row(4), [page(0), page(1), page(2), page(3)]);
+  await s.write([{
+    key: "a",
+    row: row(4),
+    pages: [page(0), page(1), page(2), page(3)],
+  }]);
   assertEquals(await s.pages("a", 1, 3), [page(1), page(2)]);
   assertEquals((await s.pages("a"))?.length, 4);
   assertEquals(await s.pages("b"), null);
@@ -36,30 +40,43 @@ Deno.test("put then read a page range", async () => {
 
 Deno.test("splice keeps the head, adds the new pages, shifts the tail", async () => {
   const s = memoryStore();
-  await s.put("a", row(4), [page(0), page(10), page(20), page(30)]);
-  await s.splice("a", "b", row(4), 1, 3, [page(11), page(15)], 5);
+  await s.write([{
+    key: "a",
+    row: row(4),
+    pages: [page(0), page(10), page(20), page(30)],
+  }]);
+  const splice = (from: string) => ({ from, restart: 1, end: 3, shift: 5 });
+  await s.write([
+    { key: "b", row: row(4), pages: [page(11), page(15)], splice: splice("a") },
+  ]);
   assertEquals(await s.pages("b"), [page(0), page(11), page(15), page(35)]);
   assertEquals(await s.pages("a"), [page(0), page(10), page(20), page(30)]);
-  await s.splice("missing", "c", row(1), 0, 0, [page(0)], 0);
+  await s.write([
+    { key: "c", row: row(1), pages: [page(0)], splice: splice("missing") },
+  ]);
   assertEquals(await s.segment("c"), null);
 });
 
 Deno.test("a manifest naming a missing row is null", async () => {
   const s = memoryStore();
-  await s.put("a", row(1), [page(0)]);
+  await s.write([{ key: "a", row: row(1), pages: [page(0)] }]);
   await s.saveManifest("book", manifest(["a", "b"]));
-  assertEquals(await s.manifest("book"), null);
-  await s.put("b", row(1), [page(0)]);
-  assertEquals((await s.manifest("book"))?.segments.length, 2);
+  assertEquals(await s.restore("book"), null);
+  await s.write([{ key: "b", row: row(1), pages: [page(0)] }]);
+  assertEquals((await s.restore("book"))?.segments.length, 2);
 });
 
 Deno.test("sweep keeps the keys a book named before, drops the rest", async () => {
   const s = memoryStore();
-  for (const k of ["a", "b"]) await s.put(k, row(1), [page(0)]);
+  for (const k of ["a", "b"]) {
+    await s.write([{ key: k, row: row(1), pages: [page(0)] }]);
+  }
   await s.saveManifest("book", manifest(["a", "b"]));
-  for (const k of ["c", "orphan"]) await s.put(k, row(1), [page(0)]);
+  for (const k of ["c", "orphan"]) {
+    await s.write([{ key: k, row: row(1), pages: [page(0)] }]);
+  }
   await s.saveManifest("book", manifest(["c"]));
-  assertEquals((await s.manifest("book"))?.kept, ["a", "b"]);
+  assertEquals((await s.restore("book"))?.render.kept, ["a", "b"]);
   assertEquals(await s.segment("orphan"), null);
   for (const k of ["a", "b", "c"]) assertEquals(await s.segment(k), row(1));
   await s.drop("book");
