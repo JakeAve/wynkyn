@@ -21,6 +21,7 @@ export class LayoutFrame {
   #port: Port | undefined;
   #pending: Pending | null = null;
   #nextId = 0;
+  #sheets: LayResult["sheets"];
 
   constructor(port?: Port) {
     if (port) this.#attach(port);
@@ -32,6 +33,9 @@ export class LayoutFrame {
   }
 
   #onMessage(m: FromFrame): void {
+    // The frame sends sheets only when they change, and a superseded result
+    // may be the one that carried them.
+    if (m.type === "laid") this.#sheets = m.result.sheets ??= this.#sheets;
     const p = this.#pending;
     if (!p || (m.type === "laid" ? m.result.id : m.id) !== p.id) return;
     if (m.type === "page") p.onPage?.();
