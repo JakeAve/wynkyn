@@ -114,3 +114,13 @@ Deno.test("a pending segment keeps its old slots; a never-laid one has none", ()
   assertEquals(m.pageCount(), 0);
   assertEquals(m.segment("a"), undefined);
 });
+
+Deno.test("a kept segment's lines move with it", () => {
+  const a = seg("a", 3);
+  const m = book([a]);
+  m.setLaid("a", "a", [page(3), page(7)], []);
+  const moved = seg("a", 5);
+  m.setBook([moved], new Map([[moved, "a"]]), "g1", numbering);
+  assertEquals(m.segment("a")!.pending, false);
+  assertEquals(m.turns().map((t) => t.line), [5, 9]);
+});

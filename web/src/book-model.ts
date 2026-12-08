@@ -26,6 +26,17 @@ export interface PageInfo {
   end: PageEnd | null;
 }
 
+/** `pages` with every line moved by `by`. */
+export function movePages(pages: PageInfo[], by: number): PageInfo[] {
+  return by
+    ? pages.map((p) => ({
+      facts: p.facts,
+      firstLine: p.firstLine === null ? null : p.firstLine + by,
+      end: p.end && { ...p.end, line: p.end.line + by },
+    }))
+    : pages;
+}
+
 export interface SegmentState {
   id: string;
   key: string;
@@ -80,7 +91,8 @@ export class BookModel {
         opens: s.opens,
         ids: s.ids,
         reads: s.reads,
-        pages: old?.pages ?? null,
+        // A key holds wherever the segment sits, so kept pages move with it.
+        pages: old?.pages ? movePages(old.pages, s.line - old.line) : null,
         problems: old?.problems ?? [],
         pending: old?.key !== key || old.pending,
       };
