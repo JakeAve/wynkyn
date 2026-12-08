@@ -1521,11 +1521,16 @@ export function staleFrom(container: HTMLElement, line: number): void {
     return;
   }
   const next = model.nextOpener(from, 1);
-  const view = previewView();
+  const els = mountedPages();
   for (let i = from; i < (next < 0 ? model.pageCount() : next); i++) {
-    const p = view.pageEl(i);
+    const p = els.get(i);
     if (p) p.dataset.stale = "";
   }
+}
+
+// For a loop over pages: one query, where each pageEl call queries them all.
+function mountedPages(view = previewView()): Map<number, HTMLElement> {
+  return new Map(view.mounted().map((m) => [m.index, m.el]));
 }
 
 // The block the editor's line is part of: the nearest `data-line` at or
@@ -1537,9 +1542,9 @@ export function staleFrom(container: HTMLElement, line: number): void {
 function blocksAt(line: number): { at: number; hits: Element[] } {
   const at = model.pageOfLine(line);
   if (at < 0) return { at, hits: [] };
-  const view = previewView();
+  const els = mountedPages();
   const lines = (i: number) => [
-    ...view.pageEl(i)?.querySelectorAll("[data-line]") ?? [],
+    ...els.get(i)?.querySelectorAll("[data-line]") ?? [],
   ];
   const near = [at - 1, at, at + 1];
   const best = Math.max(
@@ -1785,8 +1790,9 @@ export function previewLink(
           found.set(s.key, (found.get(s.key) ?? new Map()).set(sel, at));
         }
         // Not stored (a whole-book flow, a theme on trial): its live pages.
+        const live = at ? null : mountedPages(view);
         return slots.filter((slot) =>
-          at ? at.has(slot.page) : !!view.pageEl(slot.index)?.querySelector(sel)
+          at ? at.has(slot.page) : !!live?.get(slot.index)?.querySelector(sel)
         ).map((slot) => slot.index);
       }),
     );
