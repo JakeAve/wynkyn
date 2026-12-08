@@ -498,9 +498,8 @@ async function runRender(
     // not on :has(> .preview-stage), which Chrome re-evaluates on every
     // node added under the pane.
     let pagesLaid = 0;
-    const tick = () =>
-      container.style.setProperty("--staged", `${++pagesLaid}`);
-    container.style.setProperty("--staged", "0");
+    const tick = () => container.dataset.staged = String(++pagesLaid);
+    container.dataset.staged = "0";
     container.dataset.rendering = container.childElementCount
       ? "again"
       : "first";
@@ -625,6 +624,7 @@ async function runRender(
         return { segment: s, pages, facts, problems, sheet: null };
       }
       const laidFrom = performance.now();
+      let laidHere = 0;
       const result = await frame.lay(
         {
           ...request(tail?.html ?? s.html, cur),
@@ -633,13 +633,14 @@ async function runRender(
           },
         },
         () => {
+          laidHere++;
           tick();
-          container.dataset.pagesLaid = String(
-            Number(container.dataset.pagesLaid ?? 0) + 1,
-          );
         },
       );
       if (cancelled) throw CANCELLED;
+      container.dataset.pagesLaid = String(
+        Number(container.dataset.pagesLaid ?? 0) + laidHere,
+      );
       container.dataset.segmentsLaid = String(
         Number(container.dataset.segmentsLaid ?? 0) + 1,
       );
@@ -1073,7 +1074,7 @@ async function runRender(
     rendering = false;
     cancelCurrent = null;
     delete container.dataset.rendering;
-    container.style.removeProperty("--staged");
+    delete container.dataset.staged;
     if (queuedUpdate) {
       const next = queuedUpdate;
       queuedUpdate = null;

@@ -1720,14 +1720,13 @@ body.typing #editor .pane-head {
 }
 /* Progress while a render is staged (data-rendering, set by preview.ts —
    never :has(> .preview-stage), which Chrome re-evaluates on every node
-   added under the pane): --staged is the pages the layout frame has laid
-   this render. First load (nothing live yet) centres it in the empty pane;
-   a re-render pins it to the pane's foot. */
-#preview {
-  counter-reset: staged var(--staged, 0);
-}
+   added under the pane): data-staged is the pages the layout frame has
+   laid this render. An attribute, not an inherited custom property: one
+   restyles the message, the other every page under the pane. First load
+   (nothing live yet) centres it in the empty pane; a re-render pins it to
+   the pane's foot. */
 #preview[data-rendering]::after {
-  content: "Setting type… " counter(staged) " pages";
+  content: "Setting type… " attr(data-staged) " pages";
   color: var(--muted);
   font-size: var(--fs-xs);
   display: block;
