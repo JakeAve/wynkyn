@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { reanchor, rowOfPage, windowOf } from "./window.ts";
+import { pagesOfRow, reanchor, rowOfPage, windowOf } from "./window.ts";
 
 const v = { height: 100, rowHeight: 50, rows: 100 };
 
@@ -11,6 +11,10 @@ Deno.test("windowOf clamps at the top, fills mid book and stops at the last row"
 
 Deno.test("rowOfPage puts page 1 alone then pairs", () => {
   assertEquals([0, 1, 2, 3, 4].map(rowOfPage), [0, 1, 1, 2, 2]);
+  for (const i of [0, 1, 2, 3, 4]) {
+    const { first, last } = pagesOfRow(rowOfPage(i));
+    assertEquals(first <= i && i <= last, true);
+  }
 });
 
 Deno.test("reanchor follows inserted pages above", () => {

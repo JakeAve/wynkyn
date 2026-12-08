@@ -100,6 +100,8 @@
   --pick: #db3834; /* the light --acc */
   --hover-ring: rgb(22 22 22 / .32);
   --hl: rgb(22 22 22 / .07);
+  --skeleton-bar: #e9e6e0; /* an unfilled page's bars */
+  --skeleton-ink: #6f6c66; /* its "page 412" */
   --sheet-paper: #fff;
   --sheet-edge: #b9b9b4;
   --sheet-slot: #e2e2de;

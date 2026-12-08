@@ -33,56 +33,30 @@ import {
   type Write,
 } from "./page-store.ts";
 import { exposeModel, measure } from "./perf.ts";
-import { fullView, LIVE_PAGE, type PreviewView } from "./preview-view.ts";
+import {
+  type BookPageMapApi,
+  decoded,
+  fontSheets,
+  linkSettled,
+  LIVE_PAGE,
+  pagesOf,
+  type PreviewView,
+  templateOf,
+  type ViewSource,
+  windowedView,
+} from "./preview-view.ts";
 import { furniturePages, pagesMatching, parsePages } from "./page-search.ts";
 import type {
-  AssemblyPlan,
   Laid,
   PageEnd,
   PageEntry,
-  PageFacts,
   PageProblem,
   Seed,
   Segment,
 } from "../../renderer/page-map-types.ts";
 
-interface RenderResult {
-  map: PageEntry[];
-  seed: Seed;
-  problems: PageProblem[];
-}
 // renderer/folios.js, imported by app.ts.
-declare const BookPageMap: {
-  sameSeed(a: Seed, b: Seed): boolean;
-  planAssembly(
-    parts: Array<
-      & Omit<Laid, "segment" | "pages" | "sheet">
-      & Pick<Segment, "opens" | "ids" | "reads">
-    >,
-    numbering: PageNumberingConfig,
-  ): AssemblyPlan;
-  assemble(
-    laid: Laid[],
-    numbering: PageNumberingConfig,
-    pagesArea: Element,
-    pageTemplate: HTMLTemplateElement,
-    ornaments?: OrnamentConfig,
-  ): RenderResult;
-  fillPage(
-    page: Element,
-    entry: PageEntry,
-    numbering: PageNumberingConfig,
-    ornaments?: OrnamentConfig,
-    opens?: Segment["opens"],
-  ): void;
-  blankPage(pageTemplate: HTMLTemplateElement, like?: Element): Element;
-  setOrnaments(page: Element, config: OrnamentConfig): void;
-  loadOrnaments(config: OrnamentConfig): Promise<void>;
-  replaceArea(live: Element, laid: Element): void;
-  pageProblems(pages: Element[], first: number): PageProblem[];
-  pageFacts(page: Element): PageFacts;
-  tailOf(html: string, line: number, head?: string): string | null;
-};
+declare const BookPageMap: BookPageMapApi;
 
 export type UpdateMessage = Extract<ServerMessage, { type: "update" }>;
 
@@ -199,6 +173,23 @@ let onScreen: {
   segments: CachedRender["segments"];
   imageUrl: (name: string) => string;
 } | null = null;
+
+/** Where the windowed view fills the pages on screen from. */
+export function viewSource(): ViewSource | null {
+  const src = onScreen;
+  if (!src) return null;
+  const one = async (store: PageStore | null, key: string, i: number) =>
+    (await store?.pages(key, i, i + 1))?.[0] ?? null;
+  return {
+    ...src,
+    async page(key, i) {
+      await saving;
+      // A theme on trial keeps the segments it didn't lay out: their rows
+      // are the book's.
+      return await one(src.store, key, i) ?? await one(idbStore(), key, i);
+    },
+  };
+}
 
 /** The pages on screen, built anew from the store for the print layer:
  * detached, in reading order, their images decoded. */
@@ -371,51 +362,6 @@ function insertSheets(
     [...el.sheet?.cssRules ?? []].map((r) => r.cssText).join("\n")
   );
   return { els, styles };
-}
-
-// Assembly and the ornament checks read each image's resolution.
-const decoded = (pages: Element[]) =>
-  Promise.all(
-    pages.flatMap((p) => [...p.querySelectorAll("img")])
-      .map((img) => img.decode().catch(() => {})),
-  );
-
-function templateOf(html: string): HTMLTemplateElement {
-  const tpl = document.createElement("template");
-  tpl.innerHTML = html;
-  return tpl;
-}
-
-// A cached segment's pages, its lines back in place and its images at this
-// session's URLs. Parsed in a div, not a template, so the images load.
-function pagesOf(
-  pages: string[],
-  line: number,
-  imageUrl: (name: string) => string,
-): Element[] {
-  const div = document.createElement("div");
-  div.innerHTML = shiftLines(untokenImages(pages.join(""), imageUrl), line);
-  return [...div.children];
-}
-
-// Each book-font link's load or failure, watched from when setFontLinks adds
-// it: a link that has failed fires nothing more, so a listener added later
-// would wait for good (offline, fonts blocked).
-const linkSettled = new WeakMap<Element, Promise<unknown>>();
-
-// The book's font stylesheets and then every face they list, loaded or
-// failed. The frame loads its own copies; landing measures the pages here
-// (margin boxes, overflow), and a face is fetched only once text uses it.
-async function fontSheets(): Promise<void> {
-  await Promise.all(
-    [...document.querySelectorAll("link[data-book-font][rel=stylesheet]")]
-      .map((l) => linkSettled.get(l)),
-  );
-  await Promise.all(
-    [...document.fonts].map((f) =>
-      f.status === "loaded" ? null : f.load().catch(() => {})
-    ),
-  );
 }
 
 // Resolves to the page-map problems of the render that ends up on screen.
@@ -1499,6 +1445,7 @@ export function markEdited(container: HTMLElement, line: number | null): void {
   for (const el of container.querySelectorAll("[data-edit-hl]")) {
     el.removeAttribute("data-edit-hl");
   }
+  edited = line;
   if (line === null) return;
   const { at, hits } = blocksAt(line);
   if (at < 0) return;
@@ -1529,11 +1476,24 @@ export function staleFrom(container: HTMLElement, line: number): void {
     return;
   }
   const next = model.nextOpener(from, 1);
+  const to = next < 0 ? model.pageCount() : next;
+  stale = stale
+    ? { from: Math.min(stale.from, from), to: Math.max(stale.to, to) }
+    : { from, to };
   const els = mountedPages();
-  for (let i = from; i < (next < 0 ? model.pageCount() : next); i++) {
+  for (let i = from; i < to; i++) {
     const p = els.get(i);
     if (p) p.dataset.stale = "";
   }
+}
+
+// What markEdited and staleFrom marked, for the pages filled since.
+let edited: number | null = null;
+let stale: { from: number; to: number } | null = null;
+function decorate(index: number, el: HTMLElement): void {
+  if (stale && index >= stale.from && index < stale.to) el.dataset.stale = "";
+  if (edited === null) return;
+  for (const hit of blocksAt(edited).hits) hit.setAttribute("data-edit-hl", "");
 }
 
 // For a loop over pages: one query, where each pageEl call queries them all.
@@ -1572,6 +1532,7 @@ function blocksAt(line: number): { at: number; hits: Element[] } {
 }
 
 export function clearStale(container: HTMLElement): void {
+  stale = null;
   delete container.dataset.stale;
   for (const p of container.querySelectorAll("[data-stale]")) {
     p.removeAttribute("data-stale");
@@ -1747,7 +1708,16 @@ export function previewLink(
   catalog: () => StyleEntry[],
   meta: () => Pick<Metadata, "running" | "numbering">,
 ): PreviewLink {
-  const view = fullView(container);
+  const view = windowedView(container);
+  // The entry highlight() has on, for the pages filled since.
+  let lit: StyleEntry | null = null;
+  view.onFill((_, el) => {
+    if (lit) {
+      for (const m of liveMatches(lit, el)) {
+        m.toggleAttribute("data-style-hl", true);
+      }
+    }
+  });
   let step: { key: string; el: Element; page: number; n: number } | null = null;
   const furniture = (e: StyleEntry) =>
     e.section === "numbering" || e.section === "running";
@@ -1818,6 +1788,8 @@ export function previewLink(
     highlight(key, on) {
       const e = entryOf(key);
       if (!e) return;
+      if (on) lit = e;
+      else if (lit?.key === key) lit = null;
       for (const { el } of view.mounted()) {
         for (const m of liveMatches(e, el)) {
           m.toggleAttribute("data-style-hl", on);
@@ -1839,7 +1811,8 @@ export function previewLink(
       }
       const el = at === undefined ? null : view.pageEl(at);
       step = el ? { key, el, page: at!, n } : null;
-      if (el) view.scrollToPage(at!, "start");
+      // An unfilled page fills once scrolled to.
+      if (at !== undefined) view.scrollToPage(at, "start");
     },
   };
 }
@@ -1892,10 +1865,9 @@ export function stepPreview(dir: 1 | -1, unit: "page" | "chapter"): void {
 const SPREAD_GAP = 8;
 const PANE_PADDING = 48; // 2×16px pane padding + slack so the spread never wraps
 export function fitPreview(container: HTMLElement): void {
-  const page = previewView().pageEl(0);
+  const page = previewView().pageSize();
   if (!page) return;
-  // Computed width is the unzoomed CSS length, so measuring is zoom-independent.
-  const spread = 2 * parseFloat(getComputedStyle(page).width) + SPREAD_GAP;
+  const spread = 2 * page.width + SPREAD_GAP;
   const k = Math.min(1, (container.clientWidth - PANE_PADDING) / spread);
   // Set on the container (not .pagedjs_pages, which Paged.js recreates) so the
   // zoom survives re-renders and pages don't flash at 1:1 mid-render. app.css
@@ -1903,8 +1875,14 @@ export function fitPreview(container: HTMLElement): void {
   container.style.setProperty("--preview-fit", k.toFixed(3));
 }
 
+const decorated = new WeakSet<PreviewView>();
 export function previewView(): PreviewView {
-  return fullView(document.getElementById("preview")!);
+  const view = windowedView(document.getElementById("preview")!);
+  if (!decorated.has(view)) {
+    decorated.add(view);
+    view.onFill(decorate);
+  }
+  return view;
 }
 
 // The book's paper stock (`page.paper`, design-language.md §2.5) on the live

@@ -1789,8 +1789,47 @@ body.typing #editor .pane-head {
   box-shadow: var(--page-shadow);
   margin-bottom: 16px;
 }
-.pagedjs_pages .pagedjs_page:first-child {
+.pagedjs_pages .pagedjs_page:first-child,
+#preview .pagedjs_pages > .preview-slot:first-child {
   margin-left: calc(var(--pagedjs-width) + 8px);
+}
+/* A slot the windowed view (preview-view.ts) has not filled: a page's size,
+   drawn as a skeleton of bars for the running head, the text and the folio,
+   its page number over them. Only CSS on the empty slot: nothing is written
+   per page to an ancestor (a custom property there restyles every page). */
+#preview .pagedjs_pages > .preview-slot {
+  position: relative;
+  width: var(--pagedjs-width);
+  height: var(--pagedjs-height);
+  margin-bottom: 16px;
+  background: var(--stock);
+  box-shadow: var(--page-shadow);
+}
+#preview .pagedjs_pages > .preview-slot::before {
+  content: "";
+  position: absolute;
+  inset: 5% 11% 4%;
+  background:
+    linear-gradient(var(--skeleton-bar) 0 0) top center / 46% 1.4% no-repeat,
+    repeating-linear-gradient(
+    var(--skeleton-bar) 0 1.6%,
+    transparent 1.6% 3.4%
+  )
+    0 6% / 100% 84% no-repeat,
+    linear-gradient(var(--skeleton-bar) 0 0) bottom left / 8% 1.4% no-repeat;
+}
+#preview .pagedjs_pages > .preview-slot::after {
+  content: "page " attr(data-page);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  padding: var(--s-1) var(--s-4);
+  border-radius: var(--r);
+  corner-shape: var(--corner);
+  background: var(--stock);
+  color: var(--skeleton-ink);
+  font: var(--fs-xs) var(--f-ui);
 }
 
 /* ---- print layer (web/src/print.ts): the imposed sheets, one per printed

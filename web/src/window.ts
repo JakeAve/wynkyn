@@ -6,6 +6,11 @@ export function rowOfPage(index: number): number {
   return Math.ceil(index / 2);
 }
 
+/** The first and last slot of spread row `row`. */
+export function pagesOfRow(row: number): { first: number; last: number } {
+  return row ? { first: 2 * row - 1, last: 2 * row } : { first: 0, last: 0 };
+}
+
 export function windowOf(
   v: { scrollTop: number; height: number; rowHeight: number; rows: number },
   screens: number,

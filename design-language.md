@@ -139,6 +139,13 @@ The pages stay paper in both themes, so their marks use fixed values.
   pages" matches.
 - `--page-shadow`: the shadow under each page (§5); this one does follow the
   theme, deeper on dark.
+- `--skeleton-bar` `#e9e6e0` and `--skeleton-ink` `#6f6c66`: a page the preview
+  has not set yet (spec §7.6, windowed view), seen only on a fast scroll or a
+  jump. The slot keeps the page's size, stock and shadow, with `--skeleton-bar`
+  bars where the running head, the text and the folio go, and "page 412" over
+  them in `--fs-xs` `--skeleton-ink` on a `--stock` chip (`--r`), `aria-label`
+  "page 412, not set yet". CSS on the empty slot only (`.preview-slot`,
+  `app.css`); its page replaces it once filled.
 - `--sheet-*`: the imposed sheet in Print (paper, edge, slot, blank, ink),
   unchanged. The drawing shows the sheet as it prints: page outlines for the
   printed pages, and lines only for binding marks that will print, in
