@@ -55,6 +55,7 @@ import {
 } from "../../metadata/page-setup.ts";
 import { marksFor, type SideMarks } from "../../server/marks.ts";
 import { printSheets } from "./print.ts";
+import { brief } from "./dom.ts";
 
 const FOLD_LABELS: Record<Fold, string> = {
   folio: "Folio",
@@ -527,27 +528,30 @@ function printSection(
   status.setAttribute("aria-live", "polite");
   const run = async (b: HTMLButtonElement, mode: Mode) => {
     status.replaceChildren();
-    const n = ctx.preview.pageCount();
-    if (!n) {
-      status.append(
-        el("p", "err", "Nothing to print until the preview has paginated."),
-      );
-      return;
-    }
-    const setup = resolvePageSetup(page, { pageCount: n });
-    if (setup.error !== null) {
-      status.append(el("p", "err", setup.error));
-      return;
-    }
-    const imp = liveImposition(ctx, setup, n, page.flip ?? "short-edge");
-    const marks = marksFor(imp, setup.page, resolveMarks(page.marks));
     b.disabled = true;
     try {
+      const built = await ctx.preview.printPages();
+      const n = built.pages.length;
+      if (!n) {
+        status.append(
+          el("p", "err", "Nothing to print until the preview has paginated."),
+        );
+        return;
+      }
+      const setup = resolvePageSetup(page, { pageCount: n });
+      if (setup.error !== null) {
+        status.append(el("p", "err", setup.error));
+        return;
+      }
+      const imp = liveImposition(ctx, setup, n, page.flip ?? "short-edge");
+      const marks = marksFor(imp, setup.page, resolveMarks(page.marks));
       printSheets(
-        await ctx.preview.printPages(),
+        built,
         sidesFor(imp, mode, page["reverse-backs"] === true, marks),
         { sheet: imp.sheet, page: setup.page },
       );
+    } catch (err) {
+      status.append(el("p", "err", `Print failed: ${brief(err)}`));
     } finally {
       b.disabled = false;
     }
@@ -629,23 +633,24 @@ function pagesSection(ctx: PanelContext): HTMLElement {
   btn.type = "button";
   btn.onclick = async () => {
     status.replaceChildren();
-    const n = ctx.preview.pageCount();
-    const size = tryParseDims(ctx.meta.page?.size ?? DEFAULT_SIZE);
-    if (!n || !size) {
-      status.append(
-        el("p", "err", "Nothing to print until the preview has paginated."),
-      );
-      return;
-    }
     btn.disabled = true;
     try {
       const built = await ctx.preview.printPages();
+      const size = tryParseDims(ctx.meta.page?.size ?? DEFAULT_SIZE);
+      if (!built.pages.length || !size) {
+        status.append(
+          el("p", "err", "Nothing to print until the preview has paginated."),
+        );
+        return;
+      }
       const sides = built.pages.map((_, i) => ({
         label: `page ${i + 1}`,
         slots: [{ page: i, rotate: 0 as const, folio: 0, x: 0, y: 0 }],
         marks: { dots: [], lines: [] }, // book pages never carry binding marks
       }));
       printSheets(built, sides, { sheet: size, page: size });
+    } catch (err) {
+      status.append(el("p", "err", `Print failed: ${brief(err)}`));
     } finally {
       btn.disabled = false;
     }

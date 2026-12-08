@@ -496,7 +496,7 @@ function ensureConfigPanel(): Promise<ConfigPanel | null> {
         metadata,
         saveSections: (s, alone) => saveMetadataSections(s, true, alone),
         onEdit: () => $("preview").dataset.stale = "",
-        preview: previewLink($("preview"), styleCatalog),
+        preview: previewLink($("preview"), styleCatalog, styleMeta),
         isNames: () => isNames,
         exportEpub,
         images: {

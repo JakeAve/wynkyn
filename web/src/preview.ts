@@ -3,6 +3,7 @@
 import type { ServerMessage } from "../../server/pipeline.ts";
 import type { PageNumberingConfig } from "../../metadata/css-generator.ts";
 import type { PageOrnaments } from "../../metadata/ornaments.ts";
+import type { Metadata } from "../../metadata/types.ts";
 import { CANCELLED, LayoutFrame } from "./layout-frame.ts";
 import type { LayResult, OrnamentConfig } from "./layout-protocol.ts";
 import {
@@ -220,30 +221,35 @@ export async function printPages(): Promise<
   area.className = "pagedjs_pages";
   holder.append(area);
   document.body.append(holder);
-  if (rows.some((r) => !r)) {
-    // A blocked IndexedDB saves nothing: copies of the pages on screen.
-    area.innerHTML = previewView().mounted().map((p) => p.el.outerHTML).join(
-      "",
-    );
-  } else if (src.pageTemplate === null) {
-    area.append(...pagesOf(rows[0]!.pages, 0, src.imageUrl));
-    // reOrnament may have changed them on screen since.
-    if (src.ornaments) {
-      for (const p of area.children) BookPageMap.setOrnaments(p, src.ornaments);
+  try {
+    if (rows.some((r) => !r)) {
+      // A blocked IndexedDB saves nothing: copies of the pages on screen.
+      area.innerHTML = previewView().mounted().map((p) => p.el.outerHTML).join(
+        "",
+      );
+    } else if (src.pageTemplate === null) {
+      area.append(...pagesOf(rows[0]!.pages, 0, src.imageUrl));
+      // reOrnament may have changed them on screen since.
+      if (src.ornaments) {
+        for (const p of area.children) {
+          BookPageMap.setOrnaments(p, src.ornaments);
+        }
+      }
+    } else {
+      BookPageMap.assemble(
+        laidOf(src.segments, rows as CachedRows[], src.imageUrl),
+        src.numbering,
+        area,
+        templateOf(src.pageTemplate),
+        src.ornaments,
+      );
     }
-  } else {
-    BookPageMap.assemble(
-      laidOf(src.segments, rows as CachedRows[], src.imageUrl),
-      src.numbering,
-      area,
-      templateOf(src.pageTemplate),
-      src.ornaments,
-    );
+    const pages = [...area.children] as HTMLElement[];
+    await decoded(pages);
+    return { pages, scope: src.scope };
+  } finally {
+    holder.remove();
   }
-  const pages = [...area.children] as HTMLElement[];
-  await decoded(pages);
-  holder.remove();
-  return { pages, scope: src.scope };
 }
 
 // Stored segments as assembly takes them.
@@ -1255,7 +1261,9 @@ async function runRender(
       seed = whole.whole!.seed;
       problems = whole.problems;
       lastSegments = new Map();
-      // Never in IndexedDB: a whole flow has no segment keys to restore by.
+      // For print. Never in IndexedDB: a whole flow has no segment keys to
+      // restore by. ponytail: the book's pages twice in memory; build print
+      // from the map alone if a whole-book flow grows too big for that.
       const one: Segment = { ...WHOLE_SEGMENT, line: 0 };
       const rows = memoryStore();
       void rows.write([{
@@ -1521,25 +1529,33 @@ export function staleFrom(container: HTMLElement, line: number): void {
 }
 
 // The block the editor's line is part of: the nearest `data-line` at or
-// above it, every fragment of it when a page break splits it, and the page
-// its first fragment is on (-1 when no page holds the line). The model names
-// the page a split block continues on, as that page's first line is the
-// block's, so the block is looked for from the page before.
+// above it, every fragment of it when page breaks split it, and the page its
+// first fragment is on (-1 when no page holds the line). The model names the
+// page a split block continues on, as that page's first line is the block's,
+// so the block is looked for from the page before, then followed both ways
+// while the next page holds more of it.
 function blocksAt(line: number): { at: number; hits: Element[] } {
   const at = model.pageOfLine(line);
   if (at < 0) return { at, hits: [] };
   const view = previewView();
-  const pages = [at - 1, at, at + 1].flatMap((i) => {
-    const el = view.pageEl(i);
-    return el ? [{ i, el }] : [];
-  });
-  const live = pages.flatMap((p) => [...p.el.querySelectorAll("[data-line]")]);
-  const best = Math.max(0, ...live.map(lineOf).filter((n) => n <= line));
-  const hits = best ? live.filter((el) => lineOf(el) === best) : [];
-  return {
-    at: pages.find((p) => hits[0] && p.el.contains(hits[0]))?.i ?? at,
-    hits,
-  };
+  const lines = (i: number) => [
+    ...view.pageEl(i)?.querySelectorAll("[data-line]") ?? [],
+  ];
+  const near = [at - 1, at, at + 1];
+  const best = Math.max(
+    0,
+    ...near.flatMap(lines).map(lineOf).filter((n) => n <= line),
+  );
+  const of = (i: number) => lines(i).filter((el) => lineOf(el) === best);
+  const on = best ? near.filter((i) => of(i).length) : [];
+  if (!on.length) return { at, hits: [] };
+  let from = on[0]!;
+  let to = on.at(-1)!;
+  while (of(from - 1).length) from--;
+  while (of(to + 1).length) to++;
+  const hits = [];
+  for (let i = from; i <= to; i++) hits.push(...of(i));
+  return { at: from, hits };
 }
 
 export function clearStale(container: HTMLElement): void {
@@ -1716,6 +1732,7 @@ export function installStyleHover(
 export function previewLink(
   container: HTMLElement,
   catalog: () => StyleEntry[],
+  meta: () => Pick<Metadata, "running" | "numbering">,
 ): PreviewLink {
   const view = fullView(container);
   let step: { key: string; el: Element; page: number; n: number } | null = null;
@@ -1747,7 +1764,8 @@ export function previewLink(
       const zone = e.key.split(".")[2]?.replace("-matter", "");
       return furniturePages(
         model.map().filter((p) => !zone || p.zone === zone),
-        e.section,
+        [...e.selector.matchAll(/pagedjs_margin-([a-z-]+)/g)].map((m) => m[1]!),
+        meta(),
       );
     }
     const sel = e.selector;
@@ -1759,8 +1777,8 @@ export function previewLink(
     for (const k of found.keys()) if (!keys.has(k)) found.delete(k);
     const hits = await Promise.all(
       [...bySegment].map(async ([s, slots]) => {
-        let at = found.get(s.key)?.get(sel);
-        // A pending segment's slots are still its old pages.
+        // A pending segment's slots are still its old pages, not its key's.
+        let at = s.pending ? undefined : found.get(s.key)?.get(sel);
         const rows = !at && !s.pending ? await rowsOf(s.key) : null;
         if (rows) {
           at = new Set(pagesMatching(rows, sel));
