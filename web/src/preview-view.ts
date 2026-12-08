@@ -100,6 +100,8 @@ export interface PreviewView {
   onProblems(cb: (index: number, problems: PageProblem[]) => void): void;
   /** A page just filled, for marks the view doesn't own (stale, outlines). */
   onFill(cb: (index: number, el: HTMLElement) => void): void;
+  /** Resolves once every slot in the window holds its page. */
+  settled(): Promise<void>;
 }
 
 // Each book-font link's load or failure, watched from when setFontLinks adds
@@ -197,6 +199,10 @@ function makeView(container: HTMLElement): PreviewView {
   let queued = false;
   const problemCbs: Array<(i: number, p: PageProblem[]) => void> = [];
   const fillCbs: Array<(i: number, el: HTMLElement) => void> = [];
+  const waiters: Array<() => void> = [];
+  const idle = () => {
+    for (const w of waiters.splice(0)) w();
+  };
 
   // One fill per task, like the frame's renderTick: a scroll is never
   // blocked behind a run of fills.
@@ -251,12 +257,13 @@ function makeView(container: HTMLElement): PreviewView {
 
   const step = () => {
     queued = false;
-    if (!src || busy) return;
+    if (busy) return;
+    if (!src) return idle();
     const all = kids();
-    if (!all || !box || pagesBox() !== box) return reset();
-    if (!all.length) return;
+    if (!all || !box || pagesBox() !== box) return reset(), idle();
+    if (!all.length) return idle();
     const range = windowRange(all);
-    if (!range) return;
+    if (!range) return idle();
     const { lo, hi } = range;
     for (const i of [...done.keys()]) {
       if (i >= lo && i <= hi) continue;
@@ -272,7 +279,7 @@ function makeView(container: HTMLElement): PreviewView {
       const d = Math.abs(rowOfPage(i) - mid);
       if (d < dist) [best, dist] = [i, d];
     }
-    if (best < 0) return;
+    if (best < 0) return idle();
     busy = true;
     fill(best).catch((err) => {
       // Tried, or the same slot is picked and fails again every task.
@@ -518,6 +525,13 @@ function makeView(container: HTMLElement): PreviewView {
     },
     onFill(cb) {
       fillCbs.push(cb);
+    },
+    settled() {
+      return new Promise((done) => {
+        waiters.push(done);
+        if (src) schedule();
+        else idle();
+      });
     },
   };
   return view;

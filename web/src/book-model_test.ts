@@ -147,3 +147,18 @@ Deno.test("a kept segment's lines move with it", () => {
   assertEquals(m.segment("a")!.pending, false);
   assertEquals(m.turns().map((t) => t.line), [5, 9]);
 });
+
+Deno.test("a checked page's problems follow its slot and go with its key", () => {
+  const a = seg("a", 1);
+  const b = seg("b", 10);
+  const m = book([a, b]);
+  m.setLaid("a", "a", [page(1)], []);
+  m.setLaid("b", "b", [page(10)], []);
+  m.setChecked(1, [{ page: 2, message: "low dpi" }]);
+  m.setBook([a, b], new Map([[a, "a2"], [b, "b"]]), "g1", numbering);
+  m.setLaid("a", "a2", [page(1), page(4)], []);
+  const paged = () => m.problems().filter((p) => p.page !== null);
+  assertEquals(paged(), [{ page: 3, message: "low dpi" }]);
+  m.setBook([a, b], new Map([[a, "a2"], [b, "b2"]]), "g1", numbering);
+  assertEquals(paged(), []);
+});

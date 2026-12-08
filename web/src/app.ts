@@ -20,6 +20,7 @@ import {
   installStyleHover,
   markEdited,
   type Mode,
+  onPageProblems,
   pageMap,
   previewLink,
   previewView,
@@ -28,6 +29,7 @@ import {
   restoreCachedRender,
   scrollPreviewTo,
   setPaperStock,
+  setPreviewTarget,
   staleFrom,
   type UpdateMessage,
 } from "./preview.ts";
@@ -328,7 +330,12 @@ function reparse(text: string): void {
   refreshTree(doc);
 }
 
+// Pages report their checks as they fill: most reports change nothing.
+let problemsShown = "";
 function showPageProblems(problems: PageProblem[]): void {
+  const json = JSON.stringify(problems);
+  if (json === problemsShown) return;
+  problemsShown = json;
   $("page-problems").replaceChildren(...problems.map((p) => {
     const { page } = p;
     const item = document.createElement("button");
@@ -1112,11 +1119,13 @@ async function main(): Promise<void> {
       "write",
   );
   if (jump !== null) scrollEditorToLine(editor, jump);
+  setPreviewTarget(jump);
   installGutters();
   installThemeToggle();
   installHistory();
 
   const previewEl = $("preview");
+  onPageProblems(showPageProblems);
   new ResizeObserver(() => fitPreview(previewEl)).observe(previewEl);
   installPreviewZoom({ container: previewEl, out: $("zoom") });
   const refreshPageIndicator = installPageIndicator(
@@ -1171,13 +1180,15 @@ async function main(): Promise<void> {
     clearStale(previewEl);
     countLayout();
   };
-  // Counts layouts that hold the buffer and that everything above has read:
-  // what tests wait on (testing/wait.ts laidOut), rather than a sign of a page.
-  const countLayout = () => {
-    previewEl.dataset.layouts = String(
-      Number(previewEl.dataset.layouts ?? 0) + 1,
-    );
-  };
+  // Counts layouts that hold the buffer and that everything above has read,
+  // once the pages in view hold them: what tests wait on (testing/wait.ts
+  // laidOut), rather than a sign of a page.
+  const countLayout = () =>
+    void previewView().settled().then(() => {
+      previewEl.dataset.layouts = String(
+        Number(previewEl.dataset.layouts ?? 0) + 1,
+      );
+    });
   paint = (msg, cacheKey: string | null = key) => {
     renderPreview(msg, previewEl, cacheKey).then((problems) => {
       showPageProblems(problems);
