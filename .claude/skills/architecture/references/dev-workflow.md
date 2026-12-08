@@ -45,13 +45,15 @@ A client with an unsaved edit does not reload itself; its status says
 | --- | --- | --- |
 | `deno test -A <file>` | the files you touched | the inner loop: this is what you run |
 | `deno task test:fast` | everything without Chrome (`SKIP_CHROME=1`), ~10 s | pre-commit hook; CI's Ubuntu `unit` job |
-| `deno task test` | all, Chrome included, ~2.5 min | CI's macOS `e2e` shards, split by `scripts/shard.ts` |
+| `deno task test` | all, Chrome included, ~2.5 min | pre-push hook (after `build:site`), the check that counts; CI's macOS `e2e` shards only report |
 
-CI is the only place the whole Chrome suite runs. Don't run it locally to
-"make sure", and never while another worktree's suite is running: suites in
-several worktrees starve each other of CPU, which is how a passing test
-times out and a session spends an hour on a race that isn't one. Run the
-files you changed, push, and read CI. The Chrome tests are the ones that know
+The pre-push hook runs the whole Chrome suite, so every push waits ~2.5 min;
+CI's e2e shards repeat it but aren't required, because a shard can sit
+unstarted for want of a macOS runner. Don't run the suite by hand to "make
+sure", and never push from two worktrees at once: suites in several
+worktrees starve each other of CPU, which is how a passing test times out
+and a session spends an hour on a race that isn't one. Run the files you
+changed while working; the push runs the rest. The Chrome tests are the ones that know
 whether a page actually moved, so a pagination or CSS change runs its Chrome
 files before pushing. `UPDATE_GOLDEN=1 deno test -A server/pagination_test.ts`
 rewrites `testdata/*/page-map.json`; read the diff, it is the change.
@@ -226,12 +228,19 @@ brought in: fix it there too.
 and `unit` on Ubuntu, and four `e2e (n/4)` shards on macOS, where Chrome is
 preinstalled and the golden page maps get their font rasterisation. Each
 shard builds the site and runs the Chrome and macOS-only test files
-`scripts/shard.ts` gives it: `server/pagination_test.ts` alone (it is twice any other), the rest
-spread by size. A new Chrome test file joins a shard by importing the
-harness, a macOS-only one by reading `Deno.build.os`; nothing to list. `gate` needs every job and is the only check the
-`main` ruleset requires, so jobs can be renamed or added freely; a new job
-must go in `gate`'s `needs`. Branches must be up to date with `main` to
-merge (`gh pr update-branch <n>`).
+`scripts/shard.ts` gives it: `server/pagination_test.ts` alone (it is twice
+any other), the rest spread by size. A new Chrome test file joins a shard by
+importing the harness, a macOS-only one by reading `Deno.build.os`; nothing
+to list.
+
+`gate` needs the Ubuntu jobs and is the only check the `main` ruleset
+requires; a new required job goes in its `needs`. The e2e shards are left
+out: macOS runners are scarce enough that one in four has gone unstarted
+for its whole 15 min. The Chrome suite's guarantee is the pre-push hook
+instead, which is why `main` requires branches to be up to date: bring a
+branch up to date by rebasing locally and pushing, so the hook runs on what
+merges. GitHub's Update branch button and `gh pr update-branch` merge on the
+server and skip it.
 
 The committed `.claude/settings.json` runs `.claude/hooks/fmt-lint.ts` after
 every Edit or Write: it formats the file and hands lint errors back. It

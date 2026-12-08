@@ -1,0 +1,18 @@
+#!/bin/sh
+# The whole suite, Chrome included: CI's e2e shards only report, because
+# macOS runners are too scarce to make them required.
+export PATH="$HOME/.deno/bin:$PATH"
+
+# Deleting a remote branch pushes nothing to test.
+zero=0000000000000000000000000000000000000000
+while read -r _ local_sha _ _; do
+  [ "$local_sha" != "$zero" ] && run=1
+done
+[ -z "$run" ] && exit 0
+
+# Same stall guard as pre-commit: perl's alarm outlives exec.
+deno task build:site >/dev/null || exit 1
+perl -e 'alarm shift; exec @ARGV' 600 deno task test
+status=$?
+[ $status -eq 142 ] && echo "pre-push: stopped after 600s, a test has likely stalled" >&2
+exit $status
