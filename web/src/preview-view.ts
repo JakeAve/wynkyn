@@ -215,7 +215,9 @@ function makeView(container: HTMLElement): PreviewView {
   const rowSigOf = (slot: Slot, s: ViewSource) => {
     if (slot.segment === null) return "";
     const seg = s.segments.find((x) => x.id === slot.segment);
-    return seg ? `${seg.key}\x1f${slot.page}` : "\x1fmissing";
+    // The line too: a segment moved by an edit above keeps its key, but its
+    // pages' data-line move with it.
+    return seg ? `${seg.key}\x1f${seg.line}\x1f${slot.page}` : "\x1fmissing";
   };
   const idOf = (slot: Slot) =>
     slot.segment === null ? "" : `${slot.segment}\x1f${slot.page}`;
@@ -272,7 +274,11 @@ function makeView(container: HTMLElement): PreviewView {
     }
     if (best < 0) return;
     busy = true;
-    fill(best).catch((err) => console.error("preview: fill", err)).finally(
+    fill(best).catch((err) => {
+      // Tried, or the same slot is picked and fails again every task.
+      done.set(best, sigs[best]!);
+      console.error("preview: fill", err);
+    }).finally(
       () => {
         busy = false;
         schedule();
@@ -466,6 +472,8 @@ function makeView(container: HTMLElement): PreviewView {
       rowSigs = next.map((x) => rowSigOf(x, s));
       sigs = next.map((x, i) => `${rowSigs[i]}\x1f${JSON.stringify(x.entry)}`);
       done.clear();
+      // ponytail: every empty slot is made anew per sync, O(pages) a landing;
+      // keep the empty ones too if PR 5's chapter-at-a-time landing feels it.
       const children = next.map((_, i) => {
         const el = keep.get(i);
         if (!el) return emptySlot(i);
@@ -489,7 +497,7 @@ function makeView(container: HTMLElement): PreviewView {
       }
       ready = Promise.all([
         fontSheets(),
-        s.ornaments && BookPageMap.loadOrnaments(s.ornaments),
+        s.ornaments && BookPageMap.loadOrnaments(s.ornaments).catch(() => {}),
       ]);
       resized.observe(b);
       schedule();
