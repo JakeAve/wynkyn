@@ -2,7 +2,7 @@
 // Add list moves the page, its × removes it, and one Undo brings it back.
 import { assertEquals, assertNotEquals } from "@std/assert";
 import type { Page } from "playwright";
-import { appTest, book, openApp } from "../../testing/app.ts";
+import { appTest, book, openApp, showPage } from "../../testing/app.ts";
 import { eventually, laidOut, until } from "../../testing/wait.ts";
 
 const TITLE = "#preview > :not(.preview-stage) .chapter .title";
@@ -34,9 +34,13 @@ appTest({
       manuscript: (demo) =>
         `${demo}\n${
           "\nThe clocks struck again, and again, all day.\n".repeat(200)
-        }`,
+        }\n{chapter: two}\n{title}\nChapter Two\n\nThe clocks stopped.\n`,
       metadata: (m) => {
         m.numbering!.pages!.position = "bottom-outside";
+        m.running = {
+          odd: [{ content: "book-title", area: "top-right" }],
+          even: [{ content: "book-title", area: "top-left" }],
+        };
         m.colors = { ink: "#111111" };
         m.elements!.body = { ...m.elements!.body, color: "ink" };
       },
@@ -110,6 +114,51 @@ appTest({
       )
     );
 
+    // A new head position re-lays the margin boxes of the pages kept on
+    // screen too, not only of the pages laid again: a blank's among them,
+    // which has no segment to be laid again.
+    await page.locator("#style-nav .ni", { hasText: "Running heads" }).click();
+    n = await laidOut(page);
+    await page.getByRole("switch", {
+      name: "Running head: Blank pages and plates",
+    }).click();
+    n = await laidOut(page, n);
+    const blank = await page.evaluate(() =>
+      (globalThis as unknown as {
+        wynkyn: { model(): { slots(): Array<{ entry: { blank: boolean } }> } };
+      }).wynkyn.model().slots().findIndex((s) => s.entry.blank) + 1
+    );
+    assertNotEquals(blank, 0);
+    await showPage(page, blank);
+    await page.getByRole("button", { name: "Top center, right page" }).click();
+    n = await laidOut(page, n);
+    await eventually(async () =>
+      assertEquals(
+        await page.evaluate((blank) => {
+          const pages = [
+            ...document.querySelectorAll(
+              "#preview > :not(.preview-stage) .pagedjs_page[data-filled]",
+            ),
+          ];
+          const at = (box: string) =>
+            pages.filter((p) => {
+              const el = p.querySelector(`.pagedjs_margin-${box}.hasContent`);
+              return el && el.getBoundingClientRect().width > 0;
+            }).length;
+          const centred = (p: Element | null) =>
+            !!p?.querySelector(".pagedjs_margin-top-center.hasContent");
+          return [
+            at("top-left") + at("top-right"),
+            at("top-center") > 0,
+            centred(document.querySelector(
+              `#preview > :not(.preview-stage) [data-page="${blank}"]`,
+            )),
+          ];
+        }, blank),
+        [0, true, true],
+      )
+    );
+
     // A color lays out nothing and dims nothing: the paint sheet swaps.
     const laid = () => page.locator("#preview").getAttribute("data-pages-laid");
     n = await laidOut(page);
@@ -143,5 +192,34 @@ appTest({
       ),
       0,
     );
+
+    // A chapter's own switch sets it apart from its group's, and neither lays
+    // anything out: only the page map changes.
+    await page.locator("#style-nav .ni", { hasText: "Running heads" }).click();
+    n = await laidOut(page);
+    const laidHeads = await laid();
+    const openerHeads = () =>
+      page.evaluate(() =>
+        (globalThis as unknown as {
+          wynkyn: {
+            model(): { map(): Array<{ opener: boolean; head: boolean }> };
+          };
+        }).wynkyn.model().map().filter((e) => e.opener).map((e) => e.head)
+      );
+    await page.getByRole("switch", { name: "Running head: Chapter openers" })
+      .click();
+    await eventually(async () =>
+      assertEquals(await openerHeads(), [true, true])
+    );
+    n = await laidOut(page, n);
+    await page.locator("details.heads summary", { hasText: "Chapter openers" })
+      .click();
+    await page.getByRole("switch", { name: "Running head: Chapter One" })
+      .click();
+    await eventually(async () =>
+      assertEquals(await openerHeads(), [false, true])
+    );
+    await laidOut(page, n);
+    assertEquals(await laid(), laidHeads);
   },
 });

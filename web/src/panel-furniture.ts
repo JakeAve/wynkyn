@@ -1,11 +1,14 @@
 // web/src/panel-furniture.ts — the Page furniture parts of the Book parts tab
 // (UX round 1): page numbers and running heads. Each has where it sits, its
-// gap from the text block (§4.7, §4.8), type, CSS, and the Chicago rules for
-// the pages that drop it (renderer/folios.js) — read-only except the opener
-// folio, which a book may drop or move (`numbering.pages.openers`).
+// gap from the text block (§4.7, §4.8), type, CSS, and the pages that drop it
+// (renderer/folios.js): read-only for folios but the opener folio, which a
+// book may drop or move (`numbering.pages.openers`); switches for heads
+// (`running.show`).
 import type {
   CssProps,
   FolioPosition,
+  HeadGroup,
+  HeadShow,
   NumberingStyle,
   Running,
   RunningEntry,
@@ -43,6 +46,7 @@ import {
   caseSeg,
   colorPick,
   emphasisToggles,
+  h,
   icon,
   makeView,
   moreCss,
@@ -61,6 +65,7 @@ import {
   inheritedValue,
   type PanelContext,
 } from "./style-catalog.ts";
+import type { TreeNode } from "./tree-data.ts";
 
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -715,12 +720,134 @@ function runningHeads(ctx: PanelContext, view: View): HTMLElement[] {
     ]),
     section("Content", "content", [content]),
     section("Type", "type", [type, details]),
-    dropped([
-      ["Blank and display pages", "No head"],
-      ["Chapter and part openers", "No head"],
-      ["Front and back matter", "No head"],
-    ]),
+    section("Also show on", "show", showOn(ctx, view, running)),
   ];
+}
+
+// Body pages carry the head; these pages drop it unless switched on (§4.8):
+// a group switch for each kind of page, and under it one per section, which
+// a book sets the other way by listing it in `except`. A chapter's or part's
+// switch is for the page it starts on, a matter section's for all its pages.
+const GROUPS: Array<[HeadGroup, string]> = [
+  ["chapters", "Chapter openers"],
+  ["parts", "Part openers"],
+  ["front", "Front matter"],
+  ["back", "Back matter"],
+];
+
+function showOn(ctx: PanelContext, view: View, running: Running): Node[] {
+  const show = () => running.show ?? {};
+  const isOn = (g: HeadGroup, id: string) =>
+    !!show()[g] !== !!show().except?.[g]?.includes(id);
+  const save = (next: HeadShow) => {
+    const except = Object.fromEntries(
+      Object.entries(next.except ?? {}).filter(([, ids]) => ids?.length),
+    );
+    const out = Object.fromEntries(
+      Object.entries({ ...next, except }).filter(([k, v]) =>
+        k === "except" ? Object.keys(except).length : v === true
+      ),
+    );
+    if (Object.keys(out).length) running.show = out as HeadShow;
+    else delete running.show;
+    ctx.queueSave("running");
+    paint();
+  };
+  const nodes = ctx.sections();
+  const of: Record<HeadGroup, TreeNode[]> = {
+    chapters: nodes.flatMap((n) => n.kind === "part" ? n.children : [n])
+      .filter((n) => n.kind === "chapter"),
+    parts: nodes.filter((n) => n.kind === "part"),
+    front: nodes.filter((n) => n.group === "front"),
+    back: nodes.filter((n) => n.group === "back"),
+  };
+  // The outline names an untitled chapter or part by its slug; a number reads
+  // better, a chapter's counted within its part, which its row names too.
+  const names = new Map<string, string>();
+  const partOf = new Map<string, string>();
+  const titled = (n: TreeNode) => n.label !== n.anchorId;
+  of.parts.forEach((p, i) =>
+    names.set(p.anchorId, titled(p) ? p.label : `Part ${i + 1}`)
+  );
+  let loose = 0;
+  for (const n of nodes) {
+    const part = n.kind === "part" ? names.get(n.anchorId)! : "";
+    (n.kind === "part" ? n.children : n.kind === "chapter" ? [n] : [])
+      .forEach((c, j) => {
+        names.set(
+          c.anchorId,
+          titled(c) ? c.label : `Chapter ${part ? j + 1 : ++loose}`,
+        );
+        if (part) partOf.set(c.anchorId, part);
+      });
+  }
+  const paints: Array<() => void> = [];
+  const paint = () => paints.forEach((f) => f());
+
+  const groups = GROUPS.filter(([g]) => of[g].length).map(([g, label]) => {
+    const all = switchInput(`Running head: ${label}`, false, (on) => {
+      const { except, ...rest } = show();
+      save({ ...rest, [g]: on, except: { ...except, [g]: [] } });
+    });
+    const count = h("span", { class: "from" });
+    const rows = of[g].map((n) => {
+      const name = names.get(n.anchorId) ?? n.label;
+      const part = partOf.get(n.anchorId);
+      const sw = switchInput(`Running head: ${name}`, false, (on) => {
+        const ids = (show().except?.[g] ?? []).filter((id) =>
+          id !== n.anchorId
+        );
+        if (on !== !!show()[g]) ids.push(n.anchorId);
+        save({ ...show(), except: { ...show().except, [g]: ids } });
+      });
+      const r = row(name, sw, { note: "–" });
+      const page = r.querySelector(".from")!;
+      paints.push(() => {
+        sw.checked = isOn(g, n.anchorId);
+        const at = ctx.preview.pageOf(n.anchorId);
+        page.textContent = (at < 0 ? "–" : `Page ${at + 1}`) +
+          (part ? ` · ${part}` : "");
+      });
+      return r;
+    });
+    paints.push(() => {
+      const on = of[g].filter((n) => isOn(g, n.anchorId)).length;
+      all.checked = on === of[g].length;
+      all.indeterminate = on > 0 && on < of[g].length;
+      count.textContent = `${on} of ${of[g].length}`;
+    });
+    return view.mark(
+      h(
+        "details",
+        { class: "heads" },
+        h(
+          "summary",
+          { class: "row" },
+          h("span", { class: "lbl" }, icon("chevR"), label, count),
+          h("div", { class: "ctl" }, all),
+        ),
+        ...rows,
+      ),
+      () => !!show()[g] || !!show().except?.[g]?.length,
+    );
+  });
+  const blank = view.mark(
+    row(
+      "Blank pages and plates",
+      switchInput(
+        "Running head: Blank pages and plates",
+        false,
+        (on) => save({ ...show(), blank: on }),
+      ),
+    ),
+    () => show().blank === true,
+  );
+  paints.push(() => {
+    blank.querySelector("input")!.checked = show().blank === true;
+  });
+  paint();
+  ctx.onPages(paint);
+  return [...groups, blank];
 }
 
 const AREA_CHOICES = MARGIN_AREAS.map((a) => ({ label: a, value: a }));

@@ -24,7 +24,9 @@ export interface PageFacts {
   display: boolean;
   blank: boolean;
   empty: boolean;
-  opener: boolean;
+  chapterStarts: string[];
+  partStarts: string[];
+  matter: string[];
   chapterTitles: string[];
   partTitles: string[];
   anchors: string[];

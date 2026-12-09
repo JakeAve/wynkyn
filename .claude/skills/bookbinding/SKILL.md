@@ -80,12 +80,16 @@ folds left; cut ticks only for `cut` and `leaves`; sewing dots at the spine of
 each signature's centre recto, wherever imposition put it. Everything stays
 0.2in inside the sheet edge (printer dead zone). Spec §7.7 has the details.
 
-## Page furniture rules (Chicago)
+## Page furniture rules
 
 - Folio hidden on display pages and blanks; shown on openers unless
   `numbering.pages.openers` drops it (`show: false`) or moves it (`position`,
   Chicago's drop folio at the foot of the page).
-- Running head on body pages only, never on a display, blank or opener page.
+- Running head on body pages, not on a chapter or part opener, a blank or
+  plate, nor in front or back matter, unless `running.show` switches that group
+  on or lists the section as an exception to it (spec §4.8). A run-on book
+  (chapters `break-before: auto`) has an opener on most pages, so it wants
+  `chapters` on.
 - Front matter counts in roman, the body restarts in arabic, back matter
   continues the body count. A `{ref}` or contents entry uses the page's number
   whether or not its folio is printed.
@@ -93,8 +97,9 @@ each signature's centre recto, wherever imposition put it. Everything stays
   and below the last; the margin is the white space outside all three. Raising
   a margin moves text, head and folio together.
 
-Only the opener folio is editable in the UI (Page numbers part, "Chapter and
-part openers"); the rest is read-only on purpose. `references/page-furniture.md`
+Editable in the UI: the opener folio (Page numbers part, "Chapter and part
+openers") and the head switches (Running heads part, "Also show on"); the
+folio's other drops are read-only on purpose. `references/page-furniture.md`
 has the detail.
 
 ## Before paper

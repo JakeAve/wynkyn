@@ -108,8 +108,19 @@ export interface RunningEntry {
   [cssProp: string]: string;
 }
 
+// The groups of pages that carry no head unless switched on (§4.8).
+export type HeadGroup = "chapters" | "parts" | "front" | "back";
+
+export interface HeadShow extends Partial<Record<HeadGroup, boolean>> {
+  blank?: boolean; // blank pages and plates
+  // Section ids (chapter or part slug, matter id) set the other way from
+  // their group's switch.
+  except?: Partial<Record<HeadGroup, string[]>>;
+}
+
 export interface Running {
   gap?: string; // head ↔ text block distance; default DEFAULT_HEAD_GAP
+  show?: HeadShow;
   odd?: RunningEntry[];
   even?: RunningEntry[];
 }

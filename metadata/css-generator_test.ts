@@ -1,7 +1,7 @@
 // metadata/css-generator_test.ts
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { domRules, generateDomCSS } from "./css-generator.ts";
-import type { FolioPosition } from "./types.ts";
+import type { FolioPosition, HeadShow, Running } from "./types.ts";
 import {
   DEFAULT_FOLIO_GAP,
   DEFAULT_HEAD_GAP,
@@ -199,12 +199,22 @@ Deno.test("page numbering per zone with style mapping (§4.7)", () => {
   assert(!css.includes("counter(page"));
 });
 
+const NO_HEADS = {
+  blank: false,
+  chapters: false,
+  parts: false,
+  front: false,
+  back: false,
+  except: { chapters: [], parts: [], front: [], back: [] },
+};
+
 Deno.test("pageNumberingConfig: per-zone style and show, defaulting to arabic/shown (§4.7)", () => {
   assertEquals(pageNumberingConfig({}), {
     front: { style: "arabic", show: true },
     body: { style: "arabic", show: true },
     back: { style: "arabic", show: true },
     openers: { show: true, position: null },
+    heads: NO_HEADS,
   });
   assertEquals(
     pageNumberingConfig({
@@ -221,6 +231,7 @@ Deno.test("pageNumberingConfig: per-zone style and show, defaulting to arabic/sh
       body: { style: "arabic", show: false },
       back: { style: "none", show: true },
       openers: { show: true, position: null },
+      heads: NO_HEADS,
     },
   );
 });
@@ -247,6 +258,73 @@ Deno.test("running header entries: odd→body:right, even→body:left, page-map 
   assertStringIncludes(
     css,
     "@page body:left {\n  @top-left {\n    content: var(--chapter-title);\n    vertical-align: bottom;\n    padding-bottom: 4mm;\n    font-style: italic;",
+  );
+});
+
+Deno.test("running.show: a zone any page of which may show its head gets the entries (§4.8)", () => {
+  const head = { content: "book-title", area: "top-right" };
+  const css = (show: NonNullable<Running["show"]>, pages = {}) =>
+    generatePagedCSS({
+      running: { show, odd: [head] },
+      numbering: { pages },
+    });
+  const at = (s: string, page: string) =>
+    s.includes(
+      `@page ${page} {\n  @top-right {\n    content: var(--running-off`,
+    );
+  const none = (s: string, page: string) =>
+    s.includes(`@page ${page} {\n  @top-right {\n    content: none;`);
+  for (
+    const [show, front, back, display, blank] of [
+      [{}, false, false, false, false],
+      [{ chapters: true, parts: true }, false, false, false, false],
+      [{ front: true }, true, false, true, false],
+      // One section switched on is enough to give its zone the entries.
+      [{ except: { back: ["matter-colophon"] } }, false, true, true, false],
+      [{ blank: true }, false, false, true, true],
+    ] as Array<[HeadShow, boolean, boolean, boolean, boolean]>
+  ) {
+    const out = css(show);
+    assert(at(out, "body:right"));
+    assertEquals(
+      [
+        at(out, "front:right"),
+        at(out, "back:right"),
+        at(out, "display:right"),
+        at(out, ":right"),
+      ],
+      [front, back, display, blank],
+      JSON.stringify(show),
+    );
+    // Blanks' unnamed rule reaches front and back pages: off, they say none.
+    assertEquals([none(out, "front"), none(out, "back")], [
+      blank && !front,
+      blank && !back,
+    ]);
+  }
+  // …except over a zone's centred folio, which the same selector would hide.
+  const top = css({ blank: true }, { position: "top-center" });
+  assert(
+    !none(
+      generatePagedCSS({
+        running: {
+          show: { blank: true },
+          odd: [{ ...head, area: "top-center" }],
+        },
+        numbering: { pages: { position: "top-center" } },
+      }),
+      "front",
+    ),
+  );
+  assert(none(top, "front"));
+  assertStringIncludes(
+    generatePaintCSS({
+      running: {
+        show: { blank: true },
+        odd: [{ ...head, color: "red" }],
+      },
+    }),
+    ".pagedjs_page.pagedjs_right_page .pagedjs_margin-top-right {",
   );
 });
 

@@ -3,6 +3,7 @@
 // one, and how entries group into the style panel's book parts and tabs.
 // Pure: the DOM adapter lives in preview.ts, so this is unit-tested in Deno.
 import type { ImageFile } from "../../server/images.ts";
+import type { TreeNode } from "./tree-data.ts";
 import {
   folioAreas,
   selectorFor,
@@ -359,6 +360,7 @@ export interface PreviewLink {
   pageCount(): number; // the book model's, which a page not yet mounted still counts in
   counted(): boolean; // every chapter laid once: pageCount() is the book's, if not yet final
   endsWithColophon(): boolean; // the last page is the colophon (pinned last when printed)
+  pageOf(id: string): number; // the 0-based page an element starts on; −1 until it is laid
   pagesFor(key: string): Promise<number>; // from the stored pages, so it waits on the store
   highlight(key: string, on: boolean): void;
   reveal(key: string): void;
@@ -392,6 +394,7 @@ export interface PanelContext {
   applyTheme(slug: string): void; // the Theme view's Apply…: the app asks how
   images: PanelImages;
   themeTried: string | null; // the theme being previewed, if any
+  sections(): TreeNode[]; // the manuscript's outline, as Write's Contents shows it
 }
 
 // The book's images/, for a view that offers them (the page ornaments).

@@ -1,6 +1,6 @@
 // metadata/css-generator.ts — Metadata → CSS strings (spec §5.2). Pure, no I/O.
 import type { CssProps, ElementStyle, Metadata } from "./types.ts";
-import type { FolioPosition, NumberingStyle } from "./types.ts";
+import type { FolioPosition, HeadGroup, NumberingStyle } from "./types.ts";
 import { CLASS_NAME_RE, MATTER_TYPES } from "../parser/types.ts";
 
 const PROSE_MATTER = Object.keys(MATTER_TYPES).filter((t) =>
@@ -223,7 +223,39 @@ export interface PageNumberingConfig {
   // the same box as every other page's, so the page map and the CSS agree on
   // when the number moves to the --folio-opener box.
   openers: { show: boolean; position: FolioPosition | null };
+  // `running.show` (§4.8): which pages that drop a head keep it.
+  heads?: HeadSwitches;
 }
+
+export interface HeadSwitches extends Record<HeadGroup, boolean> {
+  blank: boolean; // blank pages and plates
+  except: Record<HeadGroup, string[]>;
+}
+
+const HEAD_GROUPS: readonly HeadGroup[] = [
+  "chapters",
+  "parts",
+  "front",
+  "back",
+];
+
+export function headSwitches(metadata: Metadata): HeadSwitches {
+  const s = metadata.running?.show;
+  const pick = <T>(f: (g: HeadGroup) => T) =>
+    Object.fromEntries(HEAD_GROUPS.map((g) => [g, f(g)])) as Record<
+      HeadGroup,
+      T
+    >;
+  return {
+    blank: s?.blank === true,
+    ...pick((g) => s?.[g] === true),
+    except: pick((g) => s?.except?.[g] ?? []),
+  };
+}
+
+// Some page of the group may carry a head: its switch, or an exception to it.
+const mayShow = (h: HeadSwitches, g: HeadGroup) =>
+  h[g] || h.except[g].length > 0;
 
 // Page zone (named page, page map) → its key under numbering.pages.
 const ZONE_KEYS: ReadonlyArray<
@@ -247,11 +279,12 @@ export function pageNumberingConfig(metadata: Metadata): PageNumberingConfig {
         ? openerAt
         : null,
     },
+    heads: headSwitches(metadata),
   };
 }
 
 // Strings read through --running-off, which the page map sets on pages that
-// carry no running head (openers, blanks, display pages; §4.8).
+// carry no running head (§4.8).
 function runningContent(value: string): string {
   const off = (s: string) => `var(--running-off, ${JSON.stringify(s)})`;
   switch (value) {
@@ -312,7 +345,7 @@ function marginType(metadata: Metadata, paint: boolean): string {
 }
 
 interface MarginBox {
-  page: "front" | "body" | "back";
+  page: "" | "front" | "body" | "back" | "display"; // "": any page, a blank's
   side: "" | ":right" | ":left";
   area: string;
   decls: Array<[prop: string, value: string]>;
@@ -360,10 +393,22 @@ function furniture(metadata: Metadata): MarginBox[] {
     }
   }
 
-  // Running headers (§4.8) — body pages only, odd pages are recto (:right).
-  // The titles come from --chapter-title / --part-title (page map), which are
-  // empty outside the body.
+  // Running headers (§4.8), odd pages are recto (:right): on body pages, and
+  // on the named pages where `running.show` gives some page a head. The page map blanks them
+  // (--running-off, and the titles, empty outside the body) on any page that
+  // drops its head. A blank has no named page, so blanks take an unnamed rule,
+  // which front and back matter, when off, answer with `content: none`.
   const gap = metadata.running?.gap ?? DEFAULT_HEAD_GAP;
+  const on = headSwitches(metadata);
+  const zoneOn = { front: mayShow(on, "front"), back: mayShow(on, "back") };
+  const named: MarginBox["page"][] = [
+    "body",
+    ...zoneOn.front ? ["front" as const] : [],
+    ...zoneOn.back ? ["back" as const] : [],
+    ...on.blank || zoneOn.front || zoneOn.back ? ["display" as const] : [],
+    ...on.blank ? ["" as const] : [],
+  ];
+  const headAreas = new Set<string>();
   for (
     const [side, entries] of [
       [":right", metadata.running?.odd],
@@ -372,6 +417,7 @@ function furniture(metadata: Metadata): MarginBox[] {
   ) {
     for (const entry of entries ?? []) {
       if (!AREAS.has(entry.area) || typeof entry.content !== "string") continue;
+      headAreas.add(entry.area);
       const decls: MarginBox["decls"] = [[
         "content",
         runningContent(entry.content),
@@ -381,7 +427,28 @@ function furniture(metadata: Metadata): MarginBox[] {
         if (k === "content" || k === "area" || !safeProp(k, v)) continue;
         decls.push([k, resolve(k, v, metadata)]);
       }
-      out.push({ page: "body", side, area: entry.area, decls });
+      for (const page of named) {
+        out.push({ page, side, area: entry.area, decls });
+      }
+    }
+  }
+  if (on.blank) {
+    // Not over a zone's centred folio: same selector, so it would win.
+    const folioCentre = new Set(
+      [
+        ...folioAreas(pages?.position),
+        ...(numbering.openers.position
+          ? folioAreas(numbering.openers.position)
+          : []),
+      ].flatMap(([side, area]) => side ? [] : [area]),
+    );
+    for (const zone of ["front", "back"] as const) {
+      if (zoneOn[zone]) continue;
+      const { style, show } = numbering[zone];
+      for (const area of headAreas) {
+        if (show && style !== "none" && folioCentre.has(area)) continue;
+        out.push({ page: zone, side: "", area, decls: [["content", "none"]] });
+      }
     }
   }
   return out;
@@ -400,7 +467,8 @@ export function generatePaintCSS(metadata: Metadata): string {
     const decls = box.decls.filter(([k]) => isPaint(k));
     if (!decls.length) continue;
     const side = box.side ? `.pagedjs_${box.side.slice(1)}_page` : "";
-    css += `.pagedjs_page.pagedjs_named_page.pagedjs_${box.page}_page${side} ` +
+    const name = box.page ? `.pagedjs_named_page.pagedjs_${box.page}_page` : "";
+    css += `.pagedjs_page${name}${side} ` +
       `.pagedjs_margin-${box.area} {\n${
         decls.map(([k, v]) => `  ${k}: ${v};`).join("\n")
       }\n}\n`;

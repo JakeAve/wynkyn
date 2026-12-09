@@ -5,6 +5,7 @@
 // panel-*.ts; this file owns the debounced save, routing, and the DOM helpers
 // the builders share. Reusable transforms live in config-data.ts with tests.
 import type { Metadata } from "../../metadata/types.ts";
+import type { TreeNode } from "./tree-data.ts";
 import { buildColorsTab } from "./panel-colors.ts";
 import { buildFontsTab } from "./panel-fonts.ts";
 import { buildPageTab, buildPublishTab } from "./panel-page.ts";
@@ -49,6 +50,7 @@ export interface ConfigPanelOptions {
   saveSections(sections: Partial<Metadata>, alone?: boolean): void;
   preview: PreviewLink;
   isNames(): string[]; // `{is}` classes the manuscript uses
+  sections(): TreeNode[];
   exportEpub(): Promise<EpubResult>;
   images: PanelImages;
   toStyle(view: string): void; // leave Publish for a Style view, Back returns
@@ -324,6 +326,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       tryTheme: (slug) => opts.tryTheme(slug),
       applyTheme: (slug) => opts.applyTheme(slug),
       themeTried: tried,
+      sections: () => opts.sections(),
     };
     switch (route.tab) {
       case "themes":

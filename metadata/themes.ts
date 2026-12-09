@@ -77,8 +77,8 @@ function prune(o: Obj): Obj {
 /**
  * The book with the theme's look in place of its own (spec §4.13): font
  * aliases merged over the book's, each named element replaced wholesale, the
- * owned numbering keys reset then set, `running` replaced. Everything else,
- * and every `show`, is left alone. Does not mutate `meta`.
+ * owned numbering keys reset then set, `running` replaced but its `show`.
+ * Everything else, and every `show`, is left alone. Does not mutate `meta`.
  */
 export function applyTheme(meta: Metadata, slug: string): Metadata {
   const look = themeLook(slug);
@@ -104,7 +104,8 @@ export function applyTheme(meta: Metadata, slug: string): Metadata {
   out.numbering = prune(
     merge(n, withoutShow(look.numbering)) as Obj,
   ) as Numbering;
-  out.running = look.running;
+  const show = meta.running?.show;
+  out.running = show ? { ...look.running, show } : look.running;
   return out;
 }
 

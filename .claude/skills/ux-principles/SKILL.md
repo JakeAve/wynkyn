@@ -88,8 +88,8 @@ talk; the UI shows the names, not the nouns.
 - One visible setting beats an invisible default.
 - Two controls for two stored values; never a third that restates them (the
   "setup" dropdown was cut for this).
-- Derived facts are shown, not editable: the imposition summary, where furniture
-  is dropped, "Used by" chips on a font.
+- Derived facts are shown, not editable: the imposition summary, where page
+  numbers are dropped, "Used by" chips on a font.
 - Status text is short and says what to do next ("Server restarted — reload").
 - Print waits for Publish's page check rather than surprise: "Checking pages…
   640 of 1,780" with "You can print when every page has been checked.", then,
