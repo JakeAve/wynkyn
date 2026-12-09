@@ -37,10 +37,11 @@ export async function eventually<T>(
   }
 }
 
-/** Waits until the preview is laid out with nothing pending — no render
- * under way, no edit waiting for one — and everything that reads the pages
- * (page turns, the indicator) has caught up. Returns the layout's count;
- * pass the count from before an edit to wait for the layout after it. */
+/** Waits until the preview is settled — every segment laid under the
+ * current keys, the seed at its fixed point, no edit waiting for a render —
+ * and everything that reads the pages (page turns, the indicator) has caught
+ * up; a chapter landing before then does not count. Returns the layout's
+ * count; pass the count from before an edit to wait for the layout after it. */
 export async function laidOut(
   page: Page,
   after = 0,
