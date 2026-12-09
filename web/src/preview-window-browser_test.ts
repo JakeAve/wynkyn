@@ -58,11 +58,15 @@ appTest({
           n === 1 ? one : n === 16 ? "\n{illustration: speck}\n" : "",
         )
       ).join("\n");
-    const b = await book({ manuscript: manuscript() });
+    const b = await book();
     await b.write(
       "images/speck.png",
       Uint8Array.from(atob(PNG), (c) => c.charCodeAt(0)),
     );
+    // After the image: a write of images alone holds a rebuild back
+    // (book-service.ts IMAGE_HOLD_MS) that would land as a stray layout
+    // mid-test; the manuscript's write takes it with it.
+    await b.write("manuscript.md", manuscript());
     // Style: Write's preview follows the cursor after each landing.
     const page = await openApp(b, "&mode=style");
     let n = await laidOut(page);
