@@ -7,6 +7,7 @@ docs
 .claude/settings.local.json
 web/app.js
 web/frame.js
+web/buffer-worker.js
 .playwright-mcp
 .playwright-profile
 .impeccable

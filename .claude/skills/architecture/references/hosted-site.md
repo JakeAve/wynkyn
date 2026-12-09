@@ -12,6 +12,7 @@ runs the `BookService` itself (`localBackend`, `references/web-app.md`).
   their own small `site.css`;
 - the app at `/app/`, and `/web/frame.html` (+ `frame.js`), the hidden iframe
   Paged.js lays out in so the app's big document isn't re-rendered per page;
+  `/web/buffer-worker.js`, the Worker that builds the editor's text;
 - the crawler files, and for agents helping an author `/llms.txt` (the entry
   point), `/spec.md` (`book-renderer-spec.md`) and `/convert-manuscript.md`
   (the `convert-manuscript` skill).

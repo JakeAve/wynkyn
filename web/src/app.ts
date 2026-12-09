@@ -40,6 +40,7 @@ import {
   viewSource,
 } from "./preview.ts";
 import { installPageCheck } from "./page-check.ts";
+import { type BufferBuild, installBufferBuild } from "./buffer-build.ts";
 import type { ServerMessage } from "../../server/pipeline.ts";
 import { cacheId, untokenImages } from "./preview-cache.ts";
 import { exposeBuffer, installPerfLog, measure } from "./perf.ts";
@@ -266,6 +267,7 @@ let configPanel: ConfigPanel | null = null;
 let books: string[] = []; // the library's, as last listed
 let switcher: Switcher; // the crumb and the book/edition switcher, from main
 let versions: Versions | undefined; // History, once a book is open
+let buffer: BufferBuild | undefined; // preview from the buffer, once open
 
 function onDocChanged(text: string, line: number): void {
   const t0 = performance.now();
@@ -275,6 +277,7 @@ function onDocChanged(text: string, line: number): void {
   clearTimeout(parseTimer);
   parseTimer = setTimeout(() => reparse(text), PARSE_DEBOUNCE_MS);
   sync.editManuscript(text);
+  buffer?.edited();
   undoUi?.refresh();
 }
 
@@ -492,6 +495,7 @@ function syncChanged(s: SyncStatus): void {
   }
   if (diskOffer?.version === sync.base) hideDiskBanner(); // it was our own save
   layoutCaughtUp(); // a save or reload landed on the pages' text
+  paintHeld();
   showSync(s);
   const metaBusy = sync.metadataBusy();
   if (metaWasBusy && !metaBusy && metaStale) refreshConfigFromRemote();
@@ -605,6 +609,9 @@ let paint: (msg: UpdateMessage, cacheKey?: string | null) => void = () => {};
 let restore: (cached: CachedBook | null, version?: string) => void = () => {};
 // Takes a painted layout as the buffer's once the buffer reaches its text.
 let layoutCaughtUp = () => {};
+// Paints a file push held back while a buffer build was ahead of it, once
+// the save lands on its version.
+let paintHeld = () => {};
 
 // An image it can't read (removed, renamed, refused) is a miss, never a
 // throw: the editor starts on it.
@@ -1269,7 +1276,10 @@ async function main(): Promise<void> {
         Number(previewEl.dataset.layouts ?? 0) + 1,
       );
     });
+  // Pages from a buffer build, since the last file build painted.
+  let bufferShown = false;
   paint = (msg, cacheKey: string | null = key) => {
+    bufferShown = false;
     renderPreview(msg, previewEl, cacheKey).then((problems) => {
       showPageProblems(problems);
       afterLayout();
@@ -1286,6 +1296,7 @@ async function main(): Promise<void> {
   restore = (cached, version) => {
     clearStale(previewEl);
     behind = null;
+    bufferShown = false;
     // None: the pages clear, and the book's first build paints when it lands.
     const t0 = performance.now();
     if (cached) restoreCachedRender(cached, previewEl, cached.imageUrl);
@@ -1322,16 +1333,53 @@ async function main(): Promise<void> {
     text: () => editor.state.doc.toString(),
     push: () => lastPush,
   });
+  // Readable, not dimmed, once it is still the editor's text; a style save
+  // under way dimmed the pane for its own file build.
+  const bufferBuild = installBufferBuild({
+    text: () => editor.state.doc.toString(),
+    lastFile: () => lastPush,
+    holding: () => mode !== "write" || themes.previewing || !!versions?.at(),
+    paint: (u) => {
+      bufferShown = true;
+      renderPreview(u, previewEl, key, "buffer").then(() => {
+        if (!bufferShown || !bufferBuild.fresh(u) || sync.metadataBusy()) {
+          return;
+        }
+        clearStale(previewEl);
+        setPageTurns(editor, bookModel().turns());
+        afterLayout();
+      }, (err) => console.warn(`buffer preview: ${brief(err)}`));
+    },
+  });
+  buffer = bufferBuild;
+  // A push older than the editor's text, or not yet confirmed by the save's
+  // answer, would replace a buffer build's newer pages with older ones.
+  let held: UpdateMessage | null = null;
+  paintHeld = () => {
+    if (
+      !held || held.manuscriptVersion !== sync.base || sync.manuscriptDirty()
+    ) return;
+    const msg = held;
+    held = null;
+    paint(msg);
+  };
   const onMessage = (msg: ServerMessage) => {
     if (msg.type === "error") {
       setStatus("error", `build: ${brief(msg.message)}`);
       return;
     }
     lastPush = msg;
+    const restyled = bufferBuild.fileBuilt(msg);
     showSync(sync.status()); // clears a build or preview error; Sync says if saved
     if (!themes.hold(msg) && !versions?.hold(msg)) {
       themes.lastShown = msg;
-      paint(msg);
+      if ((bufferShown || bufferBuild.busy()) && sync.manuscriptDirty()) {
+        held = msg;
+        if (restyled) bufferBuild.edited(); // its pages in the new style
+      } else {
+        held = null;
+        paint(msg);
+      }
     }
     // Versions this client already reflects need nothing (spec §6).
     if (msg.manuscriptVersion !== sync.base) refreshFromRemote();

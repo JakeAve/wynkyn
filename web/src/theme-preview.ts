@@ -56,6 +56,11 @@ export class ThemePreview {
     this.#d = deps;
   }
 
+  /** A theme's pages are on screen, or on their way. */
+  get previewing(): boolean {
+    return this.#slug !== null;
+  }
+
   async try(slug: string | null): Promise<void> {
     if (slug === null) return this.end();
     const d = this.#d;

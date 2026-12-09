@@ -6,7 +6,9 @@
 (`rubric-design` skill, `design-language.md`). Paged.js paginates the preview
 in a hidden same-origin iframe (`web/frame.html`, bundled from
 `web/src/frame/main.ts` to `web/frame.js`) so the app's big document isn't
-re-rendered for every page. The rules for adding to
+re-rendered for every page. The editor's text is built for the preview in
+a Worker (`web/src/buffer-worker.ts` to `web/buffer-worker.js`, driven by
+`buffer-build.ts`) ahead of the save. The rules for adding to
 it are in `SKILL.md`, The web app; this is the map.
 
 ## Wiring
