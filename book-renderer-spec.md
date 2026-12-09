@@ -2484,11 +2484,12 @@ Includes:
   matter and Back matter (a group only when the book has one), each folded under
   a row with the group's switch and how many of its sections are on ("3 of 5").
   Unfolded, a row per section: its title (an untitled chapter or part is
-  "Chapter 2", "Part 1"), the page it starts on ("Page 12", "–" until laid out)
-  and its switch. The group's switch shows mixed (half lit, knob midway) when
-  its sections differ; flipping it sets every section and clears the exceptions.
-  A last row, Blank pages and plates, has one switch. Switching a chapter or
-  part lays nothing out, only renumbers.
+  "Chapter 2", "Part 1", a chapter counted within its part), the page it starts
+  on ("Page 12", "–" until laid out) with a chapter's part after it ("Page 12 ·
+  The First Book of Nephi"), and its switch. The group's switch shows mixed
+  (half lit, knob midway) when its sections differ; flipping it sets every
+  section and clears the exceptions. A last row, Blank pages and plates, has one
+  switch. Switching a chapter or part lays nothing out, only renumbers.
 - Note placement: footnotes vs. endnotes (§4.9)
 - Undo for style edits (the toolbar's Undo and Redo, §7.1): in Style and Publish
   they take back the session's style edits one at a time, a theme's Replace

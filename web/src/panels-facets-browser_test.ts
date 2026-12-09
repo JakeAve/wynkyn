@@ -196,6 +196,7 @@ appTest({
     // A chapter's own switch sets it apart from its group's, and neither lays
     // anything out: only the page map changes.
     await page.locator("#style-nav .ni", { hasText: "Running heads" }).click();
+    n = await laidOut(page);
     const laidHeads = await laid();
     const openerHeads = () =>
       page.evaluate(() =>
@@ -210,6 +211,7 @@ appTest({
     await eventually(async () =>
       assertEquals(await openerHeads(), [true, true])
     );
+    n = await laidOut(page, n);
     await page.locator("details.heads summary", { hasText: "Chapter openers" })
       .click();
     await page.getByRole("switch", { name: "Running head: Chapter One" })
@@ -217,6 +219,7 @@ appTest({
     await eventually(async () =>
       assertEquals(await openerHeads(), [false, true])
     );
+    await laidOut(page, n);
     assertEquals(await laid(), laidHeads);
   },
 });

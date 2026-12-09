@@ -761,6 +761,26 @@ function showOn(ctx: PanelContext, view: View, running: Running): Node[] {
     front: nodes.filter((n) => n.group === "front"),
     back: nodes.filter((n) => n.group === "back"),
   };
+  // The outline names an untitled chapter or part by its slug; a number reads
+  // better, a chapter's counted within its part, which its row names too.
+  const names = new Map<string, string>();
+  const partOf = new Map<string, string>();
+  const titled = (n: TreeNode) => n.label !== n.anchorId;
+  of.parts.forEach((p, i) =>
+    names.set(p.anchorId, titled(p) ? p.label : `Part ${i + 1}`)
+  );
+  let loose = 0;
+  for (const n of nodes) {
+    const part = n.kind === "part" ? names.get(n.anchorId)! : "";
+    (n.kind === "part" ? n.children : n.kind === "chapter" ? [n] : [])
+      .forEach((c, j) => {
+        names.set(
+          c.anchorId,
+          titled(c) ? c.label : `Chapter ${part ? j + 1 : ++loose}`,
+        );
+        if (part) partOf.set(c.anchorId, part);
+      });
+  }
   const paints: Array<() => void> = [];
   const paint = () => paints.forEach((f) => f());
 
@@ -770,11 +790,9 @@ function showOn(ctx: PanelContext, view: View, running: Running): Node[] {
       save({ ...rest, [g]: on, except: { ...except, [g]: [] } });
     });
     const count = h("span", { class: "from" });
-    const rows = of[g].map((n, i) => {
-      // The outline names an untitled chapter or part by its slug.
-      const name = n.label !== n.anchorId || g === "front" || g === "back"
-        ? n.label
-        : `${g === "parts" ? "Part" : "Chapter"} ${i + 1}`;
+    const rows = of[g].map((n) => {
+      const name = names.get(n.anchorId) ?? n.label;
+      const part = partOf.get(n.anchorId);
       const sw = switchInput(`Running head: ${name}`, false, (on) => {
         const ids = (show().except?.[g] ?? []).filter((id) =>
           id !== n.anchorId
@@ -787,7 +805,8 @@ function showOn(ctx: PanelContext, view: View, running: Running): Node[] {
       paints.push(() => {
         sw.checked = isOn(g, n.anchorId);
         const at = ctx.preview.pageOf(n.anchorId);
-        page.textContent = at < 0 ? "–" : `Page ${at + 1}`;
+        page.textContent = (at < 0 ? "–" : `Page ${at + 1}`) +
+          (part ? ` · ${part}` : "");
       });
       return r;
     });
