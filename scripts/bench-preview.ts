@@ -190,6 +190,103 @@ await time("body font-size restyle", async () => {
   await b.write(styled, JSON.stringify(m, null, 2));
 });
 
+// Colors: "viewMs" is the metadata write to the new color computed on the
+// centred page. The settle waits for idle, not a new layout: a color the
+// preview applies without relaying never bumps the layout count.
+const idle = (p: Page) =>
+  p.evaluate(() => {
+    const el = document.getElementById("preview");
+    return !!el && !("rendering" in el.dataset) && !("stale" in el.dataset);
+  });
+// deno-lint-ignore no-explicit-any
+type Meta = any;
+async function colorCase(
+  name: string,
+  edit: (m: Meta) => void,
+  probe: string,
+  hex: string,
+) {
+  logged.length = 0;
+  const longFrom = await page.evaluate(() =>
+    // deno-lint-ignore no-explicit-any
+    (globalThis as any).__long.length as number
+  );
+  const m = JSON.parse(styles);
+  edit(m);
+  const t0 = performance.now();
+  await b.write(styled, JSON.stringify(m, null, 2));
+  const has = () =>
+    page.evaluate(({ probe, hex }) => {
+      // deno-lint-ignore no-explicit-any
+      const v = (globalThis as any).wynkyn.view();
+      const pg = v.pageEl(v.centerPage()) as HTMLElement | null;
+      const t = document.createElement("i");
+      t.style.color = hex;
+      document.body.append(t);
+      const want = getComputedStyle(t).color;
+      t.remove();
+      return !!pg && [...pg.querySelectorAll<HTMLElement>(probe)].some((e) =>
+        getComputedStyle(e).color === want
+      );
+    }, { probe, hex });
+  await until(has, `${name}: the new color on the page in view`, LIMIT);
+  const colorMs = performance.now() - t0;
+  await until(() => idle(page), `${name}: the preview to settle`, LIMIT);
+  const seconds = (performance.now() - t0) / 1000;
+  let layMs = 0, laid = 0;
+  for (const line of logged) {
+    const l = line.match(/^⏱ preview: lay out \S+ (\d+) ms — (\d+) pages/);
+    if (l) layMs += Number(l[1]), laid += Number(l[2]);
+  }
+  const { pages, longest } = await page.evaluate(
+    ({ live, from }) => ({
+      pages: document.querySelectorAll(live).length,
+      // deno-lint-ignore no-explicit-any
+      longest: Math.max(0, ...(globalThis as any).__long.slice(from)),
+    }),
+    { live: LIVE, from: longFrom },
+  );
+  rows.push({
+    case: name,
+    seconds: +seconds.toFixed(1),
+    pages,
+    laid,
+    msPerPage: laid ? +(layMs / laid).toFixed(1) : null,
+    viewMs: Math.round(colorMs),
+    afterLayout: null,
+    longestTask: Math.round(longest),
+  });
+  console.error(`${name}: ${seconds.toFixed(1)} s`);
+  // Back to the original styles, and let that settle before the next case.
+  // Gone from the page in view proves the restore's build arrived and
+  // painted; an idle check alone could pass before it started.
+  await b.write(styled, styles);
+  await until(
+    async () => !(await has()),
+    `${name}: the original color back on the page in view`,
+    LIMIT,
+  );
+  await until(() => idle(page), "the restore to settle", LIMIT);
+}
+// The restyle left its font size on disk: restore, then settle.
+await b.write(styled, styles);
+await laidOut(page, await layouts(page), LIMIT);
+
+await colorCase(
+  "color change",
+  (m) => (m.colors ??= {}, m.colors.ink = "#7a1f1f"),
+  ".pagedjs_area p",
+  "#7a1f1f",
+);
+await colorCase(
+  "color added",
+  (m) => {
+    m.numbering.pages.css.color = "#1f3f7a";
+  },
+  ".pagedjs_margin-content",
+  "#1f3f7a",
+);
+
 // A fresh document with no cache: the hash alone would not reload.
 await page.goto("about:blank");
 await (await page.context().newCDPSession(page)).send(

@@ -37,6 +37,8 @@ appTest({
         }`,
       metadata: (m) => {
         m.numbering!.pages!.position = "bottom-outside";
+        m.colors = { ink: "#111111" };
+        m.elements!.body = { ...m.elements!.body, color: "ink" };
       },
     });
     const page = await openApp(b, "&mode=style&view=chapter");
@@ -75,7 +77,7 @@ appTest({
     await page.keyboard.press("ControlOrMeta+z");
     await eventually(async () => assertEquals(await indent(), "1mm"));
     await row.waitFor();
-    await laidOut(page, n);
+    n = await laidOut(page, n);
     await eventually(async () => assertNotEquals(await margin(), before));
 
     await page.locator("#style-nav .ni", { hasText: "Page numbers" }).click();
@@ -106,6 +108,40 @@ appTest({
         await sec.locator(".applies:visible").textContent(),
         pages(await onScreen(page, ".chapter > .title", false)),
       )
+    );
+
+    // A color lays out nothing and dims nothing: the paint sheet swaps.
+    const laid = () => page.locator("#preview").getAttribute("data-pages-laid");
+    n = await laidOut(page);
+    const laidBefore = await laid();
+    await page.evaluate(() => {
+      const w = window as unknown as { staled: number };
+      w.staled = 0;
+      new MutationObserver((rs) => {
+        w.staled += rs.filter((r) =>
+          (r.target as Element).matches("#preview, .pagedjs_page")
+        ).length;
+      }).observe(document.getElementById("preview")!, {
+        subtree: true,
+        attributeFilter: ["data-stale"],
+      });
+    });
+    await page.locator("#style-nav .ni", { hasText: "Colors" }).click();
+    await page.getByLabel("ink color").fill("#aa0000");
+    await eventually(async () =>
+      assertEquals(
+        await page.locator("#preview > :not(.preview-stage) .pagedjs_page p")
+          .first().evaluate((p) => getComputedStyle(p).color),
+        "rgb(170, 0, 0)",
+      )
+    );
+    await laidOut(page, n);
+    assertEquals(await laid(), laidBefore);
+    assertEquals(
+      await page.evaluate(() =>
+        (window as unknown as { staled: number }).staled
+      ),
+      0,
     );
   },
 });

@@ -73,6 +73,7 @@ chromeTest({
         domCss: "",
         domRules: [],
         pagedCss,
+        paintCss: "",
         pageNumbering: pageNumberingConfig({}),
         pageOrnaments: {},
         manuscriptVersion: "",

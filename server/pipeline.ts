@@ -10,6 +10,7 @@ import {
   domRules,
   generateFontLinks,
   generatePagedCSS,
+  generatePaintCSS,
   type PageNumberingConfig,
   pageNumberingConfig,
 } from "../metadata/css-generator.ts";
@@ -59,6 +60,7 @@ export interface BuildResult {
   domCss: string;
   domRules: DomRule[]; // domCss rule by rule, for the preview cache
   pagedCss: string;
+  paintCss: string; // color, opacity, shadows: no layout reads them
   pageNumbering: PageNumberingConfig; // per-zone folio style, for the page map
   pageOrnaments: PageOrnaments; // set on the pages at assembly (§4.17)
   fontLinks: string; // <link> tags for Google Fonts
@@ -256,6 +258,7 @@ async function build(
     domCss: rules.map((r) => r.css).join(""),
     domRules: rules,
     pagedCss: generatePagedCSS(m),
+    paintCss: generatePaintCSS(m),
     pageNumbering: pageNumberingConfig(m),
     pageOrnaments: pageOrnaments(m.ornaments, files),
     fontLinks: generateFontLinks(m),

@@ -7,7 +7,7 @@
 //
 // A corpus layout takes seconds, so each (book, variant, flow) is laid out once
 // per run and every test reads off it.
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { buildBook } from "./pipeline.ts";
 import { PAGED_JS, toHtml } from "./export-html.ts";
 import type {
@@ -54,8 +54,14 @@ const VARIANTS = {
   // .chapter`), and Paged.js's resets for split fragments (margin/padding-top,
   // text-indent), must reach it the same. The drop cap opening each part's
   // first chapter is the likeliest to differ.
+  // The paint sheet comes after the layout sheets: `border-top` would
+  // otherwise reset `border-top-color`.
   "styled-parts": (m: Metadata): Metadata => ({
     ...m,
+    running: {
+      ...m.running,
+      odd: m.running?.odd?.map((e) => ({ ...e, color: "#2e6b30" })),
+    },
     elements: {
       ...m.elements,
       part: {
@@ -63,6 +69,7 @@ const VARIANTS = {
         "margin-top": "18pt",
         "padding-top": "12pt",
         "border-top": "2pt solid #8b1a1a",
+        "border-top-color": "#1a3b8b",
         "background-color": "#f6efe3",
         "text-indent": "3em",
         chapter: {
@@ -198,6 +205,12 @@ async function layOut(
             box(style(ch)),
             letter(style(ch?.querySelector(".dropcap"))),
             letter(style(ch?.querySelector("p"), "::first-letter")),
+            style(
+              p.querySelector(
+                ".pagedjs_margin-top-right.hasContent .pagedjs_margin-content",
+              ),
+              "::after",
+            )?.color ?? "",
           ].join(" | "),
         };
       });
@@ -362,7 +375,13 @@ chromeTest({
 
 chromeTest({
   name: "segments: common-sense with styled parts, chapters and drop caps",
-  fn: () => assertParity("common-sense", "styled-parts"),
+  fn: async () => {
+    await assertParity("common-sense", "styled-parts");
+    const { pages } = await laidOutBook("common-sense", "styled-parts");
+    const styles = pages.map((p) => p.styles).join("\n");
+    assertStringIncludes(styles, "solid rgb(26, 59, 139)", "part border");
+    assertStringIncludes(styles, "rgb(46, 107, 48)", "running head");
+  },
 });
 
 chromeTest({

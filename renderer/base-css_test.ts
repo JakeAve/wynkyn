@@ -2,7 +2,7 @@
 // Placed beside base.css (not a .ts module, so no import — just a text-based
 // structural check), following the repo's X_test.ts-next-to-X convention.
 import { assert, assertEquals } from "@std/assert";
-import { generateDomCSS } from "../metadata/css-generator.ts";
+import { generateDomCSS, generatePaintCSS } from "../metadata/css-generator.ts";
 import { parse } from "../parser/parser.ts";
 import { chromeTest, newPage } from "../testing/chrome.ts";
 import { render } from "./render.ts";
@@ -268,27 +268,29 @@ chromeTest({
       ].join("\n")),
       { notes: { placement: "endnote" } },
     );
-    const css = Deno.readTextFileSync(new URL("./base.css", import.meta.url)) +
-      generateDomCSS({
-        elements: {
-          // Before `part` and `verses`, so order alone can't save them.
-          verses: {
-            number: { "font-size": "7px" },
-            verse: { "margin-top": "5px" },
-          },
-          chapter: { title: { color: "rgb(0, 0, 255)" } },
-          part: {
-            title: { color: "rgb(255, 0, 0)" },
-            number: { "letter-spacing": "9px" },
-          },
-          paragraph: { "text-indent": "20px" },
-          "title-page": { author: { "text-indent": "13px" } },
-          dropcap: { float: "none", "padding-right": "3px" },
-          heading: { hyphens: "auto" },
-          columns: { gap: "17px" },
-          footnote: { "font-size": "6px" },
+    const metadata = {
+      elements: {
+        // Before `part` and `verses`, so order alone can't save them.
+        verses: {
+          number: { "font-size": "7px" },
+          verse: { "margin-top": "5px" },
         },
-      });
+        chapter: { title: { color: "rgb(0, 0, 255)" } },
+        part: {
+          title: { color: "rgb(255, 0, 0)" },
+          number: { "letter-spacing": "9px" },
+        },
+        paragraph: { "text-indent": "20px" },
+        "title-page": { author: { "text-indent": "13px" } },
+        dropcap: { float: "none", "padding-right": "3px" },
+        heading: { hyphens: "auto" },
+        columns: { gap: "17px" },
+        footnote: { "font-size": "6px" },
+      },
+    };
+    // Paint applies last, as every consumer does (export, EPUB, preview).
+    const css = Deno.readTextFileSync(new URL("./base.css", import.meta.url)) +
+      generateDomCSS(metadata) + generatePaintCSS(metadata);
     const page = await newPage();
     await page.setContent(`<style>${css}</style>${html}`);
     const got = await page.evaluate(() => {

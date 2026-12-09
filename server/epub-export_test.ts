@@ -299,6 +299,24 @@ Deno.test("exportEpub: the top-level language wins over the older ebook.language
   assertStringIncludes(opf, "<dc:language>fr</dc:language>");
 });
 
+Deno.test("exportEpub: the stylesheet carries the paint sheet", async () => {
+  const root = await Deno.makeTempDir();
+  await Deno.mkdir(`${root}/b`);
+  await Deno.writeTextFile(
+    `${root}/b/manuscript.md`,
+    "{chapter: one}\n{title}\nOne\n\nText.\n",
+  );
+  await Deno.writeTextFile(
+    `${root}/b/metadata.json`,
+    '{"elements":{"body":{"color":"#123abc"}}}',
+  );
+  const s = await exportEpub(root, "b");
+  assertStringIncludes(
+    read(await Deno.readFile(s.file))["OEBPS/book.css"]!.toLowerCase(),
+    "#123abc",
+  );
+});
+
 // `brew install epubcheck` to run this one; it is skipped where the tool is absent.
 const hasEpubcheck = await (async () => {
   try {

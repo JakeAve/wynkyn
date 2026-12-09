@@ -35,6 +35,8 @@ const FOLIOS_JS = await Deno.readTextFile(
 // with a fresh Previewer per pass. html[data-paged-layout] says which ran.
 // The book's <style> is fed to Paged.js explicitly and removed, so it isn't
 // also applied unpolished; Paged.js's removeStyles is never called.
+// #book-paint never passes through Paged.js and is moved after the sheets it
+// inserted: a layout shorthand there (border-top) would reset a paint longhand.
 const DRIVER_JS = `document.addEventListener("DOMContentLoaded", async () => {
   const root = document.documentElement;
   const styleEl = document.getElementById("book-css");
@@ -103,6 +105,7 @@ const DRIVER_JS = `document.addEventListener("DOMContentLoaded", async () => {
   } catch (err) {
     report = { fatal: String(err), passes };
   }
+  document.head.append(document.getElementById("book-paint"));
   root.dataset.pagedReport = JSON.stringify(report);
   root.dataset.paged = report.fatal ? "fatal" : report.problems.some((p) => !p.warn) ? "error" : "done";
 });`;
@@ -117,15 +120,14 @@ export function toHtml(
   const json = (v: unknown) => JSON.stringify(v).replaceAll("<", "\\u003c");
   // Metadata values reach the CSS as written; `<\/` is the same text to CSS
   // and can't end the <style> element.
-  const css = `${b.baseCss}\n${b.domCss}\n${b.pagedCss}`.replaceAll(
-    "</",
-    "<\\/",
-  );
+  const safe = (css: string) => css.replaceAll("</", "<\\/");
+  const css = safe(`${b.baseCss}\n${b.domCss}\n${b.pagedCss}`);
   return `<!doctype html><html lang="en" style="--book-title: ${
     escapeHtml(JSON.stringify(b.bookTitle))
   }"><head><meta charset="utf-8"><title>${escapeHtml(b.bookTitle)}</title>
 ${b.fontLinks}
 <style id="book-css">${css}</style>
+<style id="book-paint">${safe(b.paintCss)}</style>
 <script>const BOOK_NUMBERING = ${json(b.pageNumbering)};
 const BOOK_ORNAMENTS = { items: ${json(b.pageOrnaments)}, urls: ${
     json(b.imageUrls)

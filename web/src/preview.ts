@@ -435,13 +435,14 @@ function targetOf(u: UpdateMessage, from: Seed): string {
 
 /** Whether `render`'s pages are what rendering `u` would show. */
 export function cacheHolds(render: CachedRender, u: UpdateMessage): boolean {
-  return targetOf(u, render.seed) ===
-    target(
-      render.styleHash,
-      render.segments.map((s) => s.key),
-      render.pageNumbering,
-      render.ornaments,
-    );
+  return (render.paintCss ?? "") === u.paintCss &&
+    targetOf(u, render.seed) ===
+      target(
+        render.styleHash,
+        render.segments.map((s) => s.key),
+        render.pageNumbering,
+        render.ornaments,
+      );
 }
 
 function setGeneration(gen: string, g: Generation): Generation {
@@ -469,12 +470,37 @@ function sweepGenerations(keep?: string): boolean {
 }
 
 function addStyles(styles: string[]): Element[] {
-  return styles.map((css) => {
+  const els = styles.map((css) => {
     const el = document.createElement("style");
     el.textContent = css;
     document.head.appendChild(el);
     return el;
   });
+  // A layout sheet's shorthand (`border-top`) would reset a color longhand of
+  // equal specificity in the paint sheet, so the paint sheet stays last.
+  if (paintEl) document.head.appendChild(paintEl);
+  return els;
+}
+
+// The paint sheet (spec: Paint sheet): in no segment key, so a color change
+// swaps it on every page of every generation and lays out nothing.
+let paintEl: HTMLStyleElement | null = null;
+let paintCss = "";
+// The book's paint as last pushed: what its manifest saves, not a theme's.
+let bookPaint = "";
+function setPaint(css: string): void {
+  if (paintEl && css === paintCss) return;
+  paintCss = css;
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(css);
+  scopeSheet(sheet);
+  if (!paintEl) {
+    paintEl = document.createElement("style");
+    paintEl.id = "book-paint";
+  }
+  // As text, scoped: moving the element re-parses it.
+  paintEl.textContent = [...sheet.cssRules].map((r) => r.cssText).join("\n");
+  document.head.appendChild(paintEl);
 }
 
 // A generation's sheets apply to its own pages only (scope-css.ts), so the
@@ -512,6 +538,8 @@ export function renderPreview(
   cacheKey: string | null,
 ): Promise<PageProblem[]> {
   setBookTitle(update.bookTitle);
+  setPaint(update.paintCss);
+  if (cacheKey !== null) bookPaint = update.paintCss;
   const t0 = performance.now();
   const hash = targetOf(update, seed);
   measure("preview: key segments", t0, undefined, 16);
@@ -522,6 +550,18 @@ export function renderPreview(
     // A restore has no segments in memory; the update it answers is theirs.
     if (!rendering && !lastSegments.size) {
       lastSegments = new Map(update.segments.map((s) => [s.id, s]));
+    }
+    // A render under way saves bookPaint when it lands.
+    if (
+      cacheKey !== null && !rendering && onScreen?.ofManifest && manifest &&
+      (manifest.paintCss ?? "") !== bookPaint &&
+      model.segments().every((m) =>
+        m.generation === manifest!.styleHash && m.pages
+      )
+    ) {
+      const saved = manifest = { ...manifest, paintCss: bookPaint };
+      const store = idbStore();
+      if (store) save(() => store.saveManifest(cacheKey, saved));
     }
     measure("preview", t0, "unchanged: the pages shown are already this");
     return pending ?? Promise.resolve(known());
@@ -574,7 +614,12 @@ function reOrnament(
   const src = viewSource();
   if (src) previewView().sync(model, src);
   const problems = known();
-  manifest = { ...book, ornaments: u.pageOrnaments, problems };
+  manifest = {
+    ...book,
+    ornaments: u.pageOrnaments,
+    problems,
+    paintCss: bookPaint,
+  };
   if (!queuedUpdate) targetHash = targetOf(u, seed);
   const saved = manifest;
   const store = idbStore();
@@ -1030,6 +1075,7 @@ async function runRender(
           fontLinks: update.fontLinks,
           pageNumbering: update.pageNumbering,
           ornaments: update.pageOrnaments,
+          paintCss: bookPaint,
           seed,
           problems: known(),
           segments,
@@ -1272,6 +1318,8 @@ export function restoreCachedRender(
     styles: render.styles,
     pageTemplate: render.pageTemplate,
   });
+  setPaint(render.paintCss ?? "");
+  bookPaint = render.paintCss ?? "";
   container.replaceChildren();
   const segments = render.segments.map((s) => ({ ...s, html: "", reads: [] }));
   model.setBook(
