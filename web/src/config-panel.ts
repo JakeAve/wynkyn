@@ -47,7 +47,6 @@ export interface ConfigPanelOptions {
   metadata: Metadata;
   // every edit; the app debounces. `alone`: its own undo step, never grouped.
   saveSections(sections: Partial<Metadata>, alone?: boolean): void;
-  onEdit(): void; // an edit is made; saveSections follows at once
   preview: PreviewLink;
   isNames(): string[]; // `{is}` classes the manuscript uses
   exportEpub(): Promise<EpubResult>;
@@ -147,7 +146,6 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
 
   // Hands the edited section to saveSections.
   function queueSave(key: keyof Metadata, alone = false): void {
-    opts.onEdit();
     const sections: Record<string, unknown> = {};
     // ?? null: defensive fallback for a section the user emptied out to
     // delete server-side. In the current UI every section builder eagerly

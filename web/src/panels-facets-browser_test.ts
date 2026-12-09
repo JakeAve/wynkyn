@@ -110,15 +110,16 @@ appTest({
       )
     );
 
-    // A color lays out nothing and dims no page: the paint sheet swaps.
+    // A color lays out nothing and dims nothing: the paint sheet swaps.
     const laid = () => page.locator("#preview").getAttribute("data-pages-laid");
+    n = await laidOut(page);
     const laidBefore = await laid();
     await page.evaluate(() => {
       const w = window as unknown as { staled: number };
       w.staled = 0;
       new MutationObserver((rs) => {
         w.staled += rs.filter((r) =>
-          (r.target as Element).matches(".pagedjs_page[data-stale]")
+          (r.target as Element).matches("#preview, .pagedjs_page")
         ).length;
       }).observe(document.getElementById("preview")!, {
         subtree: true,

@@ -60,6 +60,12 @@ import { buildTree, type TreeNode } from "./tree-data.ts";
 import { renderTree } from "./tree-view.ts";
 import { type ConfigPanel, createConfigPanel } from "./config-panel.ts";
 import type { Metadata } from "../../metadata/types.ts";
+import {
+  domRules,
+  generateFontLinks,
+  generatePagedCSS,
+  generatePaintCSS,
+} from "../../metadata/css-generator.ts";
 import { isNewerSpec, SPEC_VERSION } from "../../metadata/upgrade.ts";
 import { appHref, type EditionInfo, lineFromHash } from "./editions.ts";
 import { editionToken } from "../../server/editions.ts";
@@ -510,10 +516,21 @@ function saveMetadataSections(
     switcher.setCrumbSize(sections.page?.size);
     setPaperStock(sections.page?.paper);
   }
+  // Dimmed until the render catches up; a color lays nothing out (preview.ts
+  // swaps the paint sheet), so it never dims.
+  if (!metadata || !paintOnly(metadata, { ...metadata, ...sections })) {
+    $("preview").dataset.stale = "";
+  }
   // Saves replace whole sections, so this keeps `metadata` what the panel
   // shows: its own sections, uncopied (Sync copies what it sends).
   if (metadata) metadata = { ...metadata, ...sections };
   sync.editMetadata(sections);
+}
+
+function paintOnly(a: Metadata, b: Metadata): boolean {
+  const layout = (m: Metadata) =>
+    JSON.stringify(domRules(m)) + generatePagedCSS(m) + generateFontLinks(m);
+  return generatePaintCSS(a) !== generatePaintCSS(b) && layout(a) === layout(b);
 }
 
 const fetchMetadata = (): Promise<
@@ -552,7 +569,6 @@ function ensureConfigPanel(): Promise<ConfigPanel | null> {
         sheetView: $("sheet-view"),
         metadata,
         saveSections: (s, alone) => saveMetadataSections(s, true, alone),
-        onEdit: () => $("preview").dataset.stale = "",
         preview: {
           ...previewLink($("preview"), styleCatalog, styleMeta),
           printCheck: () => ({ checking, problemPages }),
@@ -838,7 +854,6 @@ function stepStyle(dir: "undo" | "redo"): void {
   if (!step) return;
   saveMetadataSections(step.sections, false);
   metadata = step.metadata;
-  $("preview").dataset.stale = "";
   configPanel?.refresh(metadata);
   if (
     step.view !== view &&
