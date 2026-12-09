@@ -1,9 +1,9 @@
 # Page furniture: where folios and running heads go
 
-## Drop rules (fixed, decided 2026-10-21)
+## Drop rules
 
 The page map (`renderer/folios.js`, `PageEntry`) decides where furniture is
-dropped, following Chicago:
+dropped:
 
 - **Folio:** hidden on display pages (`pagedjs_display_page`: half title,
   title page, copyright, dedication, epigraph…) and on blank pages. Openers keep
@@ -13,18 +13,24 @@ dropped, following Chicago:
   number to `--folio-opener`, which the generator reads at the override's
   boxes. `pageNumberingConfig` normalises a position equal to the book's to no
   override so both sides agree.
-- **Running head:** body zone only, and never on a display, blank or opener
-  page. On a body page a running head that shares a margin box with a top folio
-  wins (it is emitted after the folio); the panel's hint says so
-  (`folioClash` in `web/src/panel-furniture.ts`).
+- **Running head:** body zone only, and not on a display, blank or opener
+  page, unless `running.show` switches the kind on (five switches, all off by
+  default, decided 2026-12-09 when a run-on book lost every other head). One
+  `head` formula in `pageEntry`: every kind the page is must be on. The facts
+  carry `chapterStart` and `partStart` apart; `PageEntry.opener` stays "any
+  start" for the opener folio. The CSS side only emits the boxes (see spec
+  §4.8 for the unnamed `@page :right` a blank needs); `--running-off` and the
+  title variables do the per-page blanking. On a body page a running head that
+  shares a margin box with a top folio wins (it is emitted after the folio);
+  the panel's hint says so (`folioClash` in `web/src/panel-furniture.ts`).
 - **Numbering:** front matter roman, body arabic from 1, back matter continues
   the body count. `refText` carries the number even where `folioText` is empty.
 
-The Page furniture parts in the style panel show the rest as a read-only
-"Where they're dropped" list. Decision: keep them read-only until a real book
-needs another override; the opener folio shows the shape (a key under
-`numbering.pages`, read by `folios.js` when it computes `folioText`, and by
-the generator for the boxes). The page map is the single source for folios,
+Page numbers show the folio's other drops as a read-only "Where they're
+dropped" list; Running heads have the switches instead. An override has one
+shape: a key in metadata, read by `folios.js` (it reaches the page map as the
+build's `pageNumbering`, which no segment key holds, so a page-map-only change
+lays nothing out) and by the generator for the boxes. The page map is the single source for folios,
 TOC numbers and running heads, so an override there changes all three
 consistently. Golden page maps (`testdata/*/page-map.json`) hold the digest
 (zones, anchors, blanks), so a furniture override alone does not move them.

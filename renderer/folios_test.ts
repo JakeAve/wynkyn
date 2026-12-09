@@ -13,27 +13,35 @@ type Zone = "front" | "body" | "back";
 type ZoneNumbering = { style: NumberingStyle; show: boolean };
 type PageNumberingConfig = Record<Zone, ZoneNumbering> & {
   openers?: { show: boolean; position: string | null };
+  heads?: Record<"blank" | "chapter" | "part" | "front" | "back", boolean>;
 };
 type PageFacts = {
   zone: Zone | null;
   display: boolean;
   blank: boolean;
   empty: boolean;
-  opener: boolean;
+  chapterStart: boolean;
+  partStart: boolean;
   chapterTitles: string[];
   partTitles: string[];
   anchors: string[];
 };
-type PageEntry = Omit<PageFacts, "zone" | "chapterTitles" | "partTitles"> & {
-  index: number;
-  zone: Zone;
-  head: boolean;
-  folio: number;
-  folioText: string;
-  refText: string;
-  chapterTitle: string;
-  partTitle: string;
-};
+type PageEntry =
+  & Omit<
+    PageFacts,
+    "zone" | "chapterTitles" | "partTitles" | "chapterStart" | "partStart"
+  >
+  & {
+    index: number;
+    opener: boolean;
+    zone: Zone;
+    head: boolean;
+    folio: number;
+    folioText: string;
+    refText: string;
+    chapterTitle: string;
+    partTitle: string;
+  };
 type RenderResult = { map: PageEntry[]; seed: Seed; problems: PageProblem[] };
 
 const {
@@ -103,7 +111,8 @@ const page = (p: Partial<PageFacts> = {}): PageFacts => ({
   display: false,
   blank: false,
   empty: false,
-  opener: false,
+  chapterStart: false,
+  partStart: false,
   chapterTitles: [],
   partTitles: [],
   anchors: [],
@@ -206,14 +215,14 @@ Deno.test("a plate counts, shows no folio, and titles carry past it", () => {
   });
 });
 
-Deno.test("openers keep their folio but no running head; blanks lose both (Chicago)", () => {
+Deno.test("openers keep their folio but no running head; blanks lose both (§4.8)", () => {
   const map = buildPageMap([
-    page({ zone: "body", opener: true, partTitles: ["Part"] }),
+    page({ zone: "body", partStart: true, partTitles: ["Part"] }),
     page({ zone: "body" }),
     page({ blank: true, empty: true }), // forced recto
-    page({ zone: "body", opener: true, chapterTitles: ["One"] }),
+    page({ zone: "body", chapterStart: true, chapterTitles: ["One"] }),
     page({ zone: "body" }),
-    page({ zone: "back", opener: true }),
+    page({ zone: "back", chapterStart: true }),
   ], numbering);
   assertEquals(
     map.map((p) => [p.folioText, p.refText, p.head, p.chapterTitle]),
@@ -229,11 +238,68 @@ Deno.test("openers keep their folio but no running head; blanks lose both (Chica
   assertEquals(map[1]?.partTitle, "Part");
 });
 
+Deno.test("running.show: each switch gives its pages a head, titles only in the body (§4.8)", () => {
+  const facts = [
+    page({ zone: "front" }),
+    page({ zone: "front", display: true }),
+    page({ zone: "body", partStart: true, partTitles: ["Part"] }),
+    page({ blank: true, empty: true }),
+    page({ zone: "body", chapterStart: true, chapterTitles: ["One"] }),
+    page({ zone: "body", partStart: true, chapterStart: true }),
+    page({ zone: "body" }),
+    page({ zone: "back" }),
+  ];
+  const off = {
+    blank: false,
+    chapter: false,
+    part: false,
+    front: false,
+    back: false,
+  };
+  for (
+    const [on, heads] of [
+      [{}, "______h_"],
+      [{ front: true }, "h_____h_"],
+      [{ blank: true }, "___h__h_"],
+      [{ chapter: true }, "____h_h_"],
+      [{ part: true }, "__h___h_"],
+      [{ chapter: true, part: true }, "__h_hhh_"],
+      [{ back: true }, "______hh"],
+      [{ front: true, blank: true }, "hh_h__h_"],
+    ] as const
+  ) {
+    const map = buildPageMap(facts, { ...numbering, heads: { ...off, ...on } });
+    assertEquals(
+      map.map((p) => p.head ? "h" : "_").join(""),
+      heads,
+      JSON.stringify(on),
+    );
+  }
+  const all = buildPageMap(facts, {
+    ...numbering,
+    heads: { blank: true, chapter: true, part: true, front: true, back: true },
+  });
+  assertEquals(
+    all.map((p) => p.chapterTitle),
+    ["", "", "", "", "One", "One", "One", ""],
+  );
+  assertEquals(all.map((p) => p.opener), [
+    false,
+    false,
+    true,
+    false,
+    true,
+    true,
+    false,
+    false,
+  ]);
+});
+
 Deno.test("openers.show false drops the opener's folio, not its number (§4.7)", () => {
   const map = buildPageMap([
-    page({ zone: "body", opener: true }),
+    page({ zone: "body", chapterStart: true }),
     page({ zone: "body" }),
-    page({ zone: "body", opener: true }),
+    page({ zone: "body", chapterStart: true }),
   ], { ...numbering, openers: { show: false, position: null } });
   assertEquals(
     map.map((p) => [p.folioText, p.refText]),
@@ -334,12 +400,12 @@ Deno.test("planAssembly continues folios across segments and offsets problems", 
       page({ zone: "front" }),
     ], [{ page: 2, message: "late", warn: true }]),
     part("right", [
-      page({ zone: "body", opener: true, anchors: ["one"] }),
+      page({ zone: "body", chapterStart: true, anchors: ["one"] }),
       page({ zone: "body", chapterTitles: [] }),
       page({ zone: "body" }),
     ]),
     part("page", [
-      page({ zone: "body", opener: true, anchors: ["two"] }),
+      page({ zone: "body", chapterStart: true, anchors: ["two"] }),
       page({ zone: "body", empty: true }),
     ], [{ page: 1, message: "early" }, { page: null, message: "book" }]),
   ], numbering);

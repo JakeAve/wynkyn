@@ -108,8 +108,17 @@ export interface RunningEntry {
   [cssProp: string]: string;
 }
 
+// Pages that carry no head unless switched on (§4.8).
+export type HeadPages =
+  | "blank-and-display"
+  | "chapter-openers"
+  | "part-openers"
+  | "front-matter"
+  | "back-matter";
+
 export interface Running {
   gap?: string; // head ↔ text block distance; default DEFAULT_HEAD_GAP
+  show?: Partial<Record<HeadPages, boolean>>;
   odd?: RunningEntry[];
   even?: RunningEntry[];
 }

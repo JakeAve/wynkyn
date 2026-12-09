@@ -9,15 +9,17 @@
  * @typedef {"front" | "body" | "back"} Zone
  * @typedef {{ style: NumberingStyle; show: boolean }} ZoneNumbering
  * @typedef {{ show: boolean; position: string | null }} OpenerNumbering `show: false` drops an opener's folio; `position` moves it to the --folio-opener box
- * @typedef {{ front: ZoneNumbering; body: ZoneNumbering; back: ZoneNumbering; openers?: OpenerNumbering }} PageNumberingConfig
- * @typedef {{ zone: Zone | null; display: boolean; blank: boolean; empty: boolean; opener: boolean; chapterTitles: string[]; partTitles: string[]; anchors: string[] }} PageFacts
- * `opener`: the page holds the start of a chapter or part.
+ * @typedef {import("../metadata/css-generator.ts").HeadSwitches} HeadSwitches
+ * @typedef {{ front: ZoneNumbering; body: ZoneNumbering; back: ZoneNumbering; openers?: OpenerNumbering; heads?: HeadSwitches }} PageNumberingConfig
+ * @typedef {{ zone: Zone | null; display: boolean; blank: boolean; empty: boolean; chapterStart: boolean; partStart: boolean; chapterTitles: string[]; partTitles: string[]; anchors: string[] }} PageFacts
+ * `chapterStart`, `partStart`: the page holds the start of a chapter, a part.
  * `index` is the 0-based position in the map; problems and digests use
  * 1-based physical pages.
  * `folioText` is what the margin box shows ("" when hidden, a display page or
  * a blank); `refText` is the page's number regardless, for TOC rows and
- * `{ref}`. `head`: the page carries a running head — a body page that is not
- * display, blank or an opener (Chicago).
+ * `{ref}`. `opener`: a chapter or part starts on it. `head`: the page carries
+ * a running head — a body page unless `heads` switches its kind on, and not
+ * display, blank or an opener unless switched on (§4.8).
  * @typedef {{ index: number; zone: Zone; display: boolean; blank: boolean; empty: boolean; opener: boolean; head: boolean; folio: number; folioText: string; refText: string; chapterTitle: string; partTitle: string; anchors: string[] }} PageEntry
  * Seed and PageProblem are defined in ./page-map-types.ts; restated here for
  * this file's own checking.
@@ -203,24 +205,32 @@
       chapter: facts.chapterTitles[0] ?? before.chapter,
       part: facts.partTitles[0] ?? before.part,
     };
-    const head = zone === "body" && !facts.display && !facts.blank &&
-      !facts.opener;
+    const on = numbering.heads;
+    const opener = facts.chapterStart || facts.partStart;
+    const head =
+      (zone === "body" || !!on?.[zone === "front" ? "front" : "back"]) &&
+      (!(facts.display || facts.blank) || !!on?.blank) &&
+      (!facts.chapterStart || !!on?.chapter) &&
+      (!facts.partStart || !!on?.part);
+    // Outside the body a head is the book's title or a literal: no chapter
+    // title carries into the back matter.
+    const titled = head && zone === "body";
     const entry = {
       index: prev ? prev.index + 1 : 0,
       zone,
       display: facts.display,
       blank: facts.blank,
       empty: facts.empty,
-      opener: facts.opener,
+      opener,
       head,
       folio,
       folioText: show && !facts.display && !facts.blank &&
-          !(facts.opener && numbering.openers?.show === false)
+          !(opener && numbering.openers?.show === false)
         ? formatFolio(folio, style)
         : "",
       refText: formatFolio(folio, style === "none" ? "arabic" : style),
-      chapterTitle: head ? titles.chapter : "",
-      partTitle: head ? titles.part : "",
+      chapterTitle: titled ? titles.chapter : "",
+      partTitle: titled ? titles.part : "",
       anchors: facts.anchors,
     };
     carried.set(entry, titles);
@@ -341,7 +351,8 @@
     display: false,
     blank: true,
     empty: true,
-    opener: false,
+    chapterStart: false,
+    partStart: false,
     chapterTitles: [],
     partTitles: [],
     anchors: [],
@@ -572,9 +583,8 @@
       empty: !(area.textContent ?? "").trim() && !area.querySelector("img"),
       // The element itself starts here, titled or not: a continued chapter's
       // fragment (and every rebuilt ancestor) carries data-split-from.
-      opener: !!area.querySelector(
-        ".chapter:not([data-split-from]), .part:not([data-split-from])",
-      ),
+      chapterStart: !!area.querySelector(".chapter:not([data-split-from])"),
+      partStart: !!area.querySelector(".part:not([data-split-from])"),
       chapterTitles: texts(".chapter .title"),
       // `>`: a chapter's title inside a part isn't the part's.
       partTitles: texts(".part > .title"),
@@ -911,9 +921,10 @@
    * @param {Element} page @param {PageEntry} entry
    * @param {PageNumberingConfig} numbering @param {OrnamentConfig} [ornaments]
    * @param {Segment["opens"]} [opens] the segment's, when `page` is its first
+   * @param {boolean} [restyled] its margin boxes were set under other page CSS
    */
-  function fillPage(page, entry, numbering, ornaments, opens) {
-    if (writePage(page, entry, numbering, ornaments, opens)) {
+  function fillPage(page, entry, numbering, ornaments, opens, restyled) {
+    if (writePage(page, entry, numbering, ornaments, opens) || restyled) {
       redoMargins([page]);
     }
   }

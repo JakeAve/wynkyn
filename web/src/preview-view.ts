@@ -49,6 +49,7 @@ export interface BookPageMapApi {
     numbering: PageNumberingConfig,
     ornaments?: OrnamentConfig,
     opens?: Segment["opens"],
+    restyled?: boolean,
   ): void;
   blankPage(pageTemplate: HTMLTemplateElement, like?: Element): Element;
   setOrnaments(page: Element, config: OrnamentConfig): void;
@@ -204,6 +205,10 @@ function makeView(container: HTMLElement): PreviewView {
   // relaid segment's unchanged pages stay the elements on screen.
   const htmlOfEl = new WeakMap<Element, string>();
   const filledAs = new WeakMap<Element, string>();
+  // Element → the generation its margin boxes are Paged.js's for. A page kept
+  // in place (a new area, a new place) keeps its boxes, which a change to the
+  // head or folio CSS leaves stale.
+  const marginsGen = new WeakMap<Element, string>();
   let epoch = 0;
   let busy = false;
   let queued = false;
@@ -408,6 +413,8 @@ function makeView(container: HTMLElement): PreviewView {
     // Tried: a missing row stays a skeleton until the slot changes.
     done.set(i, sigs[i]!);
     if (!page) return;
+    if (page !== was) marginsGen.set(page, gens[i]!);
+    const restyled = marginsGen.get(page) !== gens[i];
     const at = box!.children[i]!;
     const el = page as HTMLElement;
     el.dataset.page = String(i + 1);
@@ -428,7 +435,7 @@ function makeView(container: HTMLElement): PreviewView {
     const as = `${
       JSON.stringify(slot.entry)
     }\x1f${opens}\x1f${optsSig}\x1f${unknown}`;
-    if (filledAs.get(el) !== as) {
+    if (filledAs.get(el) !== as || restyled) {
       if (s.pageTemplate === null) {
         if (s.ornaments) BookPageMap.setOrnaments(el, s.ornaments);
       } else {
@@ -441,8 +448,16 @@ function makeView(container: HTMLElement): PreviewView {
             head: false,
           }
           : slot.entry;
-        BookPageMap.fillPage(el, entry, s.numbering, s.ornaments, opens);
+        BookPageMap.fillPage(
+          el,
+          entry,
+          s.numbering,
+          s.ornaments,
+          opens,
+          restyled,
+        );
       }
+      marginsGen.set(el, gens[i]!);
       filledAs.set(el, as);
     }
     setStanding(el, st);

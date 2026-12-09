@@ -1,7 +1,7 @@
 // metadata/css-generator_test.ts
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { domRules, generateDomCSS } from "./css-generator.ts";
-import type { FolioPosition } from "./types.ts";
+import type { FolioPosition, Running } from "./types.ts";
 import {
   DEFAULT_FOLIO_GAP,
   DEFAULT_HEAD_GAP,
@@ -205,6 +205,13 @@ Deno.test("pageNumberingConfig: per-zone style and show, defaulting to arabic/sh
     body: { style: "arabic", show: true },
     back: { style: "arabic", show: true },
     openers: { show: true, position: null },
+    heads: {
+      blank: false,
+      chapter: false,
+      part: false,
+      front: false,
+      back: false,
+    },
   });
   assertEquals(
     pageNumberingConfig({
@@ -221,6 +228,13 @@ Deno.test("pageNumberingConfig: per-zone style and show, defaulting to arabic/sh
       body: { style: "arabic", show: false },
       back: { style: "none", show: true },
       openers: { show: true, position: null },
+      heads: {
+        blank: false,
+        chapter: false,
+        part: false,
+        front: false,
+        back: false,
+      },
     },
   );
 });
@@ -247,6 +261,78 @@ Deno.test("running header entries: odd→body:right, even→body:left, page-map 
   assertStringIncludes(
     css,
     "@page body:left {\n  @top-left {\n    content: var(--chapter-title);\n    vertical-align: bottom;\n    padding-bottom: 4mm;\n    font-style: italic;",
+  );
+});
+
+Deno.test("running.show: switched-on page kinds get the head entries too (§4.8)", () => {
+  const head = { content: "book-title", area: "top-right" };
+  const css = (show: NonNullable<Running["show"]>, pages = {}) =>
+    generatePagedCSS({
+      running: { show, odd: [head] },
+      numbering: { pages },
+    });
+  const at = (s: string, page: string) =>
+    s.includes(
+      `@page ${page} {\n  @top-right {\n    content: var(--running-off`,
+    );
+  const none = (s: string, page: string) =>
+    s.includes(`@page ${page} {\n  @top-right {\n    content: none;`);
+  for (
+    const [show, front, back, display, blank] of [
+      [{}, false, false, false, false],
+      [
+        { "chapter-openers": true, "part-openers": true },
+        false,
+        false,
+        false,
+        false,
+      ],
+      [{ "front-matter": true }, true, false, false, false],
+      [{ "back-matter": true }, false, true, false, false],
+      [{ "blank-and-display": true }, false, false, true, true],
+    ] as const
+  ) {
+    const out = css(show);
+    assert(at(out, "body:right"));
+    assertEquals(
+      [
+        at(out, "front:right"),
+        at(out, "back:right"),
+        at(out, "display:right"),
+        at(out, ":right"),
+      ],
+      [front, back, display, blank],
+      JSON.stringify(show),
+    );
+    // Blanks' unnamed rule reaches front and back pages: off, they say none.
+    assertEquals([none(out, "front"), none(out, "back")], [
+      blank && !front,
+      blank && !back,
+    ]);
+  }
+  // …except over a zone's centred folio, which the same selector would hide.
+  const top = css({ "blank-and-display": true }, { position: "top-center" });
+  assert(
+    !none(
+      generatePagedCSS({
+        running: {
+          show: { "blank-and-display": true },
+          odd: [{ ...head, area: "top-center" }],
+        },
+        numbering: { pages: { position: "top-center" } },
+      }),
+      "front",
+    ),
+  );
+  assert(none(top, "front"));
+  assertStringIncludes(
+    generatePaintCSS({
+      running: {
+        show: { "blank-and-display": true },
+        odd: [{ ...head, color: "red" }],
+      },
+    }),
+    ".pagedjs_page.pagedjs_right_page .pagedjs_margin-top-right {",
   );
 });
 

@@ -1,11 +1,13 @@
 // web/src/panel-furniture.ts — the Page furniture parts of the Book parts tab
 // (UX round 1): page numbers and running heads. Each has where it sits, its
-// gap from the text block (§4.7, §4.8), type, CSS, and the Chicago rules for
-// the pages that drop it (renderer/folios.js) — read-only except the opener
-// folio, which a book may drop or move (`numbering.pages.openers`).
+// gap from the text block (§4.7, §4.8), type, CSS, and the pages that drop it
+// (renderer/folios.js): read-only for folios but the opener folio, which a
+// book may drop or move (`numbering.pages.openers`); switches for heads
+// (`running.show`).
 import type {
   CssProps,
   FolioPosition,
+  HeadPages,
   NumberingStyle,
   Running,
   RunningEntry,
@@ -715,13 +717,41 @@ function runningHeads(ctx: PanelContext, view: View): HTMLElement[] {
     ]),
     section("Content", "content", [content]),
     section("Type", "type", [type, details]),
-    dropped([
-      ["Blank and display pages", "No head"],
-      ["Chapter and part openers", "No head"],
-      ["Front and back matter", "No head"],
-    ]),
+    section(
+      "Also show on",
+      "show",
+      SHOW_ON.map(([key, label]) =>
+        view.mark(
+          row(
+            label,
+            switchInput(
+              `Running head: ${label}`,
+              running.show?.[key] === true,
+              (on) => {
+                const show = running.show ??= {};
+                if (on) show[key] = true;
+                else delete show[key];
+                if (!Object.keys(show).length) delete running.show;
+                ctx.queueSave("running");
+              },
+            ),
+          ),
+          () => running.show?.[key] === true,
+        )
+      ),
+    ),
   ];
 }
+
+// Body pages carry the head; these drop it unless switched on (§4.8). A page
+// "starts" a chapter when the chapter begins anywhere on it, run on or not.
+const SHOW_ON: Array<[HeadPages, string]> = [
+  ["chapter-openers", "Chapter starts"],
+  ["part-openers", "Part starts"],
+  ["blank-and-display", "Blank and display"],
+  ["front-matter", "Front matter"],
+  ["back-matter", "Back matter"],
+];
 
 const AREA_CHOICES = MARGIN_AREAS.map((a) => ({ label: a, value: a }));
 const LITERAL = "__literal"; // select sentinel for "type your own text"

@@ -26,7 +26,8 @@ export function pagesMatching(pages: ParentNode[], selector: string): number[] {
 // metadata that wrote the @page rules (css-generator.ts) say what shows.
 /** The pages on which any of the margin boxes `areas` shows text: a running
  * head set for that side (odd is recto, index even), which takes the box
- * on body pages; else a folio placed there. */
+ * on body pages and any other page that carries a head; else a folio placed
+ * there. */
 export function furniturePages(
   map: PageEntry[],
   areas: string[],
@@ -37,7 +38,7 @@ export function furniturePages(
   const pages = meta.numbering?.pages;
   return map.filter((e) => {
     const recto = e.index % 2 === 0;
-    const heads = e.zone !== "body"
+    const heads = e.zone !== "body" && !e.head
       ? []
       : (recto ? meta.running?.odd : meta.running?.even)?.map((r) => r.area) ??
         [];

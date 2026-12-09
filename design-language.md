@@ -461,7 +461,9 @@ toolbar's mode switch (the same control). `role="radiogroup"`, `aria-checked`.
 
 `switchInput`: a checkbox with `role="switch"`. 1.875 × 1.0625rem pill, `--line`
 off, `--acc` on, a `--paper` knob with a 1px shadow, `--t-fast` slide. Always a
-pill, whatever the corner shape.
+pill, whatever the corner shape. On means the thing its row names is there:
+Running heads' "Also show on" rows (Chapter starts, Part starts, Blank and
+display, Front matter, Back matter) each give those pages their head.
 
 ### 6.5 Panel: view heading, section, row
 

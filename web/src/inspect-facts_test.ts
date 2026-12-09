@@ -85,7 +85,7 @@ Deno.test("reasonsFor: dropped furniture explains itself as a ghost", () => {
   );
   assertEquals(head, [{
     text: "Not printed: this page opens a chapter",
-    source: "Page map",
+    source: "Style › Running heads",
   }]);
   has(
     facts({ kind: "ghost", furniture: "folio", page: opener }),

@@ -1571,16 +1571,17 @@ them there.
   `"bottom-outside"`, `"top-center"` or `"top-outside"`. Outside is the
   fore-edge: `bottom-right`/`top-right` on recto (`:right`), `-left` on verso
   (`:left`). It applies to every zone.
-- `openers` on pages is the one override of the drop rules: a page holding the
-  start of a chapter or part (titled or not, in any zone) already carries no
-  running head (§4.8), and Chicago either keeps its folio, omits it, or sets it
-  at the foot of the page (a _drop folio_). `show: false` omits it; `position`
-  (a folio position, as above) moves it, so a book with
-  `"position": "top-outside"` and `"openers": { "position": "bottom-center" }`
-  numbers its openers at the foot. Unset, or set to the book's own position, an
-  opener's folio sits where every other page's does. The opener's number still
-  counts, so its TOC entry and `{ref}`s are unaffected. Edited in the Page
-  numbers part of the Styles panel (§7.4).
+- `openers` on pages is the one override of the folio drop rules: a page holding
+  the start of a chapter or part (titled or not, in any zone, at the top of the
+  page or run on below the last chapter's end) carries no running head unless
+  `running.show` says so (§4.8), and its folio is kept, omitted, or set at the
+  foot of the page (a _drop folio_). `show: false` omits it; `position` (a folio
+  position, as above) moves it, so a book with `"position": "top-outside"` and
+  `"openers": { "position": "bottom-center" }` numbers its openers at the foot.
+  Unset, or set to the book's own position, an opener's folio sits where every
+  other page's does. The opener's number still counts, so its TOC entry and
+  `{ref}`s are unaffected. Edited in the Page numbers part of the Styles panel
+  (§7.4).
 - `gap` on pages (default `5mm`) is the clear space between the text block and
   the folio, whatever the folio's size: to the top of its figures (cap height)
   below the text block, to its baseline above it. The folio belongs to the text
@@ -1637,6 +1638,17 @@ style, figures) and its `color` reach each margin box, and the entry's own keys
 override them. The configuration panel offers the same font picker as the Styles
 panel on each running entry (§7.5).
 
+**`show`** (on `running`) — which of the pages that drop a running head keep it,
+each `true` or unset (unset is off): `"chapter-openers"` (a page holding the
+start of a chapter), `"part-openers"` (of a part), `"blank-and-display"` (blank
+padding pages and display matter), `"front-matter"` and `"back-matter"`. A page
+that is two of these kinds shows its head only when both are on: a part opener
+that also starts a chapter needs both opener switches, a display page in the
+front matter needs `blank-and-display` and `front-matter`. A book whose chapters
+run on (`break-before: auto`) holds a chapter start on most pages, so it wants
+`"chapter-openers": true`. Edited as the switches under "Also show on" in the
+Running heads part (§7.5). A theme leaves `show` as it is (§4.13).
+
 **`gap`** (on `running`, default `4mm`) — the clear space between a head and the
 text block, whatever the head's size: to its baseline above the text block, to
 its cap height below (as for folios, §4.7). Paged.js makes each top/bottom
@@ -1679,16 +1691,25 @@ head sits centred on the text block, the same on a recto as on a verso. Rows
 with only a centre or only side boxes keep Paged.js's layout. A head that still
 runs to a second line is a page-map warning (§5.4).
 
-Running entries apply to body pages only (`@page body:right` /
-`@page
-body:left`): front and back matter keep their folios (§4.7) but carry no
-running head, and display matter carries neither. Following Chicago, running
-heads are also omitted on chapter and part openers (a page holding the start of
-a chapter or part, titled or not; the folio stays unless
-`numbering.pages.openers` drops or moves it, §4.7) and on blank padding pages
-(which also lose their folio). `page-number` entries are folios and follow §4.7
-instead. The page map leaves the title variables empty outside the body, so a
-head can't carry the final chapter's title into the back matter.
+Running entries apply to body pages (`@page body:right` / `@page body:left`),
+and to the pages `show` switches on: `@page front:*` and `@page back:*` for the
+matter, and for blank and display pages `@page display:*` and an unnamed
+`@page :right` / `@page :left`, since Paged.js gives a blank padding page no
+named page and reads only one pseudo-class (`:blank:left` is `:left`). Front and
+back matter switched off then get
+`@page front|back { @<area> { content:
+none } }`, outranking the unnamed rule,
+except over a zone's own centred folio box, which the same selector would hide.
+With every switch off, front and back matter keep their folios (§4.7) but carry
+no running head, display matter carries neither, and heads are also omitted on
+chapter and part openers (the folio stays unless `numbering.pages.openers` drops
+or moves it, §4.7) and on blank padding pages (which also lose their folio).
+Whether a page carries its head is the page map's `head`: the CSS only makes the
+boxes, and the page map blanks them through `--running-off` and the title
+variables wherever `head` is false. `page-number` entries are folios and follow
+§4.7 instead. The page map leaves the title variables empty outside the body, so
+a head can't carry the final chapter's title into the back matter: there a head
+is the book's title or a literal.
 
 ### 4.9 Section: `notes`
 
@@ -1822,7 +1843,7 @@ rather than mixing with the book's:
   default (Caslon's folio in the head goes back to the foot under House). Never
   any `show`: whether numbers appear is the book's choice. A zone's own `css`
   stays.
-- `running` — replaced wholesale.
+- `running` — replaced wholesale, but for `show` (§4.8), which stays the book's.
 
 Never touched: `page`, `is`, `notes`, `toc`, `openers`, `ebook`, `language`,
 `name`, `spec`, and any key this schema doesn't know.
@@ -2453,6 +2474,9 @@ Includes:
   spacing.
 - Chapter/part numbering style, prefix/suffix, show/hide
 - Running header/footer entries per margin box, odd/even
+- Which pages also carry the running head (`running.show`, §4.8): "Also show on"
+  with a switch each for Chapter starts, Part starts, Blank and display, Front
+  matter and Back matter
 - Note placement: footnotes vs. endnotes (§4.9)
 - Undo for style edits (the toolbar's Undo and Redo, §7.1): in Style and Publish
   they take back the session's style edits one at a time, a theme's Replace

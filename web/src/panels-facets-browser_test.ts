@@ -37,6 +37,10 @@ appTest({
         }`,
       metadata: (m) => {
         m.numbering!.pages!.position = "bottom-outside";
+        m.running = {
+          odd: [{ content: "book-title", area: "top-right" }],
+          even: [{ content: "book-title", area: "top-left" }],
+        };
         m.colors = { ink: "#111111" };
         m.elements!.body = { ...m.elements!.body, color: "ink" };
       },
@@ -107,6 +111,31 @@ appTest({
       assertEquals(
         await sec.locator(".applies:visible").textContent(),
         pages(await onScreen(page, ".chapter > .title", false)),
+      )
+    );
+
+    // A new head position re-lays the margin boxes of the pages kept on
+    // screen too, not only of the pages laid again.
+    await page.locator("#style-nav .ni", { hasText: "Running heads" }).click();
+    n = await laidOut(page);
+    await page.getByRole("button", { name: "Top center, right page" }).click();
+    n = await laidOut(page, n);
+    await eventually(async () =>
+      assertEquals(
+        await page.evaluate(() => {
+          const pages = [
+            ...document.querySelectorAll(
+              "#preview > :not(.preview-stage) .pagedjs_page[data-filled]",
+            ),
+          ];
+          const at = (box: string) =>
+            pages.filter((p) => {
+              const el = p.querySelector(`.pagedjs_margin-${box}.hasContent`);
+              return el && el.getBoundingClientRect().width > 0;
+            }).length;
+          return [at("top-left") + at("top-right"), at("top-center") > 0];
+        }),
+        [0, true],
       )
     );
 

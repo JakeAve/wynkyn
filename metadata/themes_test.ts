@@ -112,6 +112,12 @@ Deno.test("applyTheme writes the look: elements wholesale, running replaced", ()
     show: false,
     position: "bottom-center",
   });
+  // Which pages carry a head is the book's, like every `show`.
+  const show = { "chapter-openers": true };
+  assertEquals(
+    applyTheme({ ...BOOK, running: { show } }, "caslon").running,
+    { ...look.running, show },
+  );
 });
 
 Deno.test("themeLook: House is the template's look", async () => {
