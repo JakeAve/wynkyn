@@ -2,6 +2,7 @@
 import { assert, assertEquals, assertRejects } from "@std/assert";
 import {
   buildBook,
+  buildText,
   contentVersion,
   listBooks,
   NotFoundError,
@@ -217,4 +218,29 @@ Deno.test("buildBook with metadata styles from it and leaves the file and its ve
     NotFoundError,
   );
   await Deno.remove(dir, { recursive: true });
+});
+
+// The page rebuilds from the editor's text with the last push as its inputs,
+// so the push must carry every one of them across the socket.
+Deno.test("buildText from a pushed build's own inputs rebuilds it exactly", async () => {
+  const file = await buildBook(ROOT, "demo-book", {
+    edition: "pocket",
+    imageUrl: (book, name) => `blob:${book}/${name}`,
+    metadata: {
+      openers: { "book-title": true },
+      ornaments: { chapter: [{ image: "ornament", at: ["top"] }] },
+    },
+  });
+  const pushed = JSON.parse(JSON.stringify(file));
+  const source = await Deno.readTextFile(
+    `${ROOT}/demo-book/manuscript.md`,
+  );
+  const again = buildText(source, pushed);
+  const { doc: _, ...want } = file;
+  const { doc: __, ...got } = again;
+  assert(Object.keys(want.pageOrnaments).length > 0);
+  assertEquals(
+    JSON.parse(JSON.stringify(got)),
+    JSON.parse(JSON.stringify(want)),
+  );
 });

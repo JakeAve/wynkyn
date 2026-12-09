@@ -48,15 +48,27 @@ export interface BuildOptions {
   baseCss?: string; // renderer/base.css; Deno callers may leave it to be read from disk
 }
 
-export interface BuildResult {
+/** Everything a build reads besides the manuscript text; every
+ * `BuildResult` carries the ones it was made from. */
+export interface BuildInputs {
   book: string;
   edition: string | null;
+  metadata: Metadata; // the effective style: the file's, or a try-on's
+  notes?: NotesConfig;
+  images: Record<string, string>; // image slug → the URL html uses
+  imageUrls: Record<string, string>; // image file name → the URL html uses
+  imageFiles: Record<string, string>; // image slug → file name (ornaments)
+  editionTokens: string[]; // what {only} spans may name
+  baseCss: string;
+  manuscriptVersion: string; // contentVersion of the manuscript text built from
+  metadataVersion: string | null; // ... of the metadata file text; null if absent
+}
+
+export interface BuildResult extends BuildInputs {
   bookTitle: string;
   doc: BmlDocument; // the parsed tree the html was rendered from
   html: string; // render() output — body content only, no <html> wrapper
   segments: Segment[]; // the same book cut where pages break (renderSegments)
-  imageUrls: Record<string, string>; // image file name → the URL html uses
-  baseCss: string;
   domCss: string;
   domRules: DomRule[]; // domCss rule by rule, for the preview cache
   pagedCss: string;
@@ -65,8 +77,6 @@ export interface BuildResult {
   pageOrnaments: PageOrnaments; // set on the pages at assembly (§4.17)
   fontLinks: string; // <link> tags for Google Fonts
   diagnostics: Diagnostic[];
-  manuscriptVersion: string; // contentVersion of the manuscript text built from
-  metadataVersion: string | null; // ... of the metadata file text; null if absent
 }
 
 /** What the book service sends to a subscribed editor. */
@@ -212,12 +222,6 @@ async function build(
   const imageUrlPrefix = opts.imageUrlPrefix ?? `/books/${book}/images`;
   const source = await store.readText(`${book}/manuscript.md`);
   if (source === null) throw new NotFoundError(`no such book: ${book}`);
-  // EXPERIMENTAL {only} (spec §3.2.9): keep this edition's spans, flag tokens
-  // no edition of this book answers to.
-  const doc = timed(
-    "parse",
-    () => parse(source, { edition: editionToken(edition) }),
-  );
   const tokens = editionTokens(await editionSlugs(store, book));
   const metaPath = metadataKey(book, edition);
   const text = await store.readText(metaPath);
@@ -226,18 +230,43 @@ async function build(
     // Missing metadata.json is fine (spec §4); a missing named edition is not.
     throw new NotFoundError(`no such edition: ${book}/${edition}`);
   }
-  const m = opts.metadata ?? loaded?.meta ?? {};
   const { images, imageUrls, files } = await imageUrlMaps(
     store,
     book,
     imageUrlPrefix,
     opts.imageUrl,
   );
+  return buildText(source, {
+    book,
+    edition,
+    metadata: opts.metadata ?? loaded?.meta ?? {},
+    notes: opts.notes,
+    images,
+    imageUrls,
+    imageFiles: files,
+    editionTokens: tokens,
+    baseCss: opts.baseCss ?? await defaultBaseCss(),
+    manuscriptVersion: await contentVersion(source),
+    metadataVersion: loaded ? await contentVersion(loaded.text) : null,
+  });
+}
+
+/** One build from text already in hand: what `buildBook` does once the files
+ * are read. Synchronous and hash-free, so the page can run it on the editor's
+ * text with a file build's inputs (a `BuildResult` is one). */
+export function buildText(source: string, inputs: BuildInputs): BuildResult {
+  const { book, edition, metadata: m, images } = inputs;
+  // EXPERIMENTAL {only} (spec §3.2.9): keep this edition's spans, flag tokens
+  // no edition of this book answers to.
+  const doc = timed(
+    "parse",
+    () => parse(source, { edition: editionToken(edition) }),
+  );
   const bookTitle = extractBookTitle(doc, book);
   const rules = domRules(m);
   const renderOpts: RenderOptions = {
     numbering: m.numbering,
-    notes: opts.notes ?? m.notes,
+    notes: inputs.notes ?? m.notes,
     toc: m.toc,
     images,
     language: m.language ?? m.ebook?.language,
@@ -247,26 +276,21 @@ async function build(
     onePage: m["one-page"],
   };
   return {
-    book,
-    edition,
+    ...inputs,
     bookTitle,
     doc,
     html: timed("render html", () => render(doc, renderOpts)),
     segments: timed("render segments", () => renderSegments(doc, renderOpts)),
-    imageUrls,
-    baseCss: opts.baseCss ?? await defaultBaseCss(),
     domCss: rules.map((r) => r.css).join(""),
     domRules: rules,
     pagedCss: generatePagedCSS(m),
     paintCss: generatePaintCSS(m),
     pageNumbering: pageNumberingConfig(m),
-    pageOrnaments: pageOrnaments(m.ornaments, files),
+    pageOrnaments: pageOrnaments(m.ornaments, inputs.imageFiles),
     fontLinks: generateFontLinks(m),
     diagnostics: [
       ...doc.diagnostics,
-      ...checkOnlySpans(doc.onlySpans, tokens),
+      ...checkOnlySpans(doc.onlySpans, inputs.editionTokens),
     ],
-    manuscriptVersion: await contentVersion(source),
-    metadataVersion: loaded ? await contentVersion(loaded.text) : null,
   };
 }

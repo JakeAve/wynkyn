@@ -42,7 +42,7 @@ import {
 import { installPageCheck } from "./page-check.ts";
 import type { ServerMessage } from "../../server/pipeline.ts";
 import { cacheId, untokenImages } from "./preview-cache.ts";
-import { installPerfLog, measure } from "./perf.ts";
+import { exposeBuffer, installPerfLog, measure } from "./perf.ts";
 import type { PageProblem } from "../../renderer/page-map-types.ts";
 import {
   applyDiagnostics,
@@ -1317,11 +1317,17 @@ async function main(): Promise<void> {
   );
   if (cached) restore(cached);
   themes.installApply();
+  let lastPush: UpdateMessage | null = null;
+  exposeBuffer({
+    text: () => editor.state.doc.toString(),
+    push: () => lastPush,
+  });
   const onMessage = (msg: ServerMessage) => {
     if (msg.type === "error") {
       setStatus("error", `build: ${brief(msg.message)}`);
       return;
     }
+    lastPush = msg;
     showSync(sync.status()); // clears a build or preview error; Sync says if saved
     if (!themes.hold(msg) && !versions?.hold(msg)) {
       themes.lastShown = msg;
