@@ -91,6 +91,20 @@ appTest({
       ),
       "chapter 30 is unnumbered until the chapters before it are laid",
     );
+    // The chapters laid above it never pushed it out of view.
+    const centred = await page.evaluate(() => {
+      const w = (globalThis as unknown as {
+        wynkyn: {
+          view(): { centerPage(): number; rowOf(i: number): number[] };
+          model(): { slots(): Array<{ segment: string | null }> };
+        };
+      }).wynkyn;
+      const slots = w.model().slots();
+      return w.view().rowOf(w.view().centerPage()).map((i) =>
+        slots[i]!.segment
+      );
+    });
+    assert(centred.includes("c30"), `chapter 30 is centred: ${centred}`);
 
     const total = await pageCount(page);
     const mounted = await page.evaluate(
@@ -101,7 +115,9 @@ appTest({
     );
     assert(mounted < total, `${mounted} of ${total} pages in the DOM`);
 
-    // The last page: a skeleton the moment it is scrolled to, then the page.
+    // The last page, from the first: a skeleton the moment it is scrolled
+    // to, then the page.
+    await showPage(page, 1);
     const skeleton = await page.evaluate((last) => {
       (globalThis as unknown as {
         wynkyn: { view(): { scrollToPage(i: number, w: string): void } };

@@ -214,7 +214,7 @@ export function buildPublishTab(ctx: PanelContext): Node[] {
   const redraw = () => {
     const pages = ctx.preview.pageCount();
     const setup = resolvePageSetup(page, { pageCount: pages || undefined });
-    showSetup(setup, pages, ctx.preview.settled(), readout);
+    showSetup(setup, pages, ctx.preview.counted(), readout);
     drawSignature(
       ctx,
       setup,
@@ -760,7 +760,7 @@ function ebookSection(ctx: PanelContext): HTMLElement {
 function showSetup(
   setup: PageSetup,
   pageCount: number,
-  settled: boolean,
+  counted: boolean,
   readout: HTMLElement,
 ): void {
   readout.textContent = "";
@@ -771,9 +771,9 @@ function showSetup(
     return;
   }
   const sheets = (n: number) => `${n} sheet${n === 1 ? "" : "s"}`;
-  // The page count moves until every chapter is laid (spec §7.6).
+  // No page count until every chapter is laid (spec §7.6).
   const count = (text: string) =>
-    line(settled ? text : `About ${text}. Final when the book is set.`);
+    line(counted ? text : `About ${text}. Final when the book is set.`);
   if (isTrueFold(setup.fold)) {
     const times = TRUE_FOLDS[setup.fold].folds.length;
     line(

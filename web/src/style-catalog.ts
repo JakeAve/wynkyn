@@ -357,7 +357,7 @@ export interface Route {
 export interface PreviewLink {
   printPages(): Promise<{ pages: HTMLElement[]; generation: string }>; // built anew for the print layer; none until it paginates
   pageCount(): number; // the book model's, which a page not yet mounted still counts in
-  settled(): boolean; // every page set: counts from pageCount() are final
+  counted(): boolean; // every chapter laid once: pageCount() is the book's, if not yet final
   endsWithColophon(): boolean; // the last page is the colophon (pinned last when printed)
   pagesFor(key: string): Promise<number>; // from the stored pages, so it waits on the store
   highlight(key: string, on: boolean): void;

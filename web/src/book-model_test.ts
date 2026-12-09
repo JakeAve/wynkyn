@@ -190,3 +190,16 @@ Deno.test("a pending segment's old pages are not checked under its new key", () 
   assertEquals(m.unchecked("f"), [0]);
   assertEquals(m.problems().filter((p) => p.page !== null), []);
 });
+
+Deno.test("revert: laid segments go back to their keys, never-laid stay pending", () => {
+  const a = seg("a", 1);
+  const b = seg("b", 10);
+  const m = book([a]);
+  m.setLaid("a", "a", [page(1)], []);
+  m.setBook([a, b], new Map([[a, "a2"], [b, "b"]]), "g2", numbering);
+  m.revert(new Map([["a", "a"]]));
+  assertEquals(m.segment("a")!.key, "a");
+  assertEquals(m.segment("a")!.pending, false);
+  assertEquals(m.segment("a")!.generation, "g1");
+  assertEquals(m.segment("b")!.pending, true);
+});

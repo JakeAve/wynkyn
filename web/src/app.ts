@@ -410,10 +410,14 @@ function refreshTree(doc: BmlDocument): void {
 }
 
 // Spec §7.3.
-function followCursor(line: number): void {
+function followCursor(line: number, scroll = true): void {
   if (!editor) return;
   const t0 = performance.now();
-  markEdited($("preview"), mode === "write" && !versions?.at() ? line : null);
+  markEdited(
+    $("preview"),
+    mode === "write" && !versions?.at() ? line : null,
+    scroll,
+  );
   const t1 = performance.now();
   measure("cursor: outline in preview", t0, undefined, 16);
   const lines = editor.state.doc.toString().split("\n");
@@ -1209,17 +1213,19 @@ async function main(): Promise<void> {
     }, 500);
   };
   // Everything that reads the pages, once a layout is on screen.
-  const afterLayout = () => {
+  const afterLayout = (scroll = true) => {
     const t0 = performance.now();
     refreshPageIndicator();
     configPanel?.pagesChanged();
-    followCursor(cursorLine);
+    followCursor(cursorLine, scroll);
     textView.refresh();
     measure("preview: after layout", t0, undefined, 16);
   };
   // The settled one is paint's, once its problems are known.
-  onLanding(({ settled }) => {
-    if (!settled) afterLayout();
+  // Only the cursor's own chapter scrolls to it: the reader may have
+  // scrolled elsewhere while the rest are laid.
+  onLanding(({ settled, cursor }) => {
+    if (!settled) afterLayout(cursor);
   });
   // A painted layout is the buffer's only while the buffer is the text it
   // was built from (`version`): a late push of an older version, or edits

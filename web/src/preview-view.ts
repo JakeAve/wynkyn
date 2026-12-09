@@ -81,9 +81,12 @@ export interface PreviewView {
   pageEl(index: number): HTMLElement | null;
   mounted(): Array<{ index: number; el: HTMLElement }>;
   scrollToPage(index: number, where: "start" | "center" | "nearest"): void;
-  /** The page nearest the pane's vertical centre (the first of a spread, on
-   * a tie); -1 when there are none. */
+  /** The page nearest the pane's vertical centre (on a tie, the held
+   * segment's, else the first of the spread); -1 when there are none. */
   centerPage(): number;
+  /** A first build's segment, which chapters landing above it shift across
+   * its spread: it stays the centred page while in the centred row. */
+  hold(segment: string | null): void;
   /** The indexes sharing a spread row with `index`. */
   rowOf(index: number): number[];
   /** The live `.pagedjs_pages`. */
@@ -182,6 +185,7 @@ function makeView(container: HTMLElement): PreviewView {
   let box: HTMLElement | null = null;
   let slots: Slot[] = [];
   let firstSegment: string | null = null;
+  let held: string | null = null;
   let tpl: HTMLTemplateElement | null = null;
   let ready: Promise<unknown> = Promise.resolve();
   let optsSig = "";
@@ -472,9 +476,14 @@ function makeView(container: HTMLElement): PreviewView {
       ) {
         const r = all[i]!.getBoundingClientRect();
         const d = Math.abs((r.top + r.bottom) / 2 - mid);
-        if (d < best) [at, best] = [i, d];
+        if (d < best || (d === best && slots[i]?.segment === held)) {
+          [at, best] = [i, d];
+        }
       }
       return at;
+    },
+    hold(segment) {
+      held = segment;
     },
     rowOf(index) {
       const n = kids()?.length ?? 0;
@@ -566,6 +575,12 @@ function makeView(container: HTMLElement): PreviewView {
       });
       b.replaceChildren(...children);
       b.style.setProperty("--pagedjs-page-count", String(children.length));
+      // Chapters never laid have no slots: a chapter landing above the
+      // reader's would otherwise clamp at the foot and slide the page down.
+      const slack = model.segments().every((x) => x.pages)
+        ? ""
+        : `${container.clientHeight}px`;
+      if (root.style.paddingBottom !== slack) root.style.paddingBottom = slack;
       if (before) {
         const to = reanchor(before, moved, old.length);
         const el = children[to.index];

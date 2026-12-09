@@ -134,6 +134,17 @@ export class BookModel {
     this.#plan = null;
   }
 
+  /** A failed render lays nothing: each segment with pages goes back to the
+   * key they were laid under. One never laid stays pending. */
+  revert(keys: Map<string, string>): void {
+    for (const s of this.#segments) {
+      const key = keys.get(s.id);
+      if (s.pages && key !== undefined) {
+        Object.assign(s, { key, pending: false });
+      }
+    }
+  }
+
   segment(id: string): SegmentState | undefined {
     return this.#segments.find((s) => s.id === id);
   }

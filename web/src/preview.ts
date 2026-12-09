@@ -129,10 +129,12 @@ export function onPageProblems(cb: (problems: PageProblem[]) => void): void {
   problemsChanged = cb;
 }
 
-let landingHeard: (state: { settled: boolean }) => void = () => {};
+type LandingState = { settled: boolean; cursor: boolean };
+let landingHeard: (state: LandingState) => void = () => {};
 /** `cb` hears each landing; `settled` on the one that leaves every segment
- * laid under its key and the seed at its fixed point. */
-export function onLanding(cb: (state: { settled: boolean }) => void): void {
+ * laid under its key and the seed at its fixed point, `cursor` when the
+ * segment landed holds the edited line. */
+export function onLanding(cb: (state: LandingState) => void): void {
   landingHeard = cb;
 }
 
@@ -141,6 +143,10 @@ export function onLanding(cb: (state: { settled: boolean }) => void): void {
 export function previewSettled(): boolean {
   return !rendering && settled(model, true);
 }
+
+// Every chapter laid once: a page count exists, though a render may still
+// move it (spec: a first build has no M).
+const counted = () => model.segments().every((s) => s.pages);
 
 // Not on the pane: a write to an ancestor of the pages restyles every page
 // while the frame lays out (roadmap, Learned in PR 1). Once per landing.
@@ -747,6 +753,7 @@ async function runRender(
       ? undefined
       : update.segments.findLast((s) => s.line <= line);
     const index = new Map(update.segments.map((s, i) => [s, i]));
+    view.hold(first?.id ?? null);
     // Each turn, as the reader may have scrolled. Units not pending in the
     // model (laid again for the seed, or for sheets) go after.
     const pick = (): Unit | undefined => {
@@ -1005,8 +1012,11 @@ async function runRender(
         imageUrl: (n) => update.imageUrls[n] ?? "",
       };
       // While pages of another style generation show, the manifest (one
-      // generation's sheets) would restore them under the wrong ones.
-      const mixed = model.segments().some((m) => m.generation !== sh);
+      // generation's sheets) would restore them under the wrong ones; and a
+      // book with chapters never laid is not one to restore.
+      const mixed = model.segments().some((m) =>
+        m.generation !== sh || !m.pages
+      );
       if (cacheKey === null) saveRows(writes, () => store.write(writes));
       else {
         const render: CachedRender = {
@@ -1037,7 +1047,7 @@ async function runRender(
       setFontLinks(update.fontLinks, { keep: !sweepGenerations(sh) });
       fitPreview(container);
     };
-    const told = () => {
+    const told = (landed?: Segment) => {
       if (!queue.length) requeue();
       const done = settled(model, !queue.length);
       // Contents and {ref} numbers were written from the seed their segment
@@ -1051,7 +1061,12 @@ async function runRender(
         container.toggleAttribute("data-seed-moving", moving);
       }
       showProgress(true);
-      landingHeard({ settled: done });
+      const line = edited;
+      landingHeard({
+        settled: done,
+        cursor: line !== null && !!landed &&
+          update.segments.findLast((s) => s.line <= line) === landed,
+      });
     };
     const work = async () => {
       if (!queue.length) {
@@ -1061,7 +1076,7 @@ async function runRender(
       for (let unit; (unit = pick());) {
         times.set(unit.segment, (times.get(unit.segment) ?? 0) + 1);
         land([await layOut(unit)]);
-        told();
+        told(unit.segment);
       }
       if (stuck) {
         carried = [...carried, {
@@ -1116,6 +1131,8 @@ async function runRender(
       // Whoever waited on this render gets the outcome of the one replacing it.
       if (err === CANCELLED && queuedUpdate) return queuedUpdate.done.promise;
       if (err === CANCELLED) return known(); // a restore took the screen
+      // The pages on screen stay, so Print is decided on them.
+      model.revert(new Map(onScreen?.segments.map((x) => [x.id, x.key])));
       throw err;
     }
     stage.remove();
@@ -1350,7 +1367,11 @@ export function scrollPreviewTo(anchorId: string): void {
 // Follow the cursor (spec §7.3): outline the rendered block the editor's line
 // is part of — the nearest `data-line` at or above it, every fragment of it
 // when a page break splits it — and keep it in view. null clears the outline.
-export function markEdited(container: HTMLElement, line: number | null): void {
+export function markEdited(
+  container: HTMLElement,
+  line: number | null,
+  scroll = true,
+): void {
   for (const el of container.querySelectorAll("[data-edit-hl]")) {
     el.removeAttribute("data-edit-hl");
   }
@@ -1359,6 +1380,7 @@ export function markEdited(container: HTMLElement, line: number | null): void {
   const { at, hits } = blocksAt(line);
   if (at < 0) return;
   for (const el of hits) el.setAttribute("data-edit-hl", "");
+  if (!scroll) return;
   const r = hits[0]?.getBoundingClientRect();
   if (!r) {
     previewView().scrollToPage(at, "nearest");
@@ -1694,7 +1716,7 @@ export function previewLink(
   return {
     printPages,
     pageCount: () => model.pageCount(),
-    settled: previewSettled,
+    counted,
     endsWithColophon: () => model.endsWithColophon(),
     async pagesFor(key) {
       const e = entryOf(key);
@@ -1760,13 +1782,13 @@ export function installPageIndicator(
   const update = () => {
     raf = 0;
     const at = previewView().centerPage();
-    // No count that may still change; and no number at all past a chapter
-    // never laid (spec §7.6), so the chapter it is in.
+    // No count until every chapter is laid once; and no number at all past
+    // a chapter never laid (spec §7.6), so the chapter it is in.
     out.textContent = at < 0
       ? ""
       : standing(model, at) === "unknown"
       ? chapterOf(at)
-      : previewSettled()
+      : counted()
       ? `Page ${at + 1} of ${model.pageCount()}`
       : `Page ${at + 1}`;
   };
