@@ -72,6 +72,7 @@ function bufferBuild() {
   const textCloneMs = performance.now() - t2;
   const t3 = performance.now();
   structuredClone({
+    html: u.html, // renderPreview's whole-flow fallback lays it
     segments: u.segments,
     bookTitle: u.bookTitle,
     diagnostics: u.diagnostics,

@@ -403,7 +403,9 @@ if (builds.length) {
   console.log(`  editor text    ${of((b) => b.textMs)}`);
   console.log(`  clone text     ${of((b) => b.textCloneMs)}`);
   console.log(
-    `  clone result   ${of((b) => b.cloneMs)} (segments, title, diagnostics)`,
+    `  clone result   ${
+      of((b) => b.cloneMs)
+    } (html, segments, title, diagnostics)`,
   );
 } else console.log("buffer build: no wynkyn.bufferBuild hook in this app");
 await page.context().close();
