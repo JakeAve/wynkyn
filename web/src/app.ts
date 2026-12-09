@@ -529,7 +529,8 @@ function saveMetadataSections(
 
 function paintOnly(a: Metadata, b: Metadata): boolean {
   const layout = (m: Metadata) =>
-    JSON.stringify(domRules(m)) + generatePagedCSS(m) + generateFontLinks(m);
+    JSON.stringify([domRules(m), m.language, m.ornaments, m.numbering]) +
+    generatePagedCSS(m) + generateFontLinks(m);
   return generatePaintCSS(a) !== generatePaintCSS(b) && layout(a) === layout(b);
 }
 
