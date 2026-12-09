@@ -1,6 +1,7 @@
 // web/src/preview.ts — the preview's pages, laid out by the layout frame
 // (layout-frame.ts) and landed here, + font links (spec §7.6).
 import type { ServerMessage } from "../../server/pipeline.ts";
+import { BUILD_ID } from "../../renderer/build-id.ts";
 import type { PageNumberingConfig } from "../../metadata/css-generator.ts";
 import type { PageOrnaments } from "../../metadata/ornaments.ts";
 import type { Metadata } from "../../metadata/types.ts";
@@ -228,7 +229,8 @@ export async function readCachedRender(
   id: string,
 ): Promise<{ render: CachedRender; segments: CachedRows[] } | null> {
   await saving;
-  return await idbStore()?.restore(id) ?? null;
+  const cached = await idbStore()?.restore(id);
+  return cached?.render.build === BUILD_ID ? cached : null;
 }
 
 // Where the pages on screen can be built again from, for print: each
@@ -1133,6 +1135,7 @@ async function runRender(
         saveRows(writes, () => store.write(writes));
       } else {
         const render: CachedRender = {
+          build: BUILD_ID,
           styleHash: sh,
           bookTitle: update.bookTitle,
           styles: gen.styles,
@@ -1843,6 +1846,7 @@ export function previewLink(
     pageCount: () => model.pageCount(),
     counted,
     endsWithColophon: () => model.endsWithColophon(),
+    pageOf: (id) => model.pageOfAnchor(id),
     async pagesFor(key) {
       const e = entryOf(key);
       return e ? (await pagesOf(e)).length : 0;

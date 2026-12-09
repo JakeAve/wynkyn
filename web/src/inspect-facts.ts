@@ -45,8 +45,7 @@ const SAY = {
   openerHidden: (what: string) => `Not printed: this page opens a ${what}`,
   displayHidden: "Not printed: display page",
   blankHidden: "Not printed: blank page",
-  headsOffIn: (zone: string) =>
-    `Not printed: running heads are off in ${zone} matter`,
+  headOff: "Not printed: switched off for this page",
   folioDropped: "Page number dropped on chapter openings",
   folioOff: "Not printed: page numbers are off here",
   splitFrom: "Continues from the previous page",
@@ -134,22 +133,17 @@ function ghostReasons(f: InspectFacts): Reason[] {
   // A head's drops are Running heads' switches; a folio's are fixed.
   const from = f.furniture === "head" ? SAY.headsStyle : SAY.pageMap;
   if (p.blank) return [{ text: SAY.blankHidden, source: from }];
-  if (p.display) return [{ text: SAY.displayHidden, source: from }];
-  if (f.furniture === "folio") {
-    return [
-      p.opener
-        ? { text: SAY.folioDropped, source: SAY.foliosStyle }
-        : { text: SAY.folioOff, source: SAY.foliosStyle },
-    ];
-  }
-  if (p.opener) {
+  if (f.furniture === "head") {
+    if (!p.opener) return [{ text: SAY.headOff, source: from }];
     const what = !p.chapterTitle && p.partTitle ? "part" : "chapter";
     return [{ text: SAY.openerHidden(what), source: from }];
   }
-  if (p.zone !== "body") {
-    return [{ text: SAY.headsOffIn(p.zone), source: from }];
-  }
-  return [];
+  if (p.display) return [{ text: SAY.displayHidden, source: from }];
+  return [
+    p.opener
+      ? { text: SAY.folioDropped, source: SAY.foliosStyle }
+      : { text: SAY.folioOff, source: SAY.foliosStyle },
+  ];
 }
 
 type Box = { top: number; bottom: number; left: number; right: number };

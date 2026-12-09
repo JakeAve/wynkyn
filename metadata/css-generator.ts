@@ -1,6 +1,6 @@
 // metadata/css-generator.ts — Metadata → CSS strings (spec §5.2). Pure, no I/O.
 import type { CssProps, ElementStyle, Metadata } from "./types.ts";
-import type { FolioPosition, NumberingStyle } from "./types.ts";
+import type { FolioPosition, HeadGroup, NumberingStyle } from "./types.ts";
 import { CLASS_NAME_RE, MATTER_TYPES } from "../parser/types.ts";
 
 const PROSE_MATTER = Object.keys(MATTER_TYPES).filter((t) =>
@@ -227,24 +227,35 @@ export interface PageNumberingConfig {
   heads?: HeadSwitches;
 }
 
-export interface HeadSwitches {
-  blank: boolean; // blank and display pages
-  chapter: boolean;
-  part: boolean;
-  front: boolean;
-  back: boolean;
+export interface HeadSwitches extends Record<HeadGroup, boolean> {
+  blank: boolean; // blank pages and plates
+  except: Record<HeadGroup, string[]>;
 }
+
+const HEAD_GROUPS: readonly HeadGroup[] = [
+  "chapters",
+  "parts",
+  "front",
+  "back",
+];
 
 export function headSwitches(metadata: Metadata): HeadSwitches {
   const s = metadata.running?.show;
+  const pick = <T>(f: (g: HeadGroup) => T) =>
+    Object.fromEntries(HEAD_GROUPS.map((g) => [g, f(g)])) as Record<
+      HeadGroup,
+      T
+    >;
   return {
-    blank: s?.["blank-and-display"] === true,
-    chapter: s?.["chapter-openers"] === true,
-    part: s?.["part-openers"] === true,
-    front: s?.["front-matter"] === true,
-    back: s?.["back-matter"] === true,
+    blank: s?.blank === true,
+    ...pick((g) => s?.[g] === true),
+    except: pick((g) => s?.except?.[g] ?? []),
   };
 }
+
+// Some page of the group may carry a head: its switch, or an exception to it.
+const mayShow = (h: HeadSwitches, g: HeadGroup) =>
+  h[g] || h.except[g].length > 0;
 
 // Page zone (named page, page map) → its key under numbering.pages.
 const ZONE_KEYS: ReadonlyArray<
@@ -383,17 +394,19 @@ function furniture(metadata: Metadata): MarginBox[] {
   }
 
   // Running headers (§4.8), odd pages are recto (:right): on body pages, and
-  // on the named pages `running.show` switches on. The page map blanks them
+  // on the named pages where `running.show` gives some page a head. The page map blanks them
   // (--running-off, and the titles, empty outside the body) on any page that
   // drops its head. A blank has no named page, so blanks take an unnamed rule,
   // which front and back matter, when off, answer with `content: none`.
   const gap = metadata.running?.gap ?? DEFAULT_HEAD_GAP;
   const on = headSwitches(metadata);
+  const zoneOn = { front: mayShow(on, "front"), back: mayShow(on, "back") };
   const named: MarginBox["page"][] = [
     "body",
-    ...on.front ? ["front" as const] : [],
-    ...on.back ? ["back" as const] : [],
-    ...on.blank ? ["display" as const, "" as const] : [],
+    ...zoneOn.front ? ["front" as const] : [],
+    ...zoneOn.back ? ["back" as const] : [],
+    ...on.blank || zoneOn.front || zoneOn.back ? ["display" as const] : [],
+    ...on.blank ? ["" as const] : [],
   ];
   const headAreas = new Set<string>();
   for (
@@ -430,7 +443,7 @@ function furniture(metadata: Metadata): MarginBox[] {
       ].flatMap(([side, area]) => side ? [] : [area]),
     );
     for (const zone of ["front", "back"] as const) {
-      if (on[zone]) continue;
+      if (zoneOn[zone]) continue;
       const { style, show } = numbering[zone];
       for (const area of headAreas) {
         if (show && style !== "none" && folioCentre.has(area)) continue;

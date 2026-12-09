@@ -11,15 +11,16 @@
  * @typedef {{ show: boolean; position: string | null }} OpenerNumbering `show: false` drops an opener's folio; `position` moves it to the --folio-opener box
  * @typedef {import("../metadata/css-generator.ts").HeadSwitches} HeadSwitches
  * @typedef {{ front: ZoneNumbering; body: ZoneNumbering; back: ZoneNumbering; openers?: OpenerNumbering; heads?: HeadSwitches }} PageNumberingConfig
- * @typedef {{ zone: Zone | null; display: boolean; blank: boolean; empty: boolean; chapterStart: boolean; partStart: boolean; chapterTitles: string[]; partTitles: string[]; anchors: string[] }} PageFacts
- * `chapterStart`, `partStart`: the page holds the start of a chapter, a part.
+ * @typedef {{ zone: Zone | null; display: boolean; blank: boolean; empty: boolean; chapterStarts: string[]; partStarts: string[]; matter: string[]; chapterTitles: string[]; partTitles: string[]; anchors: string[] }} PageFacts
+ * `chapterStarts`, `partStarts`: the ids of the chapters and parts that start
+ * on the page; `matter`, of the matter sections on it, started or continued.
  * `index` is the 0-based position in the map; problems and digests use
  * 1-based physical pages.
  * `folioText` is what the margin box shows ("" when hidden, a display page or
  * a blank); `refText` is the page's number regardless, for TOC rows and
  * `{ref}`. `opener`: a chapter or part starts on it. `head`: the page carries
- * a running head — a body page unless `heads` switches its kind on, and not
- * display, blank or an opener unless switched on (§4.8).
+ * a running head — a body page that starts nothing, or one whose every
+ * section `heads` switches on (§4.8).
  * @typedef {{ index: number; zone: Zone; display: boolean; blank: boolean; empty: boolean; opener: boolean; head: boolean; folio: number; folioText: string; refText: string; chapterTitle: string; partTitle: string; anchors: string[] }} PageEntry
  * Seed and PageProblem are defined in ./page-map-types.ts; restated here for
  * this file's own checking.
@@ -178,9 +179,20 @@
     );
 
   // Running titles carry over through display pages, which show none, so the
-  // carried value can't be read back off the previous entry.
-  /** @type {WeakMap<PageEntry, { chapter: string; part: string }>} */
+  // carried value can't be read back off the previous entry; so does the
+  // matter section, for a page of its notes alone.
+  /** @type {WeakMap<PageEntry, { chapter: string; part: string; matter: string[] }>} */
   const carried = new WeakMap();
+
+  /**
+   * Section `id` of `group` shows its head: the group's switch, unless the id
+   * is an exception to it.
+   * @param {HeadSwitches | undefined} on
+   * @param {import("../metadata/types.ts").HeadGroup} group
+   * @param {string} id
+   */
+  const headOn = (on, group, id) =>
+    !!on?.[group] !== !!on?.except[group].includes(id);
 
   /**
    * A page with no zone of its own (plate, padding blank) inherits the
@@ -199,19 +211,29 @@
     const { style, show } = numbering[zone];
     const before = prev
       ? carried.get(prev) ??
-        { chapter: prev.chapterTitle, part: prev.partTitle }
-      : { chapter: "", part: "" };
+        { chapter: prev.chapterTitle, part: prev.partTitle, matter: [] }
+      : { chapter: "", part: "", matter: [] };
     const titles = {
       chapter: facts.chapterTitles[0] ?? before.chapter,
       part: facts.partTitles[0] ?? before.part,
+      matter: facts.matter.length
+        ? facts.matter
+        : zone === prev?.zone
+        ? before.matter.slice(-1)
+        : [],
     };
+    const group = zone === "front" ? "front" : "back";
     const on = numbering.heads;
-    const opener = facts.chapterStart || facts.partStart;
-    const head =
-      (zone === "body" || !!on?.[zone === "front" ? "front" : "back"]) &&
-      (!(facts.display || facts.blank) || !!on?.blank) &&
-      (!facts.chapterStart || !!on?.chapter) &&
-      (!facts.partStart || !!on?.part);
+    const opener = facts.chapterStarts.length + facts.partStarts.length > 0;
+    // A plate has no section of its own: it goes with the blanks.
+    const head = facts.blank || (facts.display && !facts.matter.length)
+      ? !!on?.blank
+      : zone === "body"
+      ? facts.chapterStarts.every((id) => headOn(on, "chapters", id)) &&
+        facts.partStarts.every((id) => headOn(on, "parts", id))
+      : titles.matter.length
+      ? titles.matter.every((id) => headOn(on, group, id))
+      : !!on?.[group];
     // Outside the body a head is the book's title or a literal: no chapter
     // title carries into the back matter.
     const titled = head && zone === "body";
@@ -351,8 +373,9 @@
     display: false,
     blank: true,
     empty: true,
-    chapterStart: false,
-    partStart: false,
+    chapterStarts: [],
+    partStarts: [],
+    matter: [],
     chapterTitles: [],
     partTitles: [],
     anchors: [],
@@ -573,6 +596,11 @@
     )?.[1]);
     // Continuation fragments repeat their element's title and lose its id.
     /** @param {string} sel */
+    const ids = (sel) =>
+      [...area.querySelectorAll(sel)].map((el) =>
+        el.id || (/** @type {HTMLElement} */ (el).dataset.id ?? "")
+      );
+    /** @param {string} sel */
     const texts = (sel) =>
       [...area.querySelectorAll(`${sel}:not([data-split-from])`)]
         .map((el) => (el.textContent ?? "").trim());
@@ -583,8 +611,10 @@
       empty: !(area.textContent ?? "").trim() && !area.querySelector("img"),
       // The element itself starts here, titled or not: a continued chapter's
       // fragment (and every rebuilt ancestor) carries data-split-from.
-      chapterStart: !!area.querySelector(".chapter:not([data-split-from])"),
-      partStart: !!area.querySelector(".part:not([data-split-from])"),
+      chapterStarts: ids(".chapter:not([data-split-from])"),
+      partStarts: ids(".part:not([data-split-from])"),
+      // A continued section's fragment keeps its id as data-id.
+      matter: ids(".matter"),
       chapterTitles: texts(".chapter .title"),
       // `>`: a chapter's title inside a part isn't the part's.
       partTitles: texts(".part > .title"),

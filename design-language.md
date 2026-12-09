@@ -462,8 +462,17 @@ toolbar's mode switch (the same control). `role="radiogroup"`, `aria-checked`.
 `switchInput`: a checkbox with `role="switch"`. 1.875 × 1.0625rem pill, `--line`
 off, `--acc` on, a `--paper` knob with a 1px shadow, `--t-fast` slide. Always a
 pill, whatever the corner shape. On means the thing its row names is there:
-Running heads' "Also show on" rows (Chapter starts, Part starts, Blank and
-display, Front matter, Back matter) each give those pages their head.
+Running heads' "Also show on" rows each give those pages their head. A switch
+over a group whose members differ is mixed (`indeterminate`): the knob midway,
+the track `--acc` mixed 45% into `--line`.
+
+Running heads' "Also show on" folds each group (Chapter openers, Part openers,
+Front matter, Back matter) into a `details.heads` whose summary is a row: the
+`chevR` icon (turned 90° open, as More CSS) and the group's name over its count
+("3 of 5", `.from`), the group's switch at the row's end. Its section rows sit
+under the name, past the chevron, title over "Page 12", switch at the end. In
+this section the switch column is `auto` at the end, not the usual 8.5rem label
+column, since chapter titles run long.
 
 ### 6.5 Panel: view heading, section, row
 

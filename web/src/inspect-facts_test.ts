@@ -92,8 +92,12 @@ Deno.test("reasonsFor: dropped furniture explains itself as a ghost", () => {
     "Page number dropped on chapter openings",
   );
   has(
-    facts({ kind: "ghost", furniture: "head", page: page({ display: true }) }),
+    facts({ kind: "ghost", furniture: "folio", page: page({ display: true }) }),
     "Not printed: display page",
+  );
+  has(
+    facts({ kind: "ghost", furniture: "head", page: page({ display: true }) }),
+    "Not printed: switched off for this page",
   );
 });
 

@@ -13,14 +13,19 @@ dropped:
   number to `--folio-opener`, which the generator reads at the override's
   boxes. `pageNumberingConfig` normalises a position equal to the book's to no
   override so both sides agree.
-- **Running head:** body zone only, and not on a display, blank or opener
-  page, unless `running.show` switches the kind on (five switches, all off by
-  default, decided 2026-12-09 when a run-on book lost every other head). One
-  `head` formula in `pageEntry`: every kind the page is must be on. The facts
-  carry `chapterStart` and `partStart` apart; `PageEntry.opener` stays "any
-  start" for the opener folio. The CSS side only emits the boxes (see spec
-  §4.8 for the unnamed `@page :right` a blank needs); `--running-off` and the
-  title variables do the per-page blanking. On a body page a running head that
+- **Running head:** body zone only, and not on an opener, blank or plate, nor
+  in front or back matter, unless `running.show` turns it on: a switch per
+  group (chapters, parts, front, back, blank) and, per group, `except` ids set
+  the other way, so Jake can pick section by section rather than the app
+  deciding which pages count (2026-12-09). Stored by section id, not page, so a
+  switch survives reflow. One `head` formula in `pageEntry`: every section that
+  starts on (or, for matter, covers) the page must be on. The facts carry the
+  ids: `chapterStarts`, `partStarts`, `matter` (a continued fragment's id is
+  its `data-id`); `PageEntry.opener` stays "any start" for the opener folio.
+  The CSS side only emits the boxes for a zone some page of which may show a
+  head (see spec §4.8 for the unnamed `@page :right` a blank needs);
+  `--running-off` and the title variables do the per-page blanking, so a
+  chapter's or part's switch lays nothing out. On a body page a running head that
   shares a margin box with a top folio wins (it is emitted after the folio);
   the panel's hint says so (`folioClash` in `web/src/panel-furniture.ts`).
 - **Numbering:** front matter roman, body arabic from 1, back matter continues

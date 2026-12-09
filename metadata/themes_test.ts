@@ -113,7 +113,7 @@ Deno.test("applyTheme writes the look: elements wholesale, running replaced", ()
     position: "bottom-center",
   });
   // Which pages carry a head is the book's, like every `show`.
-  const show = { "chapter-openers": true };
+  const show = { chapters: true };
   assertEquals(
     applyTheme({ ...BOOK, running: { show } }, "caslon").running,
     { ...look.running, show },

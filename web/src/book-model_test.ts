@@ -20,8 +20,9 @@ const facts = (p: Partial<PageFacts> = {}): PageFacts => ({
   display: false,
   blank: false,
   empty: false,
-  chapterStart: false,
-  partStart: false,
+  chapterStarts: [],
+  partStarts: [],
+  matter: [],
   chapterTitles: [],
   partTitles: [],
   anchors: [],
@@ -58,7 +59,7 @@ Deno.test("turns: one per line, the first page that begins in it", () => {
   m.setLaid(
     "a",
     "a",
-    [page(1, { chapterStart: true }), page(5), page(5), page(9)],
+    [page(1, { chapterStarts: ["c"] }), page(5), page(5), page(9)],
     [],
   );
   assertEquals(m.turns(), [
@@ -72,7 +73,7 @@ Deno.test("turns: one per line, the first page that begins in it", () => {
 
 Deno.test("nextOpener steps past `from` either way, -1 at the ends", () => {
   const m = book([seg("whole", 0)]);
-  const o = { chapterStart: true };
+  const o = { chapterStarts: ["c"] };
   m.setLaid("whole", "whole", [page(1, o), page(3), page(5, o), page(7)], []);
   assertEquals(
     [[0, 1], [2, 1], [3, -1], [2, -1], [0, -1]].map(([from, dir]) =>

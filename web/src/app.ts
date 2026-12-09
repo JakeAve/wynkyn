@@ -601,6 +601,7 @@ function ensureConfigPanel(): Promise<ConfigPanel | null> {
           onPrintCheck: (cb) => printCheckShown = cb,
         },
         isNames: () => isNames,
+        sections: () => treeNodes,
         exportEpub,
         images: {
           list: () => backend.images(book),

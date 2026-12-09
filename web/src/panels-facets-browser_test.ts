@@ -34,7 +34,7 @@ appTest({
       manuscript: (demo) =>
         `${demo}\n${
           "\nThe clocks struck again, and again, all day.\n".repeat(200)
-        }`,
+        }\n{chapter: two}\n{title}\nChapter Two\n\nThe clocks stopped.\n`,
       metadata: (m) => {
         m.numbering!.pages!.position = "bottom-outside";
         m.running = {
@@ -119,8 +119,9 @@ appTest({
     // which has no segment to be laid again.
     await page.locator("#style-nav .ni", { hasText: "Running heads" }).click();
     n = await laidOut(page);
-    await page.getByRole("switch", { name: "Running head: Blank and display" })
-      .click();
+    await page.getByRole("switch", {
+      name: "Running head: Blank pages and plates",
+    }).click();
     n = await laidOut(page, n);
     const blank = await page.evaluate(() =>
       (globalThis as unknown as {
@@ -191,5 +192,31 @@ appTest({
       ),
       0,
     );
+
+    // A chapter's own switch sets it apart from its group's, and neither lays
+    // anything out: only the page map changes.
+    await page.locator("#style-nav .ni", { hasText: "Running heads" }).click();
+    const laidHeads = await laid();
+    const openerHeads = () =>
+      page.evaluate(() =>
+        (globalThis as unknown as {
+          wynkyn: {
+            model(): { map(): Array<{ opener: boolean; head: boolean }> };
+          };
+        }).wynkyn.model().map().filter((e) => e.opener).map((e) => e.head)
+      );
+    await page.getByRole("switch", { name: "Running head: Chapter openers" })
+      .click();
+    await eventually(async () =>
+      assertEquals(await openerHeads(), [true, true])
+    );
+    await page.locator("details.heads summary", { hasText: "Chapter openers" })
+      .click();
+    await page.getByRole("switch", { name: "Running head: Chapter One" })
+      .click();
+    await eventually(async () =>
+      assertEquals(await openerHeads(), [false, true])
+    );
+    assertEquals(await laid(), laidHeads);
   },
 });

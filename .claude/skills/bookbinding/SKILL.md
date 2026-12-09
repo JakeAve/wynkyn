@@ -85,10 +85,11 @@ each signature's centre recto, wherever imposition put it. Everything stays
 - Folio hidden on display pages and blanks; shown on openers unless
   `numbering.pages.openers` drops it (`show: false`) or moves it (`position`,
   Chicago's drop folio at the foot of the page).
-- Running head on body pages, not on a display, blank or opener page, nor in
-  front or back matter, unless `running.show` switches that kind of page on
-  (spec §4.8). A run-on book (chapters `break-before: auto`) has an opener on
-  most pages, so it wants `chapter-openers` on.
+- Running head on body pages, not on a chapter or part opener, a blank or
+  plate, nor in front or back matter, unless `running.show` switches that group
+  on or lists the section as an exception to it (spec §4.8). A run-on book
+  (chapters `break-before: auto`) has an opener on most pages, so it wants
+  `chapters` on.
 - Front matter counts in roman, the body restarts in arabic, back matter
   continues the body count. A `{ref}` or contents entry uses the page's number
   whether or not its folio is printed.

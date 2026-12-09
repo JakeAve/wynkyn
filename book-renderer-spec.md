@@ -1638,16 +1638,21 @@ style, figures) and its `color` reach each margin box, and the entry's own keys
 override them. The configuration panel offers the same font picker as the Styles
 panel on each running entry (§7.5).
 
-**`show`** (on `running`) — which of the pages that drop a running head keep it,
-each `true` or unset (unset is off): `"chapter-openers"` (a page holding the
-start of a chapter), `"part-openers"` (of a part), `"blank-and-display"` (blank
-padding pages and display matter), `"front-matter"` and `"back-matter"`. A page
-that is two of these kinds shows its head only when both are on: a part opener
-that also starts a chapter needs both opener switches, a display page in the
-front matter needs `blank-and-display` and `front-matter`. A book whose chapters
-run on (`break-before: auto`) holds a chapter start on most pages, so it wants
-`"chapter-openers": true`. Edited as the switches under "Also show on" in the
-Running heads part (§7.5). A theme leaves `show` as it is (§4.13).
+**`show`** (on `running`) — which of the pages that drop a running head keep it.
+A switch per group, each `true` or unset (unset is off): `chapters` (the page a
+chapter starts on), `parts` (a part's), `front` and `back` (every page of the
+front or back matter, display matter included), and `blank` (blank padding pages
+and plates, which belong to no section). Under `except`, per group, the ids of
+sections set the other way from their group's switch: a chapter's or part's
+slug, a matter section's id (`matter-<type>[-<label>]`, as the renderer gives
+it). So `{ "front": true, "except": { "front": ["matter-half-title"] } }` gives
+every front matter page its head but the half title's. A page holding the start
+of two sections (a part opener that starts a chapter, a run-on chapter starting
+below the last one's end) shows its head only when every one of them is on; a
+page of a matter section's notes alone follows that section. A book whose
+chapters run on (`break-before: auto`) holds a chapter start on most pages, so
+it wants `"chapters": true`. Edited under "Also show on" in the Running heads
+part (§7.5). A theme leaves `show` as it is (§4.13).
 
 **`gap`** (on `running`, default `4mm`) — the clear space between a head and the
 text block, whatever the head's size: to its baseline above the text block, to
@@ -1692,24 +1697,24 @@ with only a centre or only side boxes keep Paged.js's layout. A head that still
 runs to a second line is a page-map warning (§5.4).
 
 Running entries apply to body pages (`@page body:right` / `@page body:left`),
-and to the pages `show` switches on: `@page front:*` and `@page back:*` for the
-matter, and for blank and display pages `@page display:*` and an unnamed
-`@page :right` / `@page :left`, since Paged.js gives a blank padding page no
-named page and reads only one pseudo-class (`:blank:left` is `:left`). Front and
-back matter switched off then get
-`@page front|back { @<area> { content:
-none } }`, outranking the unnamed rule,
-except over a zone's own centred folio box, which the same selector would hide.
-With every switch off, front and back matter keep their folios (§4.7) but carry
-no running head, display matter carries neither, and heads are also omitted on
-chapter and part openers (the folio stays unless `numbering.pages.openers` drops
-or moves it, §4.7) and on blank padding pages (which also lose their folio).
-Whether a page carries its head is the page map's `head`: the CSS only makes the
-boxes, and the page map blanks them through `--running-off` and the title
-variables wherever `head` is false. `page-number` entries are folios and follow
-§4.7 instead. The page map leaves the title variables empty outside the body, so
-a head can't carry the final chapter's title into the back matter: there a head
-is the book's title or a literal.
+and to the pages of a group `show` may give a head (its switch, or an exception
+to it): `@page front:*` and `@page back:*` for the matter, `@page display:*`
+when either may or blanks are on, and for blanks an unnamed `@page :right` /
+`@page :left`, since Paged.js gives a blank padding page no named page and reads
+only one pseudo-class (`:blank:left` is `:left`). Front and back matter with no
+head anywhere then get `@page front|back { @<area> { content:
+none } }`,
+outranking the unnamed rule, except over a zone's own centred folio box, which
+the same selector would hide. With every switch off, front and back matter keep
+their folios (§4.7) but carry no running head, display matter carries neither,
+and heads are also omitted on chapter and part openers (the folio stays unless
+`numbering.pages.openers` drops or moves it, §4.7) and on blank padding pages
+(which also lose their folio). Whether a page carries its head is the page map's
+`head`: the CSS only makes the boxes, and the page map blanks them through
+`--running-off` and the title variables wherever `head` is false. `page-number`
+entries are folios and follow §4.7 instead. The page map leaves the title
+variables empty outside the body, so a head can't carry the final chapter's
+title into the back matter: there a head is the book's title or a literal.
 
 ### 4.9 Section: `notes`
 
@@ -2475,8 +2480,15 @@ Includes:
 - Chapter/part numbering style, prefix/suffix, show/hide
 - Running header/footer entries per margin box, odd/even
 - Which pages also carry the running head (`running.show`, §4.8): "Also show on"
-  with a switch each for Chapter starts, Part starts, Blank and display, Front
-  matter and Back matter
+  lists the book's sections in groups, Chapter openers, Part openers, Front
+  matter and Back matter (a group only when the book has one), each folded under
+  a row with the group's switch and how many of its sections are on ("3 of 5").
+  Unfolded, a row per section: its title (an untitled chapter or part is
+  "Chapter 2", "Part 1"), the page it starts on ("Page 12", "–" until laid out)
+  and its switch. The group's switch shows mixed (half lit, knob midway) when
+  its sections differ; flipping it sets every section and clears the exceptions.
+  A last row, Blank pages and plates, has one switch. Switching a chapter or
+  part lays nothing out, only renumbers.
 - Note placement: footnotes vs. endnotes (§4.9)
 - Undo for style edits (the toolbar's Undo and Redo, §7.1): in Style and Publish
   they take back the session's style edits one at a time, a theme's Replace
