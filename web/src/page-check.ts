@@ -27,7 +27,8 @@ const tick = () =>
   });
 
 export interface PageCheck {
-  /** Checks every owed page; false when cancelled before the end. */
+  /** Checks every owed page; false when cancelled before the end, or with
+   * no pages on screen yet. */
   run(): Promise<boolean>;
   cancel(): void;
 }
@@ -48,7 +49,7 @@ export function installPageCheck(deps: {
       const me = ++runs;
       const live = () => me === runs;
       const src = deps.source();
-      if (!src) return true;
+      if (!src) return false;
       // Margin boxes measure in the book's faces.
       await Promise.all([
         fontSheets(),

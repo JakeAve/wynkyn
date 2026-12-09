@@ -59,9 +59,6 @@ export interface BookPageMapApi {
 }
 declare const BookPageMap: BookPageMapApi;
 
-/** The pages on screen, not a render being staged beside them. */
-export const LIVE_PAGE = ":scope > :not(.preview-stage) .pagedjs_page";
-
 /** What the pages on screen are built from (preview.ts's `onScreen`). */
 export interface ViewSource {
   scope: string;
@@ -93,8 +90,6 @@ export interface PreviewView {
   pageSize(): { width: number; height: number } | null;
   /** One slot per `model.slots()`, the reader's page kept in place. */
   sync(model: BookModel, source: ViewSource): void;
-  /** Fills `segment`'s slots again: its stored rows changed. */
-  refill(segment: string): void;
   /** A filled page's margin, ornament and image checks, its images decoded;
    * called on every fill, with [] when it has none. */
   onProblems(cb: (index: number, problems: PageProblem[]) => void): void;
@@ -229,8 +224,18 @@ function makeView(container: HTMLElement): PreviewView {
     // pages' data-line move with it.
     return seg ? `${seg.key}\x1f${seg.line}\x1f${slot.page}` : "\x1fmissing";
   };
-  const idOf = (slot: Slot) =>
-    slot.segment === null ? "" : `${slot.segment}\x1f${slot.page}`;
+  // A blank is named by the page before it (after it, at the start) and its
+  // distance, so a landing keeps it on screen like any page.
+  const idsOf = (list: Slot[]): string[] => {
+    const id = (s: Slot) => `${s.segment}\x1f${s.page}`;
+    let last = -1;
+    return list.map((s, i) => {
+      if (s.segment !== null) return id(list[last = i]!);
+      if (last >= 0) return `${id(list[last]!)}\x1f+${i - last}`;
+      const next = list.findIndex((x, j) => j > i && x.segment !== null);
+      return next < 0 ? `\x1f${i}` : `${id(list[next]!)}\x1f-${next - i}`;
+    });
+  };
 
   // The slots to keep filled: SCREENS of rows each side of the viewport, in
   // zoomed px. None while the pane is hidden.
@@ -465,13 +470,12 @@ function makeView(container: HTMLElement): PreviewView {
       // Old slots by segment and page; by index when none is still there (a
       // book laid out whole for the first time, or no longer).
       const next = model.slots();
-      const newIndex = new Map(next.map((x, i) => [idOf(x), i]));
-      const ids = b === box ? slots.map(idOf) : [];
-      const oldIds = ids.some((id) => id && newIndex.has(id)) ? ids : null;
+      const newIndex = new Map(idsOf(next).map((id, i) => [id, i]));
+      const ids = b === box ? idsOf(slots) : [];
+      const oldIds = ids.some((id) => newIndex.has(id)) ? ids : null;
       const moved = (i: number) => {
         if (!oldIds) return i < next.length ? i : -1;
-        const id = oldIds[i];
-        return id ? newIndex.get(id) ?? -1 : -1;
+        return newIndex.get(oldIds[i]!) ?? -1;
       };
       // A page filled for a slot stays on screen at its new place until its
       // fill replaces it, so a landing never flashes skeletons in view.
@@ -527,17 +531,6 @@ function makeView(container: HTMLElement): PreviewView {
         s.ornaments && BookPageMap.loadOrnaments(s.ornaments).catch(() => {}),
       ]);
       resized.observe(b);
-      schedule();
-    },
-    refill(segment) {
-      epoch++;
-      slots.forEach((s, i) => {
-        if (s.segment === segment && done.has(i)) done.set(i, "");
-      });
-      // A page kept for its row would be refilled from the element itself.
-      for (const el of box?.children ?? []) {
-        if (isPage(el) && el.dataset.segment === segment) rowOfEl.delete(el);
-      }
       schedule();
     },
     onProblems(cb) {

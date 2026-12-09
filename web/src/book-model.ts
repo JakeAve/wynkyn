@@ -189,7 +189,10 @@ export class BookModel {
     // ponytail: a blank page's checks are dropped; its ornaments are the
     // book's, checked on the pages beside it.
     if (slot?.segment == null) return;
-    this.segment(slot.segment)!.checked.set(slot.page, {
+    const s = this.segment(slot.segment)!;
+    // Its slots still show the old key's pages.
+    if (s.pending) return;
+    s.checked.set(slot.page, {
       as: checkKey(slot.entry, furniture),
       problems,
     });

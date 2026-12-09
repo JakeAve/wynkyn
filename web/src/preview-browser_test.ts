@@ -633,5 +633,21 @@ appTest({
     );
     const { model, dom } = await parity(page);
     assertEquals(model, dom, "the model describes the book laid out whole");
+
+    // Each whole render's pages replace the last one's on screen.
+    let n = await laidOut(page);
+    for (const word of ["edited", "again"]) {
+      await page.locator("#editor .cm-content").click();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type(` ${word}`);
+      await dimmed(page);
+      n = await laidOut(page, n);
+      await until(
+        async () =>
+          await page.locator("#preview .pagedjs_page", { hasText: word })
+            .count() > 0,
+        `"${word}" on screen`,
+      );
+    }
   },
 });

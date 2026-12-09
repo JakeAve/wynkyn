@@ -30,6 +30,7 @@ import {
   memoryStore,
   type PageStore,
   type SegmentRow,
+  spliced,
   type Write,
 } from "./page-store.ts";
 import { exposeModel, measure } from "./perf.ts";
@@ -90,10 +91,11 @@ export function bookModel(): BookModel {
 }
 exposeModel({ model: bookModel, view: () => previewView() });
 
-// A book laid out as one flow is one segment of the model.
-const WHOLE_KEY = "whole";
+// A book laid out as one flow is one segment of the model, under a key of
+// its own per render: the view refills it and its checks are owed again.
+let wholeRuns = 0;
 const WHOLE_SEGMENT: Omit<Segment, "line"> = {
-  id: WHOLE_KEY,
+  id: "whole",
   html: "",
   opens: "page",
   reads: [],
@@ -168,6 +170,14 @@ async function readSegment(
   key: string,
 ): Promise<CachedRows | null> {
   await saving;
+  const w = fresh.get(key);
+  if (w && !w.splice) return { row: w.row, pages: w.pages };
+  if (w?.splice) {
+    const { from, restart, end, shift } = w.splice;
+    const old = await readSegment(store, from);
+    return old &&
+      { row: w.row, pages: spliced(old.pages, restart, end, w.pages, shift) };
+  }
   const row = await store.segment(key);
   const pages = row && await store.pages(key);
   return pages ? { row, pages } : null;
@@ -196,12 +206,20 @@ let onScreen: {
 } | null = null;
 
 // The rows landings made whose save is still queued, by key: a fill reads
-// them here rather than wait for IndexedDB.
+// them here rather than wait for IndexedDB. A failed save (storage full or
+// blocked) leaves them here, so fills and print still find them.
+// ponytail: failed rows stay until reload; drop the ones no render names if
+// a session without storage grows too big.
 const fresh = new Map<string, Write>();
-function saveRows(writes: Write[], work: () => Promise<unknown>): void {
+let saveFailed = false;
+function saveRows(writes: Write[], work: () => Promise<boolean>): void {
   for (const w of writes) fresh.set(w.key, w);
   save(async () => {
-    await work();
+    if (!await work()) {
+      if (!saveFailed) console.warn("preview: pages not saved to the cache");
+      saveFailed = true;
+      return;
+    }
     for (const w of writes) if (fresh.get(w.key) === w) fresh.delete(w.key);
   });
 }
@@ -974,8 +992,9 @@ async function runRender(
         // Never throws, and the render shouldn't wait on it.
         saveRows(writes, async () => {
           const from = performance.now();
-          await store.write(writes, { id: cacheKey, render });
+          const ok = await store.write(writes, { id: cacheKey, render });
           measure("preview: save to cache", from, `${writes.length} segments`);
+          return ok;
         });
       }
       view.sync(model, viewSource()!);
@@ -1073,9 +1092,10 @@ async function runRender(
       // ponytail: the book's pages held in memory; store them per page if a
       // whole-book flow grows too big for that.
       const one: Segment = { ...WHOLE_SEGMENT, line: 0 };
+      const key = `whole\x1f${++wholeRuns}`;
       const rows = memoryStore();
       void rows.write([{
-        key: WHOLE_KEY,
+        key,
         row: { pages: whole.pages.map(infoOf), problems: whole.problems },
         pages: whole.pages.map((p) => p.html),
       }]);
@@ -1085,18 +1105,18 @@ async function runRender(
         pageTemplate: null,
         numbering: update.pageNumbering,
         ornaments,
-        segments: [{ ...one, key: WHOLE_KEY }],
+        segments: [{ ...one, key }],
         imageUrl: (n) => update.imageUrls[n] ?? "",
       };
       model.setBook(
         [one],
-        new Map([[one, WHOLE_KEY]]),
+        new Map([[one, key]]),
         sh,
         update.pageNumbering,
       );
       model.setLaid(
-        WHOLE_KEY,
-        WHOLE_KEY,
+        one.id,
+        key,
         whole.pages.map(infoOf),
         whole.problems,
       );

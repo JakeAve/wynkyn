@@ -179,3 +179,14 @@ Deno.test("a checked page's problems follow its slot and go with its key", () =>
   m.setBook([a, b], new Map([[a, "a2"], [b, "b2"]]), "g1", numbering);
   assertEquals(paged(), []);
 });
+
+Deno.test("a pending segment's old pages are not checked under its new key", () => {
+  const a = seg("a", 1);
+  const m = book([a]);
+  m.setLaid("a", "a", [page(1)], []);
+  m.setBook([a], new Map([[a, "a2"]]), "g2", numbering);
+  m.setChecked(0, [{ page: 1, message: "low dpi" }], "f");
+  m.setLaid("a", "a2", [page(1)], []);
+  assertEquals(m.unchecked("f"), [0]);
+  assertEquals(m.problems().filter((p) => p.page !== null), []);
+});

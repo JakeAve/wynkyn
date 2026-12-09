@@ -38,8 +38,8 @@ export interface PageStore {
    * the segment is missing. */
   pages(key: string, from?: number, to?: number): Promise<string[] | null>;
   /** Writes the rows in order, then `manifest` as saveManifest would, all
-   * or nothing. */
-  write(writes: Write[], manifest?: Manifest): Promise<void>;
+   * or nothing; false when nothing was written. */
+  write(writes: Write[], manifest?: Manifest): Promise<boolean>;
   /** The manifest and every row it names; null when any is missing. */
   restore(id: string): Promise<Restored | null>;
   /** Saves the manifest; when it names other keys than before, sweeps rows no
@@ -70,7 +70,7 @@ const named = (books: CachedRender[]) =>
     books.flatMap((b) => [...b.segments.map((x) => x.key), ...b.kept ?? []]),
   );
 
-function spliced(
+export function spliced(
   old: string[],
   restart: number,
   end: number,
@@ -109,8 +109,8 @@ export function memoryStore(): PageStore {
         });
       }
       return manifest
-        ? this.saveManifest(manifest.id, manifest.render)
-        : Promise.resolve();
+        ? this.saveManifest(manifest.id, manifest.render).then(() => true)
+        : Promise.resolve(true);
     },
     restore(id) {
       const render = books.get(id);
@@ -268,11 +268,11 @@ export function idbStore(): PageStore | null {
       });
     },
     async write(writes, manifest) {
-      await transact("readwrite", (s) => {
+      return await transact("readwrite", (s) => {
         for (const w of writes) idbWrite(s, w);
         if (manifest) idbSaveManifest(s, manifest);
-        return () => {};
-      });
+        return () => true;
+      }) ?? false;
     },
     async restore(id) {
       return await transact("readonly", (s) => {

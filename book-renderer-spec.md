@@ -2567,6 +2567,12 @@ background tab. An update that arrives mid-render abandons that render and
 starts its own, so a run of edits costs one render after the last, not one per
 edit.
 
+Only the pages near the view are in the document; the rest wait in the cache and
+are set as the reader scrolls toward them, and a page seen before it is set
+shows as a skeleton of its size. A page's margin, ornament and image checks run
+as it is set, so the page problems are complete only after Publish's check has
+set every page once (§7.7).
+
 An illustration whose image is missing shows its placeholder (§4.10 item 8). In
 Write, a click on it moves the editor's cursor to its line, as any page click
 does, then opens the file picker; a file dropped on it is taken too. Either way

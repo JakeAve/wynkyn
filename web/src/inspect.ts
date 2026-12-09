@@ -465,7 +465,7 @@ export function installInspect(deps: {
       : [...anchor.querySelectorAll(sel)].indexOf(t.el);
     if (t.el !== anchor && idx < 0) return;
     const pages = livePages();
-    const pageIdx = Number(t.page.getAttribute("data-page-number")) - 1;
+    const at = t.page.getAttribute("data-page");
     const found = [...container.querySelectorAll(`[data-line="${line}"]`)]
       .map((a) => idx < 0 ? a : a.querySelectorAll(sel)[idx])
       .filter((el): el is Element =>
@@ -474,7 +474,7 @@ export function installInspect(deps: {
       );
     const el =
       found.find((el) =>
-        pages.indexOf(el.closest(".pagedjs_page")!) === pageIdx
+        el.closest(".pagedjs_page")!.getAttribute("data-page") === at
       ) ?? found[0];
     const page = el?.closest(".pagedjs_page");
     if (el && page) pinned = { ...t, el, page };
