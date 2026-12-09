@@ -1022,7 +1022,18 @@ async function runRender(
     };
     const told = () => {
       if (!queue.length) requeue();
-      landingHeard({ settled: settled(model, !queue.length) });
+      const done = settled(model, !queue.length);
+      // Contents and {ref} numbers were written from the seed their segment
+      // was laid under (spec §7.6). Once a change: the attribute is an
+      // ancestor of every page.
+      const moving = !done &&
+        update.segments.some((s) =>
+          s.reads.length && keyOf(update, s, cur) !== keys.get(s)
+        );
+      if (moving !== "seedMoving" in container.dataset) {
+        container.toggleAttribute("data-seed-moving", moving);
+      }
+      landingHeard({ settled: done });
     };
     const work = async () => {
       if (!queue.length) {
@@ -1075,6 +1086,7 @@ async function runRender(
     } catch (err) {
       sweepGenerations();
       stage.remove();
+      delete container.dataset.seedMoving;
       if (err === CANCELLED) {
         measure(
           "preview",
@@ -1089,6 +1101,7 @@ async function runRender(
     }
     stage.remove();
     if (whole) {
+      delete container.dataset.seedMoving;
       // Its sheets hold rules for this run's elements: a generation of its
       // own.
       const run = ++wholeRuns;

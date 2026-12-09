@@ -14,6 +14,7 @@ import type {
   Segment,
 } from "../../renderer/page-map-types.ts";
 import type { BookModel, Slot } from "./book-model.ts";
+import { type Standing, standing } from "./landing.ts";
 import type { OrnamentConfig } from "./layout-protocol.ts";
 import type { CachedRender } from "./preview-cache.ts";
 import { shiftLines, untokenImages } from "./preview-cache.ts";
@@ -177,6 +178,7 @@ function makeView(container: HTMLElement): PreviewView {
 
   // Set by sync: the box it built, and per slot where its page comes from.
   let src: ViewSource | null = null;
+  let book: BookModel | null = null;
   let box: HTMLElement | null = null;
   let slots: Slot[] = [];
   let firstSegment: string | null = null;
@@ -257,6 +259,17 @@ function makeView(container: HTMLElement): PreviewView {
       lo: pagesOfRow(rows.first).first,
       hi: Math.min(all.length - 1, pagesOfRow(rows.last).last),
     };
+  };
+
+  // No mark on a blank or display page: it shows no furniture.
+  const standingOf = (i: number): Standing | undefined => {
+    const e = slots[i]?.entry;
+    return !book || !e || e.blank || e.display ? undefined : standing(book, i);
+  };
+  const setStanding = (el: HTMLElement, st: Standing | undefined) => {
+    if (el.dataset.standing === st) return;
+    if (st) el.dataset.standing = st;
+    else delete el.dataset.standing;
   };
 
   const reset = () => {
@@ -360,15 +373,30 @@ function makeView(container: HTMLElement): PreviewView {
     const opens = slot.page === 0 && seg && seg.id !== firstSegment
       ? seg.opens
       : undefined;
-    const as = `${JSON.stringify(slot.entry)}\x1f${opens}\x1f${optsSig}`;
+    const st = standingOf(i);
+    // An earlier chapter never laid: the number would be a guess (spec §7.6).
+    const unknown = st === "unknown";
+    const as = `${
+      JSON.stringify(slot.entry)
+    }\x1f${opens}\x1f${optsSig}\x1f${unknown}`;
     if (filledAs.get(el) !== as) {
       if (s.pageTemplate === null) {
         if (s.ornaments) BookPageMap.setOrnaments(el, s.ornaments);
       } else {
-        BookPageMap.fillPage(el, slot.entry, s.numbering, s.ornaments, opens);
+        const entry = unknown
+          ? {
+            ...slot.entry,
+            folioText: slot.entry.folioText && "–",
+            chapterTitle: "",
+            partTitle: "",
+            head: false,
+          }
+          : slot.entry;
+        BookPageMap.fillPage(el, entry, s.numbering, s.ornaments, opens);
       }
       filledAs.set(el, as);
     }
+    setStanding(el, st);
     // Landed: onFill marks it again if an edit since still dims it.
     delete el.dataset.stale;
     for (const cb of fillCbs) cb(i, el);
@@ -500,6 +528,7 @@ function makeView(container: HTMLElement): PreviewView {
       const was = sigs;
       epoch++;
       src = s;
+      book = model;
       box = b;
       slots = next;
       optsSig = sig;
@@ -520,9 +549,17 @@ function makeView(container: HTMLElement): PreviewView {
         (el as HTMLElement).dataset.page = String(i + 1);
         // Now, not at its fill: its old generation's sheets may go this turn.
         (el as HTMLElement).dataset.gen = gens[i]!;
+        const st = standingOf(i);
+        // A dash goes or comes only with a fill.
+        const dash = ((el as HTMLElement).dataset.standing === "unknown") !==
+          (st === "unknown");
+        setStanding(el as HTMLElement, st);
         // Unchanged where it was: nothing to fill.
         const from = old.indexOf(el);
-        if (same && filled.get(from) === was[from] && was[from] === sigs[i]) {
+        if (
+          !dash && same && filled.get(from) === was[from] &&
+          was[from] === sigs[i]
+        ) {
           done.set(i, sigs[i]!);
         } else done.set(i, "");
         return el;

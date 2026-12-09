@@ -1765,6 +1765,14 @@ body.typing #editor .pane-head {
   filter: blur(1px);
   transition: opacity .2s;
 }
+/* Provisional (spec §7.6): a page's folio and running head while a chapter
+   before it is laid again, and contents and {ref} numbers while the page
+   numbers they print have moved. Body text never dims; a dimmed page
+   (above) is not dimmed twice. */
+#preview:not([data-stale]) .pagedjs_page[data-standing="provisional"]:not([data-stale]) .pagedjs_margin-content,
+#preview[data-seed-moving]:not([data-stale]) .pagedjs_page:not([data-stale]) :is(.toc a.page, a.ref) {
+  opacity: .32;
+}
 /* A render is laid out here and landed among the live pages (preview.ts).
    Out of sight, and clipped at no height so it adds nothing to the pane's
    scroll extent: its pages are in lay order, not the book's, and would show

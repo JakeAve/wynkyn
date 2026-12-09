@@ -90,6 +90,10 @@ talk; the UI shows the names, not the nouns.
   640 of 1,780" with "You can print when every page has been checked.", then,
   with problems, "2 pages to check before you print." and "Show page 412" in
   the pages' footer. Problems never disable Print; the binder decides.
+- A number that may still change says so: while the chapters before a page
+  are laid again its folio and running head dim; opened mid-book before they
+  were ever laid, its folio is "–" and its running head is blank. The text
+  itself never dims for this.
 - Don't copy Vellum or Atticus; they only toggle things on and off. The
   differentiators here are typographic control (TOC leaders, numbering styles,
   furniture placement) presented in plain words.

@@ -146,6 +146,12 @@ The pages stay paper in both themes, so their marks use fixed values.
   them in `--fs-xs` `--skeleton-ink` on a `--stock` chip (`--r`), `aria-label`
   "page 412, not set yet". CSS on the empty slot only (`.preview-slot`,
   `app.css`); its page replaces it once filled.
+- Provisional numbers (spec §7.6): while a chapter before a page is laid again,
+  the page's folio and running head show at 32% opacity, nothing else; while the
+  page numbers they print have moved, so do the contents' and `{ref}` numbers,
+  never their page. A page dimmed as stale is not dimmed again, and a blank or
+  display page carries no mark. On a cold open, a page whose earlier chapters
+  were never laid shows "–" for its folio and no running head.
 - `--sheet-*`: the imposed sheet in Print (paper, edge, slot, blank, ink),
   unchanged. The drawing shows the sheet as it prints: page outlines for the
   printed pages, and lines only for binding marks that will print, in

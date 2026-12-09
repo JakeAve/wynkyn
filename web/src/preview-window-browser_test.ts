@@ -4,13 +4,8 @@
 // far page's problem is found by Publish's check before Print is enabled.
 import { assert, assertAlmostEquals, assertEquals } from "@std/assert";
 import type { Page } from "playwright";
-import {
-  appTest,
-  book,
-  openApp,
-  pageCount,
-  showPage,
-} from "../../testing/app.ts";
+import { appTest, book, pageCount, showPage } from "../../testing/app.ts";
+import { newPage } from "../../testing/chrome.ts";
 import { laidOut } from "../../testing/wait.ts";
 
 // A 1×1 PNG: set at a page's width it prints far below 200 dpi.
@@ -67,9 +62,36 @@ appTest({
     // (book-service.ts IMAGE_HOLD_MS) that would land as a stray layout
     // mid-test; the manuscript's write takes it with it.
     await b.write("manuscript.md", manuscript());
-    // Style: Write's preview follows the cursor after each landing.
-    const page = await openApp(b, "&mode=style&view=chapter");
+    // Style: Write's preview follows the cursor after each landing. A cold
+    // open at chapter 30 lands it before the chapters ahead of it, so its
+    // page numbers are not known yet.
+    const page = await newPage();
+    await page.addInitScript(() => {
+      const seen = new Set<string>();
+      Object.assign(globalThis, { standings: seen });
+      new MutationObserver((ms) => {
+        for (const m of ms) {
+          const el = m.target as HTMLElement;
+          if (el.dataset.segment !== "c30") continue;
+          seen.add(
+            `${el.dataset.standing} ${el.style.getPropertyValue("--folio")}`,
+          );
+        }
+      }).observe(document, {
+        subtree: true,
+        attributeFilter: ["data-standing"],
+      });
+    });
+    await page.goto(b.url("&mode=style&view=chapter#line=178"));
     let n = await laidOut(page);
+    assert(
+      await page.evaluate(() =>
+        (globalThis as unknown as { standings: Set<string> }).standings
+          .has('unknown "–"')
+      ),
+      "chapter 30 is unnumbered until the chapters before it are laid",
+    );
+
     const total = await pageCount(page);
     const mounted = await page.evaluate(
       () =>
@@ -143,7 +165,13 @@ appTest({
           at + 1
         }"]`,
       )!.dataset.segment!;
-      type Rec = { dim: boolean; sharp: boolean; one: boolean; n: number };
+      type Rec = {
+        dim: boolean;
+        sharp: boolean;
+        one: boolean;
+        n: number;
+        standing?: string;
+      };
       const recs: Rec[] = [];
       Object.assign(globalThis, { recs });
       const model = (globalThis as unknown as {
@@ -162,11 +190,12 @@ appTest({
             !mine.some((p) => p.hasAttribute("data-stale")),
           one: model.segment("c1")!.pending,
           n: Number(pane.dataset.layouts),
+          standing: (mine[0] as HTMLElement | undefined)?.dataset.standing,
         });
       }).observe(pane, {
         subtree: true,
         childList: true,
-        attributeFilter: ["data-stale", "data-layouts"],
+        attributeFilter: ["data-stale", "data-layouts", "data-standing"],
       });
       return id;
     });
@@ -178,7 +207,15 @@ appTest({
     n = await laidOut(page, n);
     const recs = await page.evaluate(() =>
       (globalThis as unknown as {
-        recs: Array<{ dim: boolean; sharp: boolean; one: boolean; n: number }>;
+        recs: Array<
+          {
+            dim: boolean;
+            sharp: boolean;
+            one: boolean;
+            n: number;
+            standing?: string;
+          }
+        >;
       }).recs
     );
     const dim = recs.findIndex((r) => r.dim);
@@ -188,6 +225,12 @@ appTest({
     assert(sharp >= 0 && recs[sharp]!.one, "centre landed before chapter 1");
     assert(counted > sharp, "counted after the centre landed");
     assert(!recs[counted]!.one, "counted only once chapter 1 is laid again");
+    assertEquals(
+      recs[sharp]!.standing,
+      "provisional",
+      "its numbers wait on chapter 1",
+    );
+    assertEquals(recs[counted]!.standing, "exact", "and hold once it is laid");
 
     // Publish: Print waits for every page to be checked, then the far page's
     // problem is listed.
