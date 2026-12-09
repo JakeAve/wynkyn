@@ -375,7 +375,7 @@ export async function epubBytes(
   }
   const epub = buildEpub({
     html: b.html,
-    css: b.baseCss + b.domCss,
+    css: b.baseCss + b.domCss + b.paintCss,
     title: b.bookTitle,
     author: frontText(doc, "author"),
     language: m.language ?? m.ebook?.language ?? "en",
