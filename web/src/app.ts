@@ -1213,19 +1213,21 @@ async function main(): Promise<void> {
     }, 500);
   };
   // Everything that reads the pages, once a layout is on screen.
-  const afterLayout = (scroll = true) => {
+  const afterLayout = (scroll = true, follow = true) => {
     const t0 = performance.now();
     refreshPageIndicator();
     configPanel?.pagesChanged();
-    followCursor(cursorLine, scroll);
+    if (follow) followCursor(cursorLine, scroll);
     textView.refresh();
     measure("preview: after layout", t0, undefined, 16);
   };
   // The settled one is paint's, once its problems are known.
   // Only the cursor's own chapter scrolls to it: the reader may have
   // scrolled elsewhere while the rest are laid.
+  // Another chapter changes nothing followCursor reads (fills re-mark the
+  // outline), and it splits the whole manuscript: ~5 ms a landing.
   onLanding(({ settled, cursor }) => {
-    if (!settled) afterLayout(cursor);
+    if (!settled) afterLayout(cursor, cursor);
   });
   // A painted layout is the buffer's only while the buffer is the text it
   // was built from (`version`): a late push of an older version, or edits

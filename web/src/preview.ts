@@ -202,12 +202,13 @@ export function dropCachedRender(id: string): Promise<unknown> {
   return saving;
 }
 
-// A segment's rows, or null when any is missing.
+// A segment's rows, or null when any is missing. Not behind the queued
+// saves: a row still being written is in `fresh`, and rows are named by their
+// content, so one read early is the same row, or gone (a miss).
 async function readSegment(
   store: PageStore,
   key: string,
 ): Promise<CachedRows | null> {
-  await saving;
   const w = fresh.get(key);
   if (w && !w.splice) return { row: w.row, pages: w.pages };
   if (w?.splice) {

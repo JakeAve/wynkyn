@@ -1817,6 +1817,8 @@ body.typing #editor .pane-head {
   position: relative;
   width: var(--pagedjs-width);
   height: var(--pagedjs-height);
+  /* Off screen, a sync's restyle skips the skeleton: ~1,900 slots. */
+  content-visibility: auto;
   margin-bottom: 16px;
   background: var(--stock);
   box-shadow: var(--page-shadow);
