@@ -3,7 +3,7 @@
 // folder and booting a server, and an outside edit is a store write the
 // server hears at once, with no FSEvents to arrive late or twice. Only
 // server/live-sync-browser_test.ts is about the disk, and keeps it.
-import { type Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import { startServer } from "../server/dev-server.ts";
 import type { Metadata } from "../metadata/types.ts";
 import { memoryStore } from "./memory-store.ts";
@@ -87,4 +87,39 @@ export async function openApp(b: TestBook, query = ""): Promise<Page> {
   await page.goto(b.url(query));
   await laidOut(page);
   return page;
+}
+
+// The app's test hooks (web/src/perf.ts).
+type Hooks = {
+  wynkyn: {
+    model(): { pageCount(): number };
+    view(): {
+      scrollToPage(index: number, where: "center"): void;
+      settled(): Promise<void>;
+    };
+  };
+};
+
+/** The book's page count, from the model: pages out of view are not in the
+ * DOM. */
+export async function pageCount(page: Page): Promise<number> {
+  return await page.evaluate(() =>
+    (globalThis as unknown as Hooks).wynkyn.model().pageCount()
+  );
+}
+
+/** Page `n` (from 1) scrolled to the middle of the preview and filled for
+ * its place now: a kept page carries `data-filled` until its refill, so the
+ * attribute alone is not enough. */
+export async function showPage(page: Page, n: number): Promise<Locator> {
+  await page.evaluate(async (n) => {
+    const view = (globalThis as unknown as Hooks).wynkyn.view();
+    view.scrollToPage(n - 1, "center");
+    await view.settled();
+  }, n);
+  const el = page.locator(
+    `#preview > :not(.preview-stage) .pagedjs_pages > [data-page="${n}"][data-filled]`,
+  );
+  await el.waitFor();
+  return el;
 }

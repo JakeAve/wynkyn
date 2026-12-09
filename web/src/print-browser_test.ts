@@ -7,7 +7,7 @@ import { PDFDocument } from "pdf-lib";
 import { impose, sidesFor } from "../../server/imposition.ts";
 import { marksFor } from "../../server/marks.ts";
 import { resolveMarks, resolvePageSetup } from "../../metadata/page-setup.ts";
-import { appTest, book } from "../../testing/app.ts";
+import { appTest, book, pageCount, showPage } from "../../testing/app.ts";
 import { newPage } from "../../testing/chrome.ts";
 import { eventually, laidOut } from "../../testing/wait.ts";
 
@@ -21,9 +21,33 @@ appTest({
     await page.locator('#status[data-kind="saved"]').waitFor();
     // Paginated and settled: pages on screen, no render staged behind them.
     await laidOut(page);
-    const n = await page.locator(
-      "#preview > :not(.preview-stage) .pagedjs_page",
-    ).count();
+    const n = await pageCount(page);
+    const meta = JSON.parse(
+      (await b.read("metadata.json"))!,
+    );
+    const setup = resolvePageSetup(meta.page, { pageCount: n });
+    if (setup.error !== null) throw new Error(setup.error);
+    const imp = impose(n, {
+      folios: setup.folios,
+      fold: setup.fold,
+      sheet: setup.sheetDims,
+      page: setup.page,
+      duplex: setup.duplex,
+      flip: "short-edge",
+    });
+    const first = sidesFor(
+      imp,
+      "duplex",
+      false,
+      marksFor(imp, setup.page, resolveMarks(meta.page?.marks)),
+    )[0]!.slots.flatMap((t) => t.page === null ? [] : [t.page]);
+    const text = (p: Element) => p.textContent?.replace(/\s+/g, " ").trim();
+    // The first sheet's pages as the preview shows them: a sheet holds pages
+    // from far apart, which are not in the DOM until scrolled to.
+    const live: Array<string | undefined> = [];
+    for (const i of first) {
+      live.push(await (await showPage(page, i + 1)).evaluate(text));
+    }
     // The dialog never opens headless; the layer stays for page.pdf().
     await page.evaluate(() => {
       globalThis.print = () =>
@@ -48,34 +72,8 @@ appTest({
     await page.getByRole("button", { name: "Print sheets" }).click();
     await page.locator("html[data-printed]").waitFor();
 
-    const meta = JSON.parse(
-      (await b.read("metadata.json"))!,
-    );
-    const setup = resolvePageSetup(meta.page, { pageCount: n });
-    if (setup.error !== null) throw new Error(setup.error);
-    const imp = impose(n, {
-      folios: setup.folios,
-      fold: setup.fold,
-      sheet: setup.sheetDims,
-      page: setup.page,
-      duplex: setup.duplex,
-      flip: "short-edge",
-    });
-    const first = sidesFor(
-      imp,
-      "duplex",
-      false,
-      marksFor(imp, setup.page, resolveMarks(meta.page?.marks)),
-    )[0]!.slots.flatMap((t) => t.page === null ? [] : [t.page]);
-    const printed = await page.evaluate((first) => {
+    const printed = await page.evaluate(() => {
       const seen = (globalThis as { seen?: Set<Element> }).seen!;
-      const live = [
-        ...document.querySelectorAll(
-          "#preview > :not(.preview-stage) .pagedjs_page",
-        ),
-      ];
-      const text = (p: Element | undefined) =>
-        p?.textContent?.replace(/\s+/g, " ").trim();
       const layer = [
         ...document.querySelectorAll("#print-sheets .pagedjs_page"),
       ];
@@ -83,12 +81,11 @@ appTest({
         fromPreview: layer.filter((p) => seen.has(p)).length,
         first: [...document.querySelectorAll(
           "#print-sheets .print-sheet:first-child .pagedjs_page",
-        )].map(text),
-        live: first.map((i) => text(live[i])),
+        )].map((p) => p.textContent?.replace(/\s+/g, " ").trim()),
       };
-    }, first);
+    });
     assertEquals(printed.fromPreview, 0);
-    assertEquals(printed.first, printed.live);
+    assertEquals(printed.first, live);
     const slots = imp.sheets.flatMap((s) => [...s.front, ...s.back]);
     assertEquals(
       await page.locator("#print-sheets .pagedjs_page").count(),
@@ -150,9 +147,7 @@ appTest({
     await page.goto(b.url());
     await page.locator('#status[data-kind="saved"]').waitFor();
     await laidOut(page);
-    const n = await page.locator(
-      "#preview > :not(.preview-stage) .pagedjs_page",
-    ).count();
+    const n = await pageCount(page);
     await page.evaluate(() => {
       globalThis.print = () =>
         document.documentElement.setAttribute("data-printed", "");

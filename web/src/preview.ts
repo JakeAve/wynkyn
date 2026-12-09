@@ -88,7 +88,7 @@ const model = new BookModel((parts, numbering) =>
 export function bookModel(): BookModel {
   return model;
 }
-exposeModel(bookModel);
+exposeModel({ model: bookModel, view: () => previewView() });
 
 // A book laid out as one flow is one segment of the model.
 const WHOLE_KEY = "whole";
