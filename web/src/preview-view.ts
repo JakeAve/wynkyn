@@ -14,6 +14,7 @@ import type {
   Segment,
 } from "../../renderer/page-map-types.ts";
 import type { BookModel, Slot } from "./book-model.ts";
+import { type Standing, standing } from "./landing.ts";
 import type { OrnamentConfig } from "./layout-protocol.ts";
 import type { CachedRender } from "./preview-cache.ts";
 import { shiftLines, untokenImages } from "./preview-cache.ts";
@@ -61,7 +62,8 @@ declare const BookPageMap: BookPageMapApi;
 
 /** What the pages on screen are built from (preview.ts's `onScreen`). */
 export interface ViewSource {
-  scope: string;
+  /** The newest style generation: the box's, and a blank page's. */
+  generation: string;
   /** null: a book laid out whole, its stored pages already assembled. */
   pageTemplate: string | null;
   numbering: PageNumberingConfig;
@@ -79,17 +81,22 @@ export interface PreviewView {
   pageEl(index: number): HTMLElement | null;
   mounted(): Array<{ index: number; el: HTMLElement }>;
   scrollToPage(index: number, where: "start" | "center" | "nearest"): void;
-  /** The page nearest the pane's vertical centre (the first of a spread, on
-   * a tie); -1 when there are none. */
+  /** The page nearest the pane's vertical centre (on a tie, the held
+   * segment's, else the first of the spread); -1 when there are none. */
   centerPage(): number;
+  /** A first build's segment, which chapters landing above it shift across
+   * its spread: it stays the centred page while in the centred row. */
+  hold(segment: string | null): void;
   /** The indexes sharing a spread row with `index`. */
   rowOf(index: number): number[];
   /** The live `.pagedjs_pages`. */
   pagesBox(): HTMLElement | null;
   /** A page's unzoomed CSS size, filled or not; null with no pages. */
   pageSize(): { width: number; height: number } | null;
-  /** One slot per `model.slots()`, the reader's page kept in place. */
-  sync(model: BookModel, source: ViewSource): void;
+  /** One slot per `model.slots()`, the reader's page kept in place. Unless
+   * `now`, a change outside the window waits up to 250 ms, folded into the
+   * next; `scrollToPage` and `settled` apply it first. */
+  sync(model: BookModel, source: ViewSource, now?: boolean): void;
   /** A filled page's margin, ornament and image checks, its images decoded;
    * called on every fill, with [] when it has none. */
   onProblems(cb: (index: number, problems: PageProblem[]) => void): void;
@@ -176,14 +183,18 @@ function makeView(container: HTMLElement): PreviewView {
 
   // Set by sync: the box it built, and per slot where its page comes from.
   let src: ViewSource | null = null;
+  let book: BookModel | null = null;
   let box: HTMLElement | null = null;
   let slots: Slot[] = [];
   let firstSegment: string | null = null;
+  let held: string | null = null;
   let tpl: HTMLTemplateElement | null = null;
   let ready: Promise<unknown> = Promise.resolve();
   let optsSig = "";
   // The page a slot shows: its stored row (key and page), or a blank.
   let rowSigs: string[] = [];
+  // Slot → the style generation its page was laid under (scope-css.ts).
+  let gens: string[] = [];
   // …and that row with the place it is filled for.
   let sigs: string[] = [];
   // Slot → the sig its child was filled (or tried) for.
@@ -212,7 +223,17 @@ function makeView(container: HTMLElement): PreviewView {
     queued = true;
     port.port2.postMessage(null);
   };
-  container.addEventListener("scroll", schedule, { passive: true });
+  // A landing that changes nothing in the window waits here (sync): ~1,900
+  // slots restyle on every sync, ~50 ms, and a book lands ~130 times.
+  let pending: { model: BookModel; s: ViewSource } | null = null;
+  let flushTimer: ReturnType<typeof setTimeout> | undefined;
+  const flush = () => {
+    if (pending) view.sync(pending.model, pending.s, true);
+  };
+  container.addEventListener("scroll", () => {
+    flush();
+    schedule();
+  }, { passive: true });
   // A zoom or a pane shown again moves the window without a scroll.
   const resized = new ResizeObserver(schedule);
   resized.observe(container);
@@ -239,7 +260,7 @@ function makeView(container: HTMLElement): PreviewView {
 
   // The slots to keep filled: SCREENS of rows each side of the viewport, in
   // zoomed px. None while the pane is hidden.
-  const windowRange = (all: HTMLCollection) => {
+  const windowRange = (all: HTMLCollection, past = false) => {
     const first = all[0]!.getBoundingClientRect();
     const second = all[1]?.getBoundingClientRect();
     const rowHeight = second ? second.top - first.top : first.height;
@@ -248,12 +269,56 @@ function makeView(container: HTMLElement): PreviewView {
       scrollTop: container.getBoundingClientRect().top - first.top,
       height: container.clientHeight,
       rowHeight,
-      rows: rowOfPage(all.length - 1) + 1,
+      rows: past ? Infinity : rowOfPage(all.length - 1) + 1,
     }, SCREENS);
+    const hi = pagesOfRow(rows.last).last;
     return {
       lo: pagesOfRow(rows.first).first,
-      hi: Math.min(all.length - 1, pagesOfRow(rows.last).last),
+      hi: past ? hi : Math.min(all.length - 1, hi),
     };
+  };
+
+  // No mark on a blank or display page: it shows no furniture.
+  const standingOf = (i: number): Standing | undefined => {
+    const e = slots[i]?.entry;
+    return !book || !e || e.blank || e.display ? undefined : standing(book, i);
+  };
+  const setStanding = (el: HTMLElement, st: Standing | undefined) => {
+    if (el.dataset.standing === st) return;
+    if (st) el.dataset.standing = st;
+    else delete el.dataset.standing;
+  };
+
+  const genOf = (model: BookModel, x: Slot, s: ViewSource) =>
+    (x.segment !== null && model.segment(x.segment)?.generation) ||
+    s.generation;
+  // Nothing the window (reaching past the last slot, where a landing appends)
+  // or a mounted page shows would change: same rows, places, generations and
+  // standings at the same indexes, so the view's indexes are still the
+  // model's there and the reader's page can't move.
+  const windowHeld = (model: BookModel, s: ViewSource) => {
+    const all = kids();
+    if (
+      !all?.length || !box || pagesBox() !== box || !src ||
+      s.generation !== src.generation ||
+      JSON.stringify([s.pageTemplate, s.numbering, s.ornaments]) !== optsSig
+    ) return false;
+    const range = windowRange(all, true);
+    if (!range) return false;
+    const next = model.slots();
+    const held = (i: number) => {
+      const x = next[i];
+      if (!x || !slots[i]) return !x === !slots[i];
+      return sigs[i] === `${rowSigOf(x, s)}\x1f${JSON.stringify(x.entry)}` &&
+        gens[i] === genOf(model, x, s);
+    };
+    for (let i = range.lo; i <= range.hi; i++) if (!held(i)) return false;
+    for (const i of done.keys()) {
+      if (!held(i)) return false;
+      const el = all[i];
+      if (isPage(el) && el.dataset.standing !== standingOf(i)) return false;
+    }
+    return true;
   };
 
   const reset = () => {
@@ -346,6 +411,7 @@ function makeView(container: HTMLElement): PreviewView {
     const at = box!.children[i]!;
     const el = page as HTMLElement;
     el.dataset.page = String(i + 1);
+    el.dataset.gen = gens[i]!;
     el.dataset.filled = "";
     rowOfEl.set(el, row);
     // A book laid out whole has no segments of its own (preview.ts's
@@ -356,15 +422,30 @@ function makeView(container: HTMLElement): PreviewView {
     const opens = slot.page === 0 && seg && seg.id !== firstSegment
       ? seg.opens
       : undefined;
-    const as = `${JSON.stringify(slot.entry)}\x1f${opens}\x1f${optsSig}`;
+    const st = standingOf(i);
+    // An earlier chapter never laid: the number would be a guess (spec §7.6).
+    const unknown = st === "unknown";
+    const as = `${
+      JSON.stringify(slot.entry)
+    }\x1f${opens}\x1f${optsSig}\x1f${unknown}`;
     if (filledAs.get(el) !== as) {
       if (s.pageTemplate === null) {
         if (s.ornaments) BookPageMap.setOrnaments(el, s.ornaments);
       } else {
-        BookPageMap.fillPage(el, slot.entry, s.numbering, s.ornaments, opens);
+        const entry = unknown
+          ? {
+            ...slot.entry,
+            folioText: slot.entry.folioText && "–",
+            chapterTitle: "",
+            partTitle: "",
+            head: false,
+          }
+          : slot.entry;
+        BookPageMap.fillPage(el, entry, s.numbering, s.ornaments, opens);
       }
       filledAs.set(el, as);
     }
+    setStanding(el, st);
     // Landed: onFill marks it again if an edit since still dims it.
     delete el.dataset.stale;
     for (const cb of fillCbs) cb(i, el);
@@ -398,6 +479,7 @@ function makeView(container: HTMLElement): PreviewView {
       return { width: parseFloat(s.width), height: parseFloat(s.height) };
     },
     scrollToPage(index, where) {
+      flush();
       const p = kids()?.[index];
       if (!p) return;
       // By hand, not scrollIntoView: the pages are CSS-zoomed (fitPreview),
@@ -440,9 +522,14 @@ function makeView(container: HTMLElement): PreviewView {
       ) {
         const r = all[i]!.getBoundingClientRect();
         const d = Math.abs((r.top + r.bottom) / 2 - mid);
-        if (d < best) [at, best] = [i, d];
+        if (d < best || (d === best && slots[i]?.segment === held)) {
+          [at, best] = [i, d];
+        }
       }
       return at;
+    },
+    hold(segment) {
+      held = segment;
     },
     rowOf(index) {
       const n = kids()?.length ?? 0;
@@ -450,7 +537,15 @@ function makeView(container: HTMLElement): PreviewView {
       const { first, last } = pagesOfRow(rowOfPage(index));
       return first === last || last >= n ? [first] : [first, last];
     },
-    sync(model, s) {
+    sync(model, s, now = false) {
+      if (!now && windowHeld(model, s)) {
+        pending = { model, s };
+        flushTimer ??= setTimeout(flush, 250);
+        return;
+      }
+      pending = null;
+      clearTimeout(flushTimer);
+      flushTimer = undefined;
       let b = pagesBox();
       if (!b) {
         const root = document.createElement("div");
@@ -460,7 +555,9 @@ function makeView(container: HTMLElement): PreviewView {
         container.prepend(root);
       }
       const root = b.parentElement!;
-      if (root.dataset.scope !== s.scope) root.dataset.scope = s.scope;
+      if (root.dataset.genRoot !== s.generation) {
+        root.dataset.genRoot = s.generation;
+      }
       const old = [...b.children];
       const c = container.getBoundingClientRect().top;
       const at = view.centerPage();
@@ -485,7 +582,6 @@ function makeView(container: HTMLElement): PreviewView {
         if (isPage(el) && to >= 0) keep.set(to, el);
       });
       const sig = JSON.stringify([
-        s.scope,
         s.pageTemplate,
         s.numbering,
         s.ornaments,
@@ -495,12 +591,14 @@ function makeView(container: HTMLElement): PreviewView {
       const was = sigs;
       epoch++;
       src = s;
+      book = model;
       box = b;
       slots = next;
       optsSig = sig;
       firstSegment = next.find((x) => x.segment !== null)?.segment ?? null;
       tpl = s.pageTemplate === null ? null : templateOf(s.pageTemplate);
       rowSigs = next.map((x) => rowSigOf(x, s));
+      gens = next.map((x) => genOf(model, x, s));
       sigs = next.map((x, i) => `${rowSigs[i]}\x1f${JSON.stringify(x.entry)}`);
       done.clear();
       // ponytail: every empty slot is made anew per sync, O(pages) a landing;
@@ -509,15 +607,35 @@ function makeView(container: HTMLElement): PreviewView {
         const el = keep.get(i);
         if (!el) return emptySlot(i);
         (el as HTMLElement).dataset.page = String(i + 1);
+        // Now, not at its fill: its old generation's sheets may go this turn.
+        (el as HTMLElement).dataset.gen = gens[i]!;
+        const st = standingOf(i);
+        // A dash goes or comes only with a fill.
+        const dash = ((el as HTMLElement).dataset.standing === "unknown") !==
+          (st === "unknown");
+        setStanding(el as HTMLElement, st);
         // Unchanged where it was: nothing to fill.
         const from = old.indexOf(el);
-        if (same && filled.get(from) === was[from] && was[from] === sigs[i]) {
+        if (
+          !dash && same && filled.get(from) === was[from] &&
+          was[from] === sigs[i]
+        ) {
           done.set(i, sigs[i]!);
         } else done.set(i, "");
         return el;
       });
       b.replaceChildren(...children);
-      b.style.setProperty("--pagedjs-page-count", String(children.length));
+      const count = String(children.length);
+      // Inherited by every slot: a write restyles them all.
+      if (b.style.getPropertyValue("--pagedjs-page-count") !== count) {
+        b.style.setProperty("--pagedjs-page-count", count);
+      }
+      // Chapters never laid have no slots: a chapter landing above the
+      // reader's would otherwise clamp at the foot and slide the page down.
+      const slack = model.segments().every((x) => x.pages)
+        ? ""
+        : `${container.clientHeight}px`;
+      if (root.style.paddingBottom !== slack) root.style.paddingBottom = slack;
       if (before) {
         const to = reanchor(before, moved, old.length);
         const el = children[to.index];
@@ -540,6 +658,7 @@ function makeView(container: HTMLElement): PreviewView {
       fillCbs.push(cb);
     },
     settled() {
+      flush();
       return new Promise((done) => {
         waiters.push(done);
         if (src) schedule();

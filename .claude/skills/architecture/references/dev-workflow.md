@@ -139,7 +139,7 @@ comes from a real red run.
 
 | Helper | Waits for |
 | --- | --- |
-| `laidOut(page, after?)` | the preview laid out with nothing pending (no render, no edit waiting for one), the page turns and indicator caught up, and the slots in view filled. Pass the count from before an edit to wait for the layout after it |
+| `laidOut(page, after?)` | the preview settled: every segment laid under the current keys and the seed at its fixed point (a chapter landing before then doesn't count), no edit waiting for a render, the page turns and indicator caught up, and the slots in view filled. Pass the count from before an edit to wait for the layout after it |
 | `eventually(check)` | an assert to hold, retried like Playwright Test's `expect`. Wrap any read of state an action changes later: `assertEquals(await x.count(), 0)` alone reads once, at whatever instant |
 | `until(ok, what)` | a condition, polled |
 | `quietFor(ms)` | nothing: the pause before asserting that something did *not* happen |

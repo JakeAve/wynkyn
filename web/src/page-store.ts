@@ -154,7 +154,7 @@ function openDb(): Promise<IDBDatabase | null> {
   return dbPromise ??= new Promise((resolve) => {
     let req: IDBOpenDBRequest;
     try {
-      req = indexedDB.open(DB_NAME, 4);
+      req = indexedDB.open(DB_NAME, 5);
     } catch {
       return resolve(null);
     }

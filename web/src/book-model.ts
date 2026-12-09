@@ -134,6 +134,17 @@ export class BookModel {
     this.#plan = null;
   }
 
+  /** A failed render lays nothing: each segment with pages goes back to the
+   * key they were laid under. One never laid stays pending. */
+  revert(keys: Map<string, string>): void {
+    for (const s of this.#segments) {
+      const key = keys.get(s.id);
+      if (s.pages && key !== undefined) {
+        Object.assign(s, { key, pending: false });
+      }
+    }
+  }
+
   segment(id: string): SegmentState | undefined {
     return this.#segments.find((s) => s.id === id);
   }
@@ -164,6 +175,32 @@ export class BookModel {
 
   slots(): Slot[] {
     return this.#planned().slots;
+  }
+
+  segments(): readonly SegmentState[] {
+    return this.#segments;
+  }
+
+  /** Chapters (segments) while any was never laid, as the page count is not
+   * known yet; else pages of segments that are not pending. Blanks count as
+   * laid. */
+  progress(): { laid: number; total: number; unit: "pages" | "chapters" } {
+    if (this.#segments.some((s) => !s.pages)) {
+      return {
+        laid: this.#segments.filter((s) => s.pages && !s.pending).length,
+        total: this.#segments.length,
+        unit: "chapters",
+      };
+    }
+    const slots = this.slots();
+    return {
+      laid:
+        slots.filter((s) =>
+          s.segment === null || !this.segment(s.segment)!.pending
+        ).length,
+      total: slots.length,
+      unit: "pages",
+    };
   }
 
   pageCount(): number {

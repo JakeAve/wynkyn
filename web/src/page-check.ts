@@ -65,12 +65,12 @@ export function installPageCheck(deps: {
       deps.onProgress(done, slots.length);
       if (!todo.length) return true;
       const first = slots.find((s) => s.segment !== null)?.segment;
-      // Under the pages' scope so they are styled as on screen, outside
+      // Under the pages' generations so they are styled as on screen, outside
       // #preview so no reader of the live pages sees them. Off screen, not
       // hidden: a hidden page's margin boxes measure zero.
       const layer = document.createElement("div");
       layer.className = "page-check";
-      layer.dataset.scope = src.scope;
+      layer.dataset.genRoot = src.generation;
       layer.setAttribute("aria-hidden", "true");
       const area = document.createElement("div");
       area.className = "pagedjs_pages";
@@ -96,6 +96,8 @@ export function installPageCheck(deps: {
               ? pagesOf([html], seg.line, src.imageUrl)[0]
               : undefined;
             if (!seg || !el) continue;
+            (el as HTMLElement).dataset.gen =
+              model.segment(seg.id)?.generation ?? src.generation;
             area.append(el);
             if (src.pageTemplate === null) {
               if (src.ornaments) BookPageMap.setOrnaments(el, src.ornaments);

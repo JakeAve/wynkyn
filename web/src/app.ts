@@ -22,10 +22,12 @@ import {
   known,
   markEdited,
   type Mode,
+  onLanding,
   onPageProblems,
   onRendering,
   pageMap,
   previewLink,
+  previewSettled,
   previewView,
   readCachedRender,
   renderPreview,
@@ -368,7 +370,6 @@ function showPageProblems(problems: PageProblem[]): void {
 // Publish's check (spec §7.7): Print waits until every page has been filled
 // and checked once, so no problem turns up after the click.
 let checking: PrintCheck["checking"] = { done: 0, total: 0 };
-let renderingNow = false;
 let printCheckShown: (() => void) | null = null;
 const setChecking = (c: PrintCheck["checking"]) => {
   checking = c;
@@ -383,7 +384,7 @@ const pageCheck = installPageCheck({
   },
 });
 async function checkPages(): Promise<void> {
-  if (renderingNow) return; // it runs when the render ends
+  if (!previewSettled()) return; // it runs when the render ends
   if (await pageCheck.run()) setChecking(null);
 }
 // The pages changed under the check (a render or a restore): it starts again.
@@ -409,10 +410,14 @@ function refreshTree(doc: BmlDocument): void {
 }
 
 // Spec §7.3.
-function followCursor(line: number): void {
+function followCursor(line: number, scroll = true): void {
   if (!editor) return;
   const t0 = performance.now();
-  markEdited($("preview"), mode === "write" && !versions?.at() ? line : null);
+  markEdited(
+    $("preview"),
+    mode === "write" && !versions?.at() ? line : null,
+    scroll,
+  );
   const t1 = performance.now();
   measure("cursor: outline in preview", t0, undefined, 16);
   const lines = editor.state.doc.toString().split("\n");
@@ -1176,10 +1181,7 @@ async function main(): Promise<void> {
 
   const previewEl = $("preview");
   onPageProblems(showPageProblems);
-  onRendering((on) => {
-    renderingNow = on;
-    pagesReplaced();
-  });
+  onRendering(pagesReplaced);
   new ResizeObserver(() => fitPreview(previewEl)).observe(previewEl);
   installPreviewZoom({ container: previewEl, out: $("zoom") });
   const refreshPageIndicator = installPageIndicator(
@@ -1211,14 +1213,22 @@ async function main(): Promise<void> {
     }, 500);
   };
   // Everything that reads the pages, once a layout is on screen.
-  const afterLayout = () => {
+  const afterLayout = (scroll = true, follow = true) => {
     const t0 = performance.now();
     refreshPageIndicator();
     configPanel?.pagesChanged();
-    followCursor(cursorLine);
+    if (follow) followCursor(cursorLine, scroll);
     textView.refresh();
     measure("preview: after layout", t0, undefined, 16);
   };
+  // The settled one is paint's, once its problems are known.
+  // Only the cursor's own chapter scrolls to it: the reader may have
+  // scrolled elsewhere while the rest are laid.
+  // Another chapter changes nothing followCursor reads (fills re-mark the
+  // outline), and it splits the whole manuscript: ~5 ms a landing.
+  onLanding(({ settled, cursor }) => {
+    if (!settled) afterLayout(cursor, cursor);
+  });
   // A painted layout is the buffer's only while the buffer is the text it
   // was built from (`version`): a late push of an older version, or edits
   // since, leave it behind. Until then the pages stay dimmed, the turns shown

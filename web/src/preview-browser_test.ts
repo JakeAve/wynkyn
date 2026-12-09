@@ -164,9 +164,9 @@ appTest({
       return { landings, slots: slots.size, staged };
     });
     assertEquals(
-      [build.landings, build.slots],
-      [1, 1],
-      "a first build lands once, whole",
+      build.slots,
+      3,
+      "a first build lands chapter by chapter",
     );
     assert(!build.staged, "pages being laid out neither show nor scroll");
     // Without Paged.js in the app's document nothing there can build a
@@ -230,15 +230,24 @@ appTest({
     const b = await book();
     const page = await openApp(b);
     // While a render is staged — the moment it is added, then every 10ms —
-    // the face of the pages on screen. Recorded in the page, so a render
-    // that comes and goes between two polls from here is still caught.
+    // the face of the pages on screen not yet laid again (each segment lands
+    // as it is laid). Recorded in the page, so a render that comes and goes
+    // between two polls from here is still caught.
     await page.evaluate(() => {
       const el = document.getElementById("preview")!;
+      const model = (globalThis as unknown as {
+        wynkyn: { model(): { segment(id: string): { pending: boolean } } };
+      }).wynkyn.model();
       const seen = new Set<string>();
       const sample = () => {
         if (!el.querySelector(".preview-stage")) return;
         Object.assign(globalThis, { staged: true });
-        const p = el.querySelector(":scope > :not(.preview-stage) p");
+        const p = [
+          ...el.querySelectorAll<HTMLElement>(
+            ":scope > :not(.preview-stage) .pagedjs_page[data-segment]",
+          ),
+        ].find((p) => model.segment(p.dataset.segment!)?.pending)
+          ?.querySelector("p");
         if (p) seen.add(getComputedStyle(p).fontFamily);
       };
       Object.assign(globalThis, { seen, staged: false });

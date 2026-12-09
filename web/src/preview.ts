@@ -25,6 +25,7 @@ import {
 } from "./preview-cache.ts";
 import { scopeSheet } from "./scope-css.ts";
 import { BookModel, movePages, type PageInfo } from "./book-model.ts";
+import { queueOrder, settled, standing } from "./landing.ts";
 import {
   idbStore,
   memoryStore,
@@ -71,11 +72,13 @@ const WHOLE = Symbol("lay the book out whole");
 // accepted call sets it synchronously, so a queued render can't be skipped as
 // "same".
 let targetHash: string | null = null;
-// The sheets of the pages on screen.
-let liveStyles: Element[] = [];
+// Each style generation's sheets (scope-css.ts), while a page carries it.
+// `styles`: the elements' text as scoped, for the manifest.
+type Generation = { els: Element[]; styles: string[]; pageTemplate: string };
+const generations = new Map<string, Generation>();
 // The book's cache manifest as last saved or restored. A render of the book
-// in the same styles takes its scope, so the sheets it names apply to the
-// pages of the segments found in the cache.
+// in the same styles takes its sheets, so the segments found in the cache
+// need no layout to have them.
 let manifest: CachedRender | null = null;
 // The on-screen render's anchor folios seed the next render, so it usually
 // settles in one pass.
@@ -126,6 +129,41 @@ export function onPageProblems(cb: (problems: PageProblem[]) => void): void {
   problemsChanged = cb;
 }
 
+type LandingState = { settled: boolean; cursor: boolean };
+let landingHeard: (state: LandingState) => void = () => {};
+/** `cb` hears each landing; `settled` on the one that leaves every segment
+ * laid under its key and the seed at its fixed point, `cursor` when the
+ * segment landed holds the edited line. */
+export function onLanding(cb: (state: LandingState) => void): void {
+  landingHeard = cb;
+}
+
+/** Every segment laid under its key and the seed at rest: Print and the
+ * sheet count wait on it. */
+export function previewSettled(): boolean {
+  return !rendering && settled(model, true);
+}
+
+// Every chapter laid once: a page count exists, though a render may still
+// move it (spec: a first build has no M).
+const counted = () => model.segments().every((s) => s.pages);
+
+// Not on the pane: a write to an ancestor of the pages restyles every page
+// while the frame lays out (roadmap, Learned in PR 1). Once per landing.
+let indicatorChanged = () => {};
+function showProgress(on: boolean, count = true): void {
+  const line = document.getElementById("preview-progress");
+  if (line) {
+    const { laid, total, unit } = model.progress();
+    line.textContent = !on
+      ? ""
+      : total && count
+      ? `Setting type… ${laid.toLocaleString()} of ${total.toLocaleString()} ${unit}`
+      : "Setting type…";
+  }
+  indicatorChanged();
+}
+
 // The segment a first build lays first: the one holding this line.
 let targetLine: number | null = null;
 /** The manuscript line the reader opened at (the URL's `#line=`). */
@@ -164,12 +202,13 @@ export function dropCachedRender(id: string): Promise<unknown> {
   return saving;
 }
 
-// A segment's rows, or null when any is missing.
+// A segment's rows, or null when any is missing. Not behind the queued
+// saves: a row still being written is in `fresh`, and rows are named by their
+// content, so one read early is the same row, or gone (a miss).
 async function readSegment(
   store: PageStore,
   key: string,
 ): Promise<CachedRows | null> {
-  await saving;
   const w = fresh.get(key);
   if (w && !w.splice) return { row: w.row, pages: w.pages };
   if (w?.splice) {
@@ -197,7 +236,9 @@ export async function readCachedRender(
 // flow's one row of pages already assembled: `pageTemplate` null).
 let onScreen: {
   store: PageStore;
-  scope: string;
+  generation: string;
+  // Its pages are the ones `manifest` describes (a theme preview's aren't).
+  ofManifest: boolean;
   pageTemplate: string | null;
   numbering: PageNumberingConfig;
   ornaments: OrnamentConfig | undefined;
@@ -259,10 +300,10 @@ export function viewSource(): ViewSource | null {
 /** The pages on screen, built anew from the store for the print layer:
  * detached, in reading order, their images decoded. */
 export async function printPages(): Promise<
-  { pages: HTMLElement[]; scope: string }
+  { pages: HTMLElement[]; generation: string }
 > {
   const src = onScreen;
-  if (!src) return { pages: [], scope: "" };
+  if (!src) return { pages: [], generation: "" };
   await Promise.all([
     fontSheets(),
     src.ornaments && BookPageMap.loadOrnaments(src.ornaments),
@@ -276,11 +317,11 @@ export async function printPages(): Promise<
         (idb && await readSegment(idb, s.key))
     ),
   );
-  // In the document under the render's scope: assembly reads the margin
-  // boxes' styles.
+  // In the document under the generation's sheets: assembly reads the
+  // margin boxes' styles.
   const holder = document.createElement("div");
   holder.hidden = true;
-  holder.dataset.scope = src.scope;
+  holder.dataset.genRoot = src.generation;
   const area = document.createElement("div");
   area.className = "pagedjs_pages";
   holder.append(area);
@@ -290,8 +331,12 @@ export async function printPages(): Promise<
     if (rows.some((r) => !r)) {
       throw new Error("print: a segment's rows are missing");
     }
+    const gen = (pages: Element[]) => {
+      for (const p of pages) (p as HTMLElement).dataset.gen = src.generation;
+      return pages;
+    };
     if (src.pageTemplate === null) {
-      area.append(...pagesOf(rows[0]!.pages, 0, src.imageUrl));
+      area.append(...gen(pagesOf(rows[0]!.pages, 0, src.imageUrl)));
       // reOrnament may have changed them on screen since.
       if (src.ornaments) {
         for (const p of area.children) {
@@ -299,17 +344,15 @@ export async function printPages(): Promise<
         }
       }
     } else {
-      BookPageMap.assemble(
-        laidOf(src.segments, rows as CachedRows[], src.imageUrl),
-        src.numbering,
-        area,
-        templateOf(src.pageTemplate),
-        src.ornaments,
-      );
+      const laid = laidOf(src.segments, rows as CachedRows[], src.imageUrl);
+      for (const l of laid) gen(l.pages);
+      const tpl = templateOf(src.pageTemplate);
+      gen([...tpl.content.children]);
+      BookPageMap.assemble(laid, src.numbering, area, tpl, src.ornaments);
     }
     const pages = [...area.children] as HTMLElement[];
     await decoded(pages);
-    return { pages, scope: src.scope };
+    return { pages, generation: src.generation };
   } finally {
     holder.remove();
   }
@@ -401,6 +444,30 @@ export function cacheHolds(render: CachedRender, u: UpdateMessage): boolean {
     );
 }
 
+function setGeneration(gen: string, g: Generation): Generation {
+  for (const el of generations.get(gen)?.els ?? []) el.remove();
+  generations.set(gen, g);
+  return g;
+}
+
+// Drops the sheets of every generation no page carries; true when one is
+// left.
+function sweepGenerations(keep?: string): boolean {
+  const live = new Set(
+    model.slots().flatMap((s) =>
+      s.segment === null ? [] : [model.segment(s.segment)!.generation]
+    ),
+  );
+  if (onScreen) live.add(onScreen.generation);
+  if (keep) live.add(keep);
+  for (const [gen, { els }] of generations) {
+    if (live.has(gen)) continue;
+    for (const el of els) el.remove();
+    generations.delete(gen);
+  }
+  return generations.size <= 1;
+}
+
 function addStyles(styles: string[]): Element[] {
   return styles.map((css) => {
     const el = document.createElement("style");
@@ -410,22 +477,20 @@ function addStyles(styles: string[]): Element[] {
   });
 }
 
-// Each render's sheets apply to its own pages only (scope-css.ts), so the
-// pages on screen keep their look while the next render is laid out. The
+// A generation's sheets apply to its own pages only (scope-css.ts), so the
+// pages on screen keep their look while the next generation is laid out. The
 // base sheet stays global: it is the same for every render, and its print
-// rules need <body>. `styles`: the elements' text as scoped, for the cache.
+// rules need <body>.
 function insertSheets(
   sheets: NonNullable<LayResult["sheets"]>,
-  scope: string,
-): { els: HTMLStyleElement[]; styles: string[] } {
+  gen: string,
+): Generation {
   const els = addStyles([sheets.base, ...sheets.styles]) as HTMLStyleElement[];
-  for (const el of els.slice(1)) {
-    scopeSheet(el.sheet!, `[data-scope="${scope}"]`);
-  }
+  for (const el of els.slice(1)) scopeSheet(el.sheet!, gen);
   const styles = els.map((el) =>
     [...el.sheet?.cssRules ?? []].map((r) => r.cssText).join("\n")
   );
-  return { els, styles };
+  return setGeneration(gen, { els, styles, pageTemplate: sheets.pageTemplate });
 }
 
 // Resolves to the page-map problems of the render that ends up on screen.
@@ -462,6 +527,8 @@ export function renderPreview(
     return pending ?? Promise.resolve(known());
   }
   targetHash = hash;
+  // Its start is the bench's clock for "view landed" (scripts/bench-preview).
+  measure("preview: build arrives", t0);
   if (rendering) {
     // coalesce: only the latest pending update matters, and every caller
     // waiting on the queue gets its result. The render under way is for text
@@ -484,7 +551,7 @@ const sameOrnaments = (u: UpdateMessage, book: CachedRender) =>
 // Only the ornaments changed: they're page furniture, so no page moves and
 // nothing is laid out.
 function ornamentsOnly(u: UpdateMessage, book: CachedRender): boolean {
-  return onScreen?.scope === book.scope && !sameOrnaments(u, book) &&
+  return !!onScreen?.ofManifest && !sameOrnaments(u, book) &&
     JSON.stringify(u.pageNumbering) === JSON.stringify(book.pageNumbering) &&
     u.segments.length === book.segments.length &&
     u.segments.every((s, i) =>
@@ -589,22 +656,15 @@ async function runRender(
     abort.reject(CANCELLED);
   };
   const sh = styleHash(update);
-  // Same book CSS as the manifest's: its sheets and scope serve this render.
+  // Same book CSS as the manifest's: its sheets serve this render.
   const book = cacheKey !== null && manifest?.styleHash === sh
     ? manifest
     : null;
-  // The manifest's pages are the ones on screen (a theme preview's aren't).
-  const shown = manifest && onScreen?.scope === manifest.scope
-    ? manifest
-    : null;
+  const shown = onScreen?.ofManifest ? manifest : null;
   const was = new Map(shown?.segments.map((x) => [x.id, x]));
-  // `kept`: the first laid unit's sheets, which stay (`raw` as the frame
-  // sent them). `copies`: the manifest's sheets, when every unit came from
-  // the cache. `as`: keeps TS from narrowing this to null past the closures.
-  let kept = null as
-    | { raw: string; els: Element[]; styles: string[]; pageTemplate: string }
-    | null;
-  let copies: Element[] = [];
+  // The first laid unit's sheets as the frame sent them: every other unit's
+  // must match. `as`: keeps TS from narrowing this to null past the closures.
+  let kept = null as string | null;
   const keys = new Map<Segment, string>();
   // Rows go to IndexedDB only for the book's own pages.
   const store = cacheKey === null ? memoryStore() : idbStore() ?? noIdb;
@@ -619,8 +679,15 @@ async function runRender(
       measure("preview", t0, "ornaments only: nothing laid out");
       return out;
     }
-    // The pages on screen keep their fonts until the first landing.
+    // The pages on screen keep their fonts while their generation is shown.
     setFontLinks(update.fontLinks, { keep: true });
+    if (book && !generations.has(sh)) {
+      setGeneration(sh, {
+        els: addStyles(book.styles),
+        styles: book.styles,
+        pageTemplate: book.pageTemplate,
+      });
+    }
     // pagedCss must go through Paged.js so it processes @page; base + dom
     // CSS ride along in the same sheet.
     const request = (html: string, seed: Seed) => ({
@@ -632,17 +699,11 @@ async function runRender(
       seed,
       numbering: update.pageNumbering,
     });
-    // Holds this render's scope until it lands; app.css keys the progress
-    // message and the dimming on the container's attribute, not on
-    // :has(> .preview-stage), which Chrome re-evaluates on every node added
-    // under the pane.
+    // app.css keys the progress message and the dimming on the container's
+    // attribute, not on :has(> .preview-stage), which Chrome re-evaluates on
+    // every node added under the pane.
     const stage = document.createElement("div");
     stage.className = "preview-stage";
-    stage.dataset.scope = book?.scope ??
-      Math.random().toString(36).slice(2, 10);
-    let pagesLaid = 0;
-    const tick = () => container.dataset.staged = String(++pagesLaid);
-    container.dataset.staged = "0";
     container.dataset.rendering = container.childElementCount
       ? "again"
       : "first";
@@ -658,41 +719,62 @@ async function runRender(
       keys.set(s, key);
       if (onPage(s.id)?.key === key) clean.add(s);
     }
-    // With new CSS a cached segment needs this run's sheets, so one unit is
-    // laid out regardless, and the first can't come from the cache: the
-    // cheapest goes first, or with nothing on screen the reader's.
+    // A generation's sheets come from the frame once: with none yet, one
+    // unit is laid out regardless, and the first can't come from the cache:
+    // the cheapest goes first, or with nothing on screen the reader's.
+    const sheetless = !generations.has(sh);
     const cheapest = (ss: Segment[]) =>
       ss.reduce((a, b) => b.html.length < a.html.length ? b : a);
-    if (!book && update.segments.length === clean.size && clean.size) {
+    if (sheetless && update.segments.length === clean.size && clean.size) {
       clean.delete(cheapest(update.segments));
     }
     const view = previewView();
-    const center = view.centerPage();
-    const spans = new Map<string, { first: number; last: number }>();
-    for (const slot of model.slots()) {
-      if (slot.segment === null) continue;
-      const at = spans.get(slot.segment);
-      if (at) at.last = slot.index;
-      else spans.set(slot.segment, { first: slot.index, last: slot.index });
+    // The model knows what is pending from here, not from the first landing.
+    // A laid segment gone or moved re-plans the slots: the view follows, so
+    // its indexes stay the model's.
+    const order = () => model.slots().map((x) => x.segment).join("\x1f");
+    const planned = order();
+    model.setBook(update.segments, keys, sh, update.pageNumbering);
+    if (order() !== planned && onScreen && onScreen.pageTemplate !== null) {
+      view.sync(model, viewSource()!);
     }
-    const near = (s: Segment) => {
-      const at = spans.get(s.id);
-      if (!at) return Number.MAX_VALUE;
-      return Math.max(0, at.first - center, center - at.last);
-    };
+    showProgress(true);
+    // A pane dimmed by a style edit dims only the pages still to be laid
+    // again, so each lands sharp.
+    if ("stale" in container.dataset) {
+      dimPending = true;
+      delete container.dataset.stale;
+      for (const [i, el] of mountedPages(view)) decorate(i, el);
+    }
     const queue: Unit[] = update.segments.filter((s) => !clean.has(s)).map((
       s,
     ) => ({ segment: s, tail: null }));
-    const dist = new Map(queue.map((u) => [u, near(u.segment)]));
-    if (!book && queue.length) {
-      const ss = queue.map((u) => u.segment);
-      const line = targetLine;
-      const first = model.pageCount()
-        ? cheapest(ss)
-        : (line !== null && ss.findLast((s) => s.line <= line)) || ss[0]!;
-      dist.set(queue.find((u) => u.segment === first)!, -1);
-    }
-    queue.sort((a, b) => dist.get(a)! - dist.get(b)!);
+    // A first build starts at the reader's line; after that, nearest the
+    // centred page.
+    const line = targetLine;
+    let first = model.pageCount() || line === null
+      ? undefined
+      : update.segments.findLast((s) => s.line <= line);
+    const index = new Map(update.segments.map((s, i) => [s, i]));
+    view.hold(first?.id ?? null);
+    // Each turn, as the reader may have scrolled. Units not pending in the
+    // model (laid again for the seed, or for sheets) go after.
+    const pick = (): Unit | undefined => {
+      if (!queue.length) return;
+      const rank = new Map(
+        queueOrder(model, view.centerPage()).map((id, i) => [id, i]),
+      );
+      const of = (u: Unit) =>
+        u.segment === first
+          ? -1
+          : rank.get(u.segment.id) ?? rank.size + index.get(u.segment)!;
+      let at = 0;
+      queue.forEach((u, i) => {
+        if (of(u) < of(queue[at]!)) at = i;
+      });
+      first = undefined;
+      return queue.splice(at, 1)[0];
+    };
     // The one segment edited, its pages up to the edit intact: the restart
     // page is the page where the first changed block starts, and the tail
     // runs from there until a page ends where an old one did. A restart page
@@ -755,25 +837,15 @@ async function runRender(
     if (queue.length === 1 && book && shown) {
       queue[0]!.tail = await tailFor(queue[0]!.segment);
     }
-    // Units land one at a time only among this CSS's own pages, where each
-    // takes its old pages' place. New sheets would restyle the pages waiting
-    // to be laid out again; a book with nothing kept (a first build, a new
-    // build id) would grow under the reader a chapter at a time; and pages
-    // laid as one flow (no segment of their own) no unit could replace.
-    const together = !book || !shown ||
-      queue.length === update.segments.length ||
-      onScreen?.pageTemplate === null;
-    const pending: Landing[] = [];
     const times = new Map<Segment, number>();
     const landedIds = new Set([...clean].map((s) => s.id));
     let cur = seed; // the folios the units are laid under
-    let landed = false;
     let stuck = false;
     const layOut = async ({ segment: s, tail }: Unit): Promise<Landing> => {
       if (cancelled) throw CANCELLED;
       const key = keyOf(update, s, cur);
       keys.set(s, key);
-      const hit = !tail && cacheKey !== null && (book || kept) &&
+      const hit = !tail && cacheKey !== null && generations.has(sh) &&
         await readSegment(store, key);
       if (cancelled) throw CANCELLED;
       if (hit) {
@@ -794,10 +866,7 @@ async function runRender(
             tail: { ends: tail.ends, settled: tail.settled, by: tail.by },
           },
         },
-        () => {
-          laidHere++;
-          tick();
-        },
+        () => laidHere++,
       );
       if (cancelled) throw CANCELLED;
       container.dataset.pagesLaid = String(
@@ -808,12 +877,11 @@ async function runRender(
       );
       const sheets = result.sheets!;
       const raw = [sheets.base, ...sheets.styles].join("\n");
-      kept ??= {
-        raw,
-        pageTemplate: sheets.pageTemplate,
-        ...insertSheets(sheets, stage.dataset.scope!),
-      };
-      if (result.perRun || raw !== kept.raw) throw WHOLE;
+      if (kept === null) {
+        kept = raw;
+        insertSheets(sheets, sh);
+      }
+      if (result.perRun || raw !== kept) throw WHOLE;
       const q = tail && result.converged >= 0
         ? tail.restart + result.converged + 1
         : -1;
@@ -878,39 +946,12 @@ async function runRender(
         info: movePages(row.pages, s.line),
       };
     };
-    // The folios of the book as `laid` would make it, the model's pages for
-    // the segments not among them. Until every segment has landed, what a
-    // part reads may be on no page yet, so no part reads.
-    const seedOf = (laid: Landing[]): Seed => {
-      const partial = landedIds.size < update.segments.length;
-      return BookPageMap.planAssembly(
-        update.segments.flatMap((s) => {
-          const pages = laid.find((l) => l.segment === s)?.info ??
-            model.segment(s.id)?.pages;
-          return pages
-            ? [{
-              opens: s.opens,
-              facts: pages.map((p) => p.facts),
-              problems: [],
-              ids: s.ids,
-              reads: partial ? [] : s.reads,
-            }]
-            : [];
-        }),
-        update.pageNumbering,
-      ).seed;
-    };
-    // Folios moved: the segments that print one go again, each at most three
-    // times, as settleSegments does.
-    const requeue = (next: Seed) => {
-      const before = cur;
-      cur = next;
-      if (BookPageMap.sameSeed(before, next)) return;
+    // A segment printing a folio that moved goes again, at most three times,
+    // as settleSegments does. Only once nothing else is queued: the folios
+    // move with every landing until then.
+    const requeue = () => {
       for (const s of update.segments) {
-        if (
-          !s.reads.some((id) => before[id] !== next[id]) ||
-          queue.some((u) => u.segment === s)
-        ) continue;
+        if (!s.reads.length || keyOf(update, s, cur) === keys.get(s)) continue;
         if ((times.get(s) ?? 0) >= 3) {
           stuck = true;
           continue;
@@ -919,30 +960,28 @@ async function runRender(
         did.requeued++;
       }
     };
-    // The first landing: the old sheets and fonts belong to the pages that
-    // go now.
-    const arrive = () => {
-      landed = true;
-      if (!kept) copies = addStyles(book!.styles);
-      for (const el of liveStyles) el.remove();
-      liveStyles = kept?.els ?? copies;
-      setFontLinks(update.fontLinks);
-    };
     // Lands units: their rows are stored, the model plans the book, and the
-    // view fills what changed. Returns the folios now on screen.
-    const land = (batch: Landing[]): Seed => {
-      if (!landed) arrive();
+    // view fills what changed.
+    const land = (batch: Landing[]): void => {
       did.landings++;
       model.setBook(update.segments, keys, sh, update.pageNumbering);
       for (const l of batch) {
         model.setLaid(l.segment.id, keys.get(l.segment)!, l.info, l.problems);
         landedIds.add(l.segment.id);
       }
+      // A segment whose key held is laid out the same under these sheets
+      // (its key names every rule reaching it), so the old ones can go.
+      for (const s of update.segments) {
+        const m = model.segment(s.id);
+        if (m?.pages && !m.pending && m.generation !== sh) {
+          model.setLaid(s.id, m.key, m.pages, m.problems);
+        }
+      }
       carried = [];
       // Its page indexes are the old slots'; the pages it dimmed keep their
       // mark until they fill again.
       stale = null;
-      seed = model.seed();
+      cur = seed = model.seed();
       lastSegments = new Map(update.segments.flatMap((s) => {
         const seg = landedIds.has(s.id) || clean.has(s)
           ? s
@@ -963,23 +1002,30 @@ async function runRender(
         const w = was.get(s.id);
         return w ? [w] : [];
       });
-      const pageTemplate = kept?.pageTemplate ?? book!.pageTemplate;
+      const gen = generations.get(sh)!;
+      const { pageTemplate } = gen;
       onScreen = {
         store,
-        scope: stage.dataset.scope!,
+        generation: sh,
+        ofManifest: cacheKey !== null,
         pageTemplate,
         numbering: update.pageNumbering,
         ornaments,
         segments,
         imageUrl: (n) => update.imageUrls[n] ?? "",
       };
+      // While pages of another style generation show, the manifest (one
+      // generation's sheets) would restore them under the wrong ones; and a
+      // book with chapters never laid is not one to restore.
+      const mixed = model.segments().some((m) =>
+        m.generation !== sh || !m.pages
+      );
       if (cacheKey === null) saveRows(writes, () => store.write(writes));
       else {
         const render: CachedRender = {
           styleHash: sh,
           bookTitle: update.bookTitle,
-          scope: stage.dataset.scope!,
-          styles: kept?.styles ?? book!.styles,
+          styles: gen.styles,
           pageTemplate,
           fontLinks: update.fontLinks,
           pageNumbering: update.pageNumbering,
@@ -992,32 +1038,48 @@ async function runRender(
         // Never throws, and the render shouldn't wait on it.
         saveRows(writes, async () => {
           const from = performance.now();
-          const ok = await store.write(writes, { id: cacheKey, render });
+          const ok = await store.write(
+            writes,
+            mixed ? undefined : { id: cacheKey, render },
+          );
           measure("preview: save to cache", from, `${writes.length} segments`);
           return ok;
         });
       }
       view.sync(model, viewSource()!);
+      setFontLinks(update.fontLinks, { keep: !sweepGenerations(sh) });
       fitPreview(container);
-      return seed;
+    };
+    const told = (landed?: Segment) => {
+      if (!queue.length) requeue();
+      const done = settled(model, !queue.length);
+      // Contents and {ref} numbers were written from the seed their segment
+      // was laid under (spec §7.6). Once a change: the attribute is an
+      // ancestor of every page.
+      const moving = !done &&
+        update.segments.some((s) =>
+          s.reads.length && keyOf(update, s, cur) !== keys.get(s)
+        );
+      if (moving !== "seedMoving" in container.dataset) {
+        container.toggleAttribute("data-seed-moving", moving);
+      }
+      showProgress(true);
+      const line = edited;
+      landingHeard({
+        settled: done,
+        cursor: line !== null && !!landed &&
+          update.segments.findLast((s) => s.line <= line) === landed,
+      });
     };
     const work = async () => {
-      for (;;) {
-        const unit = queue.shift();
-        if (!unit) {
-          if (pending.length) requeue(land(pending.splice(0)));
-          else if (!landed) requeue(land([]));
-          else break;
-          continue;
-        }
+      if (!queue.length) {
+        land([]);
+        told();
+      }
+      for (let unit; (unit = pick());) {
         times.set(unit.segment, (times.get(unit.segment) ?? 0) + 1);
-        const laid = await layOut(unit);
-        if (together && !landed) {
-          const again = pending.findIndex((p) => p.segment === unit.segment);
-          if (again !== -1) pending.splice(again, 1);
-          pending.push(laid);
-          requeue(seedOf(pending));
-        } else requeue(land([laid]));
+        land([await layOut(unit)]);
+        told(unit.segment);
       }
       if (stuck) {
         carried = [...carried, {
@@ -1042,6 +1104,8 @@ async function runRender(
             (err) => {
               if (err !== WHOLE) return Promise.reject(err);
               did.whole = "segments' sheets differ or hold per-run rules";
+              // One flow lands once: no count to give until it does.
+              showProgress(true, false);
               return false;
             },
           ),
@@ -1049,23 +1113,17 @@ async function runRender(
         ]);
       }
       if (!segmented) {
-        if (kept && kept.els !== liveStyles) {
-          for (const el of kept.els) el.remove();
-        }
-        kept = null;
         whole = await Promise.race([
           frame.lay(
             { ...request(update.html, seed), whole: { ornaments } },
-            tick,
           ),
           abort.promise,
         ]);
       }
     } catch (err) {
-      if (kept && kept.els !== liveStyles) {
-        for (const el of kept.els) el.remove();
-      }
+      sweepGenerations();
       stage.remove();
+      delete container.dataset.seedMoving;
       if (err === CANCELLED) {
         measure(
           "preview",
@@ -1076,14 +1134,18 @@ async function runRender(
       // Whoever waited on this render gets the outcome of the one replacing it.
       if (err === CANCELLED && queuedUpdate) return queuedUpdate.done.promise;
       if (err === CANCELLED) return known(); // a restore took the screen
+      // The pages on screen stay, so Print is decided on them.
+      model.revert(new Map(onScreen?.segments.map((x) => [x.id, x.key])));
       throw err;
     }
     stage.remove();
     if (whole) {
-      // The old sheets and fonts belong to the pages that go now.
-      for (const el of liveStyles) el.remove();
-      liveStyles = insertSheets(whole.sheets!, stage.dataset.scope!).els;
-      setFontLinks(update.fontLinks);
+      delete container.dataset.seedMoving;
+      // Its sheets hold rules for this run's elements: a generation of its
+      // own.
+      const run = ++wholeRuns;
+      const gen = `${sh}-${run}`;
+      insertSheets(whole.sheets!, gen);
       seed = whole.whole!.seed;
       carried = [];
       stale = null;
@@ -1092,7 +1154,7 @@ async function runRender(
       // ponytail: the book's pages held in memory; store them per page if a
       // whole-book flow grows too big for that.
       const one: Segment = { ...WHOLE_SEGMENT, line: 0 };
-      const key = `whole\x1f${++wholeRuns}`;
+      const key = `whole\x1f${run}`;
       const rows = memoryStore();
       void rows.write([{
         key,
@@ -1101,7 +1163,8 @@ async function runRender(
       }]);
       onScreen = {
         store: rows,
-        scope: stage.dataset.scope!,
+        generation: gen,
+        ofManifest: !!book,
         pageTemplate: null,
         numbering: update.pageNumbering,
         ornaments,
@@ -1111,7 +1174,7 @@ async function runRender(
       model.setBook(
         [one],
         new Map([[one, key]]),
-        sh,
+        gen,
         update.pageNumbering,
       );
       model.setLaid(
@@ -1121,12 +1184,9 @@ async function runRender(
         whole.problems,
       );
       previewView().sync(model, viewSource()!);
+      sweepGenerations();
+      setFontLinks(update.fontLinks);
       fitPreview(container);
-    } else if (kept && kept.els !== liveStyles) {
-      // A unit laid after cached ones: its sheets take over from the
-      // manifest's copies.
-      for (const el of liveStyles) el.remove();
-      liveStyles = kept.els;
     }
     // The pages on screen, named under the seed they settled on.
     if (!queuedUpdate) targetHash = targetOf(update, seed);
@@ -1157,7 +1217,7 @@ async function runRender(
     rendering = false;
     cancelCurrent = null;
     delete container.dataset.rendering;
-    delete container.dataset.staged;
+    showProgress(false);
     if (queuedUpdate) {
       const next = queuedUpdate;
       queuedUpdate = null;
@@ -1187,8 +1247,8 @@ function dropScreen(): PromiseWithResolvers<PageProblem[]> | undefined {
   const dropped = queuedUpdate;
   queuedUpdate = null;
   cancelCurrent?.();
-  for (const el of liveStyles) el.remove();
-  liveStyles = [];
+  for (const { els } of generations.values()) for (const el of els) el.remove();
+  generations.clear();
   pending = null;
   return dropped?.done;
 }
@@ -1207,7 +1267,11 @@ export function restoreCachedRender(
   const dropped = dropScreen();
   setFontLinks(render.fontLinks);
   if (render.bookTitle !== undefined) setBookTitle(render.bookTitle);
-  liveStyles = addStyles(render.styles);
+  setGeneration(render.styleHash, {
+    els: addStyles(render.styles),
+    styles: render.styles,
+    pageTemplate: render.pageTemplate,
+  });
   container.replaceChildren();
   const segments = render.segments.map((s) => ({ ...s, html: "", reads: [] }));
   model.setBook(
@@ -1231,7 +1295,8 @@ export function restoreCachedRender(
   // A cached render was read from IndexedDB, so its rows are there.
   onScreen = {
     store: idbStore() ?? noIdb,
-    scope: render.scope,
+    generation: render.styleHash,
+    ofManifest: true,
     pageTemplate: render.pageTemplate,
     numbering: render.pageNumbering,
     ornaments,
@@ -1305,7 +1370,11 @@ export function scrollPreviewTo(anchorId: string): void {
 // Follow the cursor (spec §7.3): outline the rendered block the editor's line
 // is part of — the nearest `data-line` at or above it, every fragment of it
 // when a page break splits it — and keep it in view. null clears the outline.
-export function markEdited(container: HTMLElement, line: number | null): void {
+export function markEdited(
+  container: HTMLElement,
+  line: number | null,
+  scroll = true,
+): void {
   for (const el of container.querySelectorAll("[data-edit-hl]")) {
     el.removeAttribute("data-edit-hl");
   }
@@ -1314,6 +1383,7 @@ export function markEdited(container: HTMLElement, line: number | null): void {
   const { at, hits } = blocksAt(line);
   if (at < 0) return;
   for (const el of hits) el.setAttribute("data-edit-hl", "");
+  if (!scroll) return;
   const r = hits[0]?.getBoundingClientRect();
   if (!r) {
     previewView().scrollToPage(at, "nearest");
@@ -1354,8 +1424,12 @@ export function staleFrom(container: HTMLElement, line: number): void {
 // What markEdited and staleFrom marked, for the pages filled since.
 let edited: number | null = null;
 let stale: { from: number; to: number } | null = null;
+// A style edit dimmed the pane: every page of a pending segment dims.
+let dimPending = false;
 function decorate(index: number, el: HTMLElement): void {
   if (stale && index >= stale.from && index < stale.to) el.dataset.stale = "";
+  const at = dimPending ? model.slots()[index]?.segment : null;
+  if (at && model.segment(at)?.pending) el.dataset.stale = "";
   if (edited === null) return;
   for (const hit of blocksAt(edited).hits) hit.setAttribute("data-edit-hl", "");
 }
@@ -1397,6 +1471,7 @@ function blocksAt(line: number): { at: number; hits: Element[] } {
 
 export function clearStale(container: HTMLElement): void {
   stale = null;
+  dimPending = false;
   delete container.dataset.stale;
   for (const p of container.querySelectorAll("[data-stale]")) {
     p.removeAttribute("data-stale");
@@ -1644,6 +1719,7 @@ export function previewLink(
   return {
     printPages,
     pageCount: () => model.pageCount(),
+    counted,
     endsWithColophon: () => model.endsWithColophon(),
     async pagesFor(key) {
       const e = entryOf(key);
@@ -1699,15 +1775,31 @@ export function installPageIndicator(
   out: HTMLElement,
 ): () => void {
   let raf = 0;
+  // The page's own chapter, from its segment's first page: an opener's
+  // entry carries no title (it has no running head).
+  const chapterOf = (at: number) => {
+    const id = model.slots()[at]?.segment;
+    return (id && model.segment(id)?.pages?.[0]?.facts.chapterTitles[0]) ||
+      "Page –";
+  };
   const update = () => {
     raf = 0;
     const at = previewView().centerPage();
-    out.textContent = at < 0 ? "" : `Page ${at + 1} of ${model.pageCount()}`;
+    // No count until every chapter is laid once; and no number at all past
+    // a chapter never laid (spec §7.6), so the chapter it is in.
+    out.textContent = at < 0
+      ? ""
+      : standing(model, at) === "unknown"
+      ? chapterOf(at)
+      : counted()
+      ? `Page ${at + 1} of ${model.pageCount()}`
+      : `Page ${at + 1}`;
   };
   const schedule = () => {
     if (!raf) raf = requestAnimationFrame(update);
   };
   container.addEventListener("scroll", schedule, { passive: true });
+  indicatorChanged = schedule;
   return schedule;
 }
 

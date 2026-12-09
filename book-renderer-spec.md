@@ -2552,20 +2552,30 @@ many pages with the same zones, titles and anchors, they change no other page,
 so nothing else on screen moves; otherwise the folios after the chapter move
 when the book is assembled. A display page held to one page (§4.16) always lands
 in place unless its zone, titles or anchors change. Whole chapters (an edit that
-reaches several, a chapter whose first page changed) are laid out nearest the
-pages in view first, with a "Setting type… N pages" count at the pane's foot.
-They land as each finishes; in a book that has blank pages they land together
-once all are laid. Pages being laid out are never shown before they land. When
-every chapter is laid out again (a book's first build, a style change, a new
-version of the app) the pages show together once all are laid: a style change
-needs the new stylesheets, and a book landing a chapter at a time would grow and
-move under its reader. Until then the pages on screen stay up, every one dimmed
-after a style edit; a first build shows the count alone. A render with no edit
-behind it (a change on disk, a restore) dims nothing. Opening a book shows its
-cached pages before its first build arrives. The layout keeps going in a
-background tab. An update that arrives mid-render abandons that render and
-starts its own, so a run of edits costs one render after the last, not one per
-edit.
+reaches several, a chapter whose first page changed, a style change, a book's
+first build, a new version of the app) are laid out nearest the pages in view
+first, a first build from the chapter the reader opened at, with "Setting type…
+N of M pages" at the pane's foot ("N of M chapters" on a first build, which has
+no page count yet). Each lands as it finishes, and a landing never moves the
+view; pages being laid out are never shown before they land. After a style edit
+the pages of chapters still to be laid again stay up in their old look, dimmed,
+beside those already landed in the new. A page with an earlier chapter still to
+be laid again shows its folio and running heads dimmed: the number is the
+current one and may still move, as may the page's side. Where an earlier chapter
+has never been laid (a cold open mid-book) the folio is a dash, the running
+heads are left off, and the footer names the chapter instead of the page. A
+blank or display page has no mark. Contents and cross-reference numbers are body
+text: while the page numbers they read are moving only the numbers dim, and
+their pages are laid again once the numbers settle. The book is **settled** when
+every chapter is laid under the current text and styles and the page numbers
+have stopped moving: then the count goes, the footer's "Page N" gains "of M",
+Publish checks every page and its sheet counts are final, and Print is enabled
+("You can print when every page is set"); EPUB export does not wait. A render
+with no edit behind it (a change on disk, a restore) dims nothing. Opening a
+book shows its cached pages before its first build arrives. The layout keeps
+going in a background tab. An update that arrives mid-render abandons that
+render and starts its own, so a run of edits costs one render after the last,
+not one per edit.
 
 Only the pages near the view are in the document; the rest wait in the cache and
 are set as the reader scrolls toward them, and a page seen before it is set

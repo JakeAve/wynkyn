@@ -5,7 +5,7 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { strToU8, unzipSync, zipSync } from "fflate";
 import { chromeTest, newPage } from "../../testing/chrome.ts";
-import { eventually, until } from "../../testing/wait.ts";
+import { eventually, laidOut, until } from "../../testing/wait.ts";
 import { serveSite } from "../../scripts/serve-site.ts";
 
 const DIST = new URL("../../dist/", import.meta.url);
@@ -43,8 +43,8 @@ chromeTest({
       await page.locator("#library[open]").waitFor();
       await importDemoBook(page);
       await page.locator('#status[data-kind="saved"]').waitFor();
-      await page.locator("#preview > :not(.preview-stage) .pagedjs_page")
-        .first().waitFor();
+      // The first page can land before Chapter One's does (spec §7.6).
+      await laidOut(page);
       assert(
         (await page.locator("#preview").innerText()).includes("Chapter One"),
       );
@@ -179,8 +179,8 @@ chromeTest({
       await page.locator("#library[open]").waitFor();
       await importDemoBook(page);
       await page.locator('#status[data-kind="saved"]').waitFor();
-      await page.locator("#preview > :not(.preview-stage) .pagedjs_page")
-        .first().waitFor();
+      // The first page can land before Chapter One's does (spec §7.6).
+      await laidOut(page);
       assert(
         (await page.locator("#preview").innerText()).includes("Chapter One"),
       );

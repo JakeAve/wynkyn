@@ -17,7 +17,7 @@ import { escapeHtml } from "../../renderer/render.ts";
 /** A book's manifest: what assembly needs besides the segment rows. */
 export interface CachedRender {
   styleHash: string;
-  scope: string;
+  // Scoped to the generation `styleHash` names (scope-css.ts).
   styles: string[];
   pageTemplate: string;
   fontLinks: string;

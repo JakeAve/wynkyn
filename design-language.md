@@ -146,6 +146,12 @@ The pages stay paper in both themes, so their marks use fixed values.
   them in `--fs-xs` `--skeleton-ink` on a `--stock` chip (`--r`), `aria-label`
   "page 412, not set yet". CSS on the empty slot only (`.preview-slot`,
   `app.css`); its page replaces it once filled.
+- Provisional numbers (spec §7.6): while a chapter before a page is laid again,
+  the page's folio and running head show at 32% opacity, nothing else; while the
+  page numbers they print have moved, so do the contents' and `{ref}` numbers,
+  never their page. A page dimmed as stale is not dimmed again, and a blank or
+  display page carries no mark. On a cold open, a page whose earlier chapters
+  were never laid shows "–" for its folio and no running head.
 - `--sheet-*`: the imposed sheet in Print (paper, edge, slot, blank, ink),
   unchanged. The drawing shows the sheet as it prints: page outlines for the
   printed pages, and lines only for binding marks that will print, in
@@ -629,7 +635,11 @@ at the right.
   1,780", the `.hint` "You can print when every page has been checked." below;
   once checked, problems leave one `--warn` line, "2 pages to check before you
   print.". The pages' footer lists each problem in `--warn` with an underlined
-  "Show page 412". §9's "Setting type…" is planned to use it.
+  "Show page 412". §9's "Setting type… 212 of 1,780 pages" uses it too, on a
+  `--desk` chip at the foot of the pages pane (centred in the empty pane on a
+  first build, counting chapters: "1 of 128 chapters"), outside `#preview`, gone
+  once every page is set. Until then Print's line reads "You can print when
+  every page is set. EPUB export does not wait."
 - **Chip:** `--h-sm`, `--fs-xs`, 1px `--line` inset ring, `--r` + corner (quiet
   variant: a `--hover` fill, no ring; experimental: `--warn` text and a 40%
   `--warn` ring). "Used by" chips (`#config-overlay .chip`), tags on a choice
@@ -914,19 +924,19 @@ writing on the book's paper were considered and dropped.
 
 The label is always the plain word; the wink sits beside or behind it.
 
-| Wink                    | Where                                                                           |
-| ----------------------- | ------------------------------------------------------------------------------- |
-| Small-caps group labels | style nav, outline, panel sections, menu headings                               |
-| Red rubrics             | the Prose margin                                                                |
-| Fell Great Primer       | view headings, dialog titles, empty states, the site                            |
-| ☞ manicule              | notes in the margin; tip lines in the panel                                     |
-| ⁂ asterism              | `{break}` in Prose                                                              |
-| ❦ fleuron               | empty states; the site's feature heads and colophon                             |
-| "Setting type… N pages" | pagination status (was "Rendering pages… N")                                    |
-| Colophon                | About and the site footer: "Set in IM Fell Great Primer and Alegreya."          |
-| Stet                    | tooltip on Keep my edits in the changed-on-disk banner: "stet: let it stand"    |
-| Out of sorts            | lead word of a missing-glyph or missing-font warning (planned: none exists yet) |
-| The sun mark            | §10                                                                             |
+| Wink                         | Where                                                                           |
+| ---------------------------- | ------------------------------------------------------------------------------- |
+| Small-caps group labels      | style nav, outline, panel sections, menu headings                               |
+| Red rubrics                  | the Prose margin                                                                |
+| Fell Great Primer            | view headings, dialog titles, empty states, the site                            |
+| ☞ manicule                   | notes in the margin; tip lines in the panel                                     |
+| ⁂ asterism                   | `{break}` in Prose                                                              |
+| ❦ fleuron                    | empty states; the site's feature heads and colophon                             |
+| "Setting type… N of M pages" | pagination status (was "Rendering pages… N")                                    |
+| Colophon                     | About and the site footer: "Set in IM Fell Great Primer and Alegreya."          |
+| Stet                         | tooltip on Keep my edits in the changed-on-disk banner: "stet: let it stand"    |
+| Out of sorts                 | lead word of a missing-glyph or missing-font warning (planned: none exists yet) |
+| The sun mark                 | §10                                                                             |
 
 Out of scope unless asked: illustrations, woodcut empty states, blackletter.
 
