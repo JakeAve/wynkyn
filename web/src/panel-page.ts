@@ -331,7 +331,8 @@ export function buildPublishTab(ctx: PanelContext): Node[] {
     ),
   );
   // The printer's settings sit with the buttons they change.
-  const printing = printSection(ctx, page, [duplex, ...manual]);
+  const gate = printGate(ctx);
+  const printing = printSection(ctx, page, [duplex, ...manual], gate);
   const showManual = () => {
     for (const m of manual) m.hidden = (page.duplex ?? "short-edge") !== "none";
     printing.update();
@@ -491,7 +492,7 @@ export function buildPublishTab(ctx: PanelContext): Node[] {
     signatures,
     marks,
     printing.sec,
-    pagesSection(ctx),
+    pagesSection(ctx, gate),
     ebookSection(ctx),
   ];
 }
@@ -523,6 +524,7 @@ function printSection(
   ctx: PanelContext,
   page: PageConfig,
   settings: HTMLElement[],
+  gate: PrintGate,
 ): { sec: HTMLElement; update(): void } {
   const status = el("div", "export-status");
   status.setAttribute("aria-live", "polite");
@@ -553,7 +555,7 @@ function printSection(
     } catch (err) {
       status.append(el("p", "err", `Print failed: ${brief(err)}`));
     } finally {
-      b.disabled = false;
+      b.disabled = !gate.ready();
     }
   };
   type Mode = "duplex" | "fronts" | "backs";
@@ -588,9 +590,56 @@ function printSection(
     sec: section("Print", "print", [
       ...settings,
       el("div", "actions", sheets, fronts, backs),
+      gate.line([sheets, fronts, backs]),
       tip(dialog),
       status,
     ]),
+  };
+}
+
+// Print waits for Publish's page check (page-check.ts, spec §7.7): its
+// buttons stay off and a line says how far it has got, then how many pages
+// have problems (listed with Show page N in the pages' footer).
+type PrintGate = ReturnType<typeof printGate>;
+function printGate(ctx: PanelContext) {
+  const lines: Array<() => void> = [];
+  ctx.preview.onPrintCheck(() => lines.forEach((f) => f()));
+  return {
+    ready: () => !ctx.preview.printCheck().checking,
+    line(buttons: HTMLButtonElement[]): HTMLElement {
+      const box = el("div", "print-check");
+      box.setAttribute("role", "status");
+      const update = () => {
+        const { checking, problemPages: n } = ctx.preview.printCheck();
+        for (const b of buttons) b.disabled = !!checking;
+        const wait = "You can print when every page has been checked.";
+        box.replaceChildren(
+          ...!checking
+            ? n
+              ? [
+                el(
+                  "p",
+                  "warn",
+                  `${n} page${n > 1 ? "s" : ""} to check before you print.`,
+                ),
+              ]
+              : []
+            : checking.total
+            ? [
+              el(
+                "p",
+                "busy",
+                `Checking pages… ${checking.done.toLocaleString()} of ${checking.total.toLocaleString()}`,
+              ),
+              el("p", "hint", wait),
+            ]
+            : [el("p", "hint", wait)],
+        );
+      };
+      lines.push(update);
+      update();
+      return box;
+    },
   };
 }
 
@@ -626,7 +675,7 @@ function pageSizeRow(ctx: PanelContext, page: PageConfig): HTMLElement {
 
 // The book's pages in reading order, one per printed page at the page size,
 // no imposition: Save as PDF gives a file the size of the book.
-function pagesSection(ctx: PanelContext): HTMLElement {
+function pagesSection(ctx: PanelContext, gate: PrintGate): HTMLElement {
   const status = el("div", "export-status");
   status.setAttribute("aria-live", "polite");
   const btn = el("button", "tog outline", "Print pages");
@@ -652,11 +701,12 @@ function pagesSection(ctx: PanelContext): HTMLElement {
     } catch (err) {
       status.append(el("p", "err", `Print failed: ${brief(err)}`));
     } finally {
-      btn.disabled = false;
+      btn.disabled = !gate.ready();
     }
   };
   return section("PDF", "pdf", [
     el("div", "actions", btn),
+    gate.line([btn]),
     tip("Choose Save as PDF in the print dialog."),
     status,
   ]);

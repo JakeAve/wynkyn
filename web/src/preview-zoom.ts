@@ -51,15 +51,14 @@ export function installPreviewZoom(
   };
 
   const fitPage = () => {
-    const page = view.pageEl(0);
+    const page = view.pageSize();
     if (!page) return 1;
     const pad = 2 * parseFloat(getComputedStyle(container).paddingLeft);
-    const s = getComputedStyle(page); // unzoomed lengths
     return fitPageZoom(
       container.clientWidth - pad,
       container.clientHeight - pad,
-      parseFloat(s.width),
-      parseFloat(s.height),
+      page.width,
+      page.height,
       parseFloat(container.style.getPropertyValue("--preview-fit")) || 1,
     );
   };

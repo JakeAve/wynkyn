@@ -361,6 +361,15 @@ export interface PreviewLink {
   pagesFor(key: string): Promise<number>; // from the stored pages, so it waits on the store
   highlight(key: string, on: boolean): void;
   reveal(key: string): void;
+  printCheck(): PrintCheck;
+  onPrintCheck(cb: () => void): void; // one slot: the open Publish view's
+}
+
+// Publish's page check (page-check.ts): `checking` until every page has been
+// checked (total 0: a render is under way), then the pages with problems.
+export interface PrintCheck {
+  checking: { done: number; total: number } | null;
+  problemPages: number;
 }
 
 // One style under a preview click, and the node it styles there.

@@ -4,7 +4,7 @@
 //   deno task bench <book> [--edition e]
 import { parseArgs } from "@std/cli/parse-args";
 import type { Page } from "playwright";
-import { book } from "../testing/app.ts";
+import { book, pageCount, showPage } from "../testing/app.ts";
 import { newPage } from "../testing/chrome.ts";
 import { laidOut, until } from "../testing/wait.ts";
 
@@ -121,9 +121,7 @@ await time("cached reload", async () => {
   );
 }, true);
 await time("one-word edit", async () => {
-  const pages = page.locator(LIVE);
-  const mid = pages.nth(Math.floor(await pages.count() / 2));
-  await mid.scrollIntoViewIfNeeded();
+  const mid = await showPage(page, Math.floor(await pageCount(page) / 2) + 1);
   await mid.locator(".pagedjs_area p:not([data-split-from])").nth(1).click();
   await page.keyboard.press("End");
   await page.keyboard.type(" word");

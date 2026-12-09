@@ -27,10 +27,14 @@ export function measure(
 }
 
 // Registered by preview.ts: perf.ts sits below it and can't import it.
-let model: () => unknown = () => null;
-/** Lets tests read the preview's book model as `wynkyn.model()`. */
-export function exposeModel(get: () => unknown): void {
-  model = get;
+let hooks: { model(): unknown; view(): unknown } = {
+  model: () => null,
+  view: () => null,
+};
+/** Lets tests read the preview's book model as `wynkyn.model()` and its
+ * view as `wynkyn.view()` (testing/app.ts `pageCount`, `showPage`). */
+export function exposeModel(h: typeof hooks): void {
+  hooks = h;
 }
 
 /** Puts `wynkyn.perf(on)` on the console; on, logs every measure and every
@@ -38,7 +42,8 @@ export function exposeModel(get: () => unknown): void {
  * (typing that stutters), from the next load. */
 export function installPerfLog(): void {
   (globalThis as { wynkyn?: object }).wynkyn = {
-    model: () => model(),
+    model: () => hooks.model(),
+    view: () => hooks.view(),
     perf(on: boolean) {
       if (on) localStorage.setItem(FLAG, "1");
       else localStorage.removeItem(FLAG);

@@ -39,7 +39,8 @@ calls it), `bml-language.ts`,
 Outline: `tree-data.ts` (pure) → `tree-view.ts`. Storage in the page:
 `fs-store.ts`, `book-zip.ts`, `preview-cache.ts` (IndexedDB: each segment's
 laid-out pages by content key, plus a manifest per book + edition that
-`preview.ts` restores from and assembles), `web-source.ts` (a web page as an
+`preview.ts` restores from: the book model plans the pages, and the windowed
+view (`preview-view.ts`) fills only the slots near the reader from the store), `web-source.ts` (a web page as an
 import source).
 
 ## Talking to the book
@@ -91,6 +92,9 @@ The Publish view is grouped Binding / PDF / E-book:
   imposes the live preview's pages onto sheet-sized print layers and opens the
   browser's print dialog.
 - **PDF** — Print pages: the preview's pages at the page size.
+- Both Print buttons wait for `page-check.ts` (`installPageCheck`, wired in
+  `app.ts`): opening Publish fills every owed page off screen and runs its
+  checks (`BookModel.unchecked`), so the problems are complete first.
 - **E-book** — Export EPUB (`POST /api/books/<book>/epub`, the same
   `exportEpub` as `bml epub`; in-page on the hosted site).
 

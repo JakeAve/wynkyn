@@ -3,7 +3,13 @@
 // never fires it), an edit dims the pages until the re-render lands, and an
 // edit or a style change lays out only the segments it reaches.
 import { assert, assertEquals } from "@std/assert";
-import { appTest, book, openApp } from "../../testing/app.ts";
+import {
+  appTest,
+  book,
+  openApp,
+  pageCount,
+  showPage,
+} from "../../testing/app.ts";
 import { newPage } from "../../testing/chrome.ts";
 import { laidOut, until } from "../../testing/wait.ts";
 import type { Page } from "playwright";
@@ -31,11 +37,12 @@ const cachedKeys = (page: Page) =>
     })
   );
 
-// The book model's pages beside the live pages they describe: count, each
-// page's printed number and first leaf line, and the page turns.
-const parity = (page: Page) =>
-  page.evaluate(() => {
-    type Turn = { line: number; page: string };
+// The book model's pages beside the pages it shows: count, each page's
+// printed number and first leaf line, and the page turns. Each page is
+// scrolled to first: pages out of view are not in the DOM.
+const parity = async (page: Page) => {
+  type Turn = { line: number; page: string };
+  const model = await page.evaluate(() => {
     const model = (globalThis as unknown as {
       wynkyn: {
         model(): {
@@ -53,44 +60,48 @@ const parity = (page: Page) =>
         };
       };
     }).wynkyn.model();
-    const live = [
-      ...document.querySelectorAll<HTMLElement>(
-        "#preview > :not(.preview-stage) .pagedjs_page",
-      ),
-    ];
-    const leaf = (p: HTMLElement) => {
-      const at = p.querySelector("[data-line]:not(:has([data-line]))")
-        ?.getAttribute("data-line");
-      return at ? Number(at) : null;
-    };
-    const turns: Turn[] = [];
-    let last = 0;
-    for (const p of live) {
-      const line = leaf(p);
-      if (line === null || line <= last) continue;
-      last = line;
-      if (p.dataset.folio) turns.push({ line, page: p.dataset.folio });
-    }
     const slots = model.slots();
     return {
-      model: {
-        count: model.pageCount(),
-        folios: slots.map((s) => s.entry.refText || null),
-        firstLines: slots.map((s) =>
-          s.segment === null
-            ? null
-            : model.segment(s.segment)!.pages![s.page]!.firstLine
-        ),
-        turns: model.turns(),
-      },
-      dom: {
-        count: live.length,
-        folios: live.map((p) => p.dataset.folio || null),
-        firstLines: live.map(leaf),
-        turns,
-      },
+      count: model.pageCount(),
+      folios: slots.map((s) => s.entry.refText || null),
+      firstLines: slots.map((s) =>
+        s.segment === null
+          ? null
+          : model.segment(s.segment)!.pages![s.page]!.firstLine
+      ),
+      turns: model.turns(),
     };
   });
+  const count = await page.locator(
+    "#preview > :not(.preview-stage) .pagedjs_pages > *",
+  ).count();
+  const shown: Array<{ folio: string | null; line: number | null }> = [];
+  for (let n = 1; n <= count; n++) {
+    shown.push(
+      await (await showPage(page, n)).evaluate((p: HTMLElement) => {
+        const at = p.querySelector("[data-line]:not(:has([data-line]))")
+          ?.getAttribute("data-line");
+        return { folio: p.dataset.folio || null, line: at ? Number(at) : null };
+      }),
+    );
+  }
+  const turns: Turn[] = [];
+  let last = 0;
+  for (const { folio, line } of shown) {
+    if (line === null || line <= last) continue;
+    last = line;
+    if (folio) turns.push({ line, page: folio });
+  }
+  return {
+    model,
+    dom: {
+      count,
+      folios: shown.map((p) => p.folio),
+      firstLines: shown.map((p) => p.line),
+      turns,
+    },
+  };
+};
 
 // An edit dims the preview, or only the pages it can move.
 const dimmed = (page: Page) =>
@@ -117,19 +128,29 @@ appTest({
     await page.addInitScript(() => {
       globalThis.requestAnimationFrame = () => 0;
       // What a reader sees of the first build, recorded as it happens: each
-      // count of pages on screen, and whether the pages being laid out show
-      // or stretch the pane.
-      const build = { landings: new Set<number>(), staged: false };
+      // time the slots are laid down and how many, and whether the pages
+      // being laid out show or stretch the pane. Slots, not pages: pages
+      // fill into them as the window does.
+      const build = { landings: 0, slots: new Set<number>(), staged: false };
       Object.assign(globalThis, { build });
-      new MutationObserver(() => {
+      new MutationObserver((records) => {
         const p = document.getElementById("preview");
         if (!p || p.dataset.layouts) return;
-        const live = p.querySelectorAll(
-          ":scope > :not(.preview-stage) .pagedjs_page",
+        const box = p.querySelector(
+          ":scope > :not(.preview-stage) .pagedjs_pages",
+        );
+        const live = box?.children.length ?? 0;
+        // A landing replaces every slot at once; a fill, one.
+        build.landings += records.filter((r) =>
+          r.target === box && live > 1 && r.addedNodes.length === live
         ).length;
-        if (live) build.landings.add(live);
+        if (live) {
+          build.slots.add(live);
+        }
         const stage = p.querySelector(":scope > .preview-stage");
-        if (!stage || live) return;
+        if (!stage || live) {
+          return;
+        }
         build.staged ||= getComputedStyle(stage).visibility !== "hidden" ||
           p.scrollHeight > p.clientHeight;
       }).observe(document, { childList: true, subtree: true });
@@ -137,12 +158,16 @@ appTest({
     await page.goto(b.url());
     const first = await laidOut(page);
     const build = await page.evaluate(() => {
-      const { landings, staged } = (globalThis as unknown as {
-        build: { landings: Set<number>; staged: boolean };
+      const { landings, slots, staged } = (globalThis as unknown as {
+        build: { landings: number; slots: Set<number>; staged: boolean };
       }).build;
-      return { landings: landings.size, staged };
+      return { landings, slots: slots.size, staged };
     });
-    assert(build.landings <= 1, "a first build lands once, whole");
+    assertEquals(
+      [build.landings, build.slots],
+      [1, 1],
+      "a first build lands once, whole",
+    );
     assert(!build.staged, "pages being laid out neither show nor scroll");
     // Without Paged.js in the app's document nothing there can build a
     // Previewer; the layout frame lays out every page.
@@ -401,6 +426,7 @@ appTest({
     let n = await laidOut(page);
     let p = await parity(page);
     assertEquals(p.model, p.dom, "the model describes the pages on screen");
+    await showPage(page, 1);
     const pages = (segment: string) =>
       page.locator(`#preview .pagedjs_page[data-segment="${segment}"]`);
     const folios = (segment: string) =>
@@ -420,7 +446,7 @@ appTest({
     await until(async () => (keys = await savedKeys()) !== null, "a save");
     const twoPages = await pages("two").count();
     assert(twoPages >= 3, `a chapter of several pages: ${twoPages}`);
-    const total = await page.locator("#preview .pagedjs_page").count();
+    const total = await pageCount(page);
     const threeFolios = await folios("three");
     await pages("two").evaluateAll((ps) =>
       ps.forEach((p) => p.setAttribute("data-kept", ""))
@@ -446,7 +472,7 @@ appTest({
     n = await laidOut(page, n);
     assertEquals(await pagesLaid() - laid, 1, "the edited page alone");
     assertEquals(await kept(), twoPages, "every page is the one on screen");
-    assertEquals(await page.locator("#preview .pagedjs_page").count(), total);
+    assertEquals(await pageCount(page), total);
     assertEquals(await folios("three"), threeFolios, "nothing after moved");
     assert(
       (await texts("two"))[1]!.includes(
@@ -465,7 +491,7 @@ appTest({
     n = await laidOut(page, n);
     assertEquals(await pagesLaid() - laid, 1, "the last page alone");
     assertEquals(await kept(), twoPages);
-    assertEquals(await page.locator("#preview .pagedjs_page").count(), total);
+    assertEquals(await pageCount(page), total);
     assertEquals(await folios("three"), threeFolios, "nothing after moved");
     assert(
       (await texts("two")).at(-1)!.includes("The end of two. edited"),
@@ -502,7 +528,14 @@ appTest({
       return null;
     });
     assert(short, "a page of four opens mid-paragraph and holds a short one");
-    const fourPages = await pages("four").count();
+    // From the model: four's last pages may be out of view.
+    const fourCount = () =>
+      page.evaluate(() =>
+        (globalThis as unknown as {
+          wynkyn: { model(): { segment(id: string): { pages: unknown[] } } };
+        }).wynkyn.model().segment("four").pages.length
+      );
+    const fourPages = await fourCount();
     laid = await pagesLaid();
     await page.locator("#preview p", { hasText: short }).click();
     await page.keyboard.press("End");
@@ -510,7 +543,7 @@ appTest({
     await dimmed(page);
     n = await laidOut(page, n);
     assert(await pagesLaid() - laid <= 2, `${await pagesLaid() - laid} pages`);
-    assertEquals(await pages("four").count(), fourPages);
+    assertEquals(await fourCount(), fourPages);
     assert(
       (await texts("four")).join("").includes(`${short} edited`),
       "the edit landed",
@@ -537,7 +570,15 @@ appTest({
     n = await laidOut(page, n);
     assert(await pagesLaid() - laid < twoPages, "not the whole chapter");
     assertEquals(await pages("two").count(), twoPages + 1);
-    assertEquals(await kept(), twoPages - 1, "the pages before it stay");
+    // The relaid page keeps its element too, its text block swapped
+    // (preview-view.ts fill): only the added page is new.
+    assertEquals(
+      await pages("two").evaluateAll((ps) =>
+        ps.map((p) => p.hasAttribute("data-kept"))
+      ),
+      [...Array(twoPages).fill(true), false],
+      "the pages before it stay",
+    );
     assertEquals(
       await folios("three"),
       threeFolios.map((f) => f + 1),
@@ -547,7 +588,7 @@ appTest({
     assertEquals(p.model, p.dom, "the model follows a page added");
     await saved();
     const before = {
-      total: await page.locator("#preview .pagedjs_page").count(),
+      total: await pageCount(page),
       three: await folios("three"),
       two: await texts("two"),
     };
@@ -556,7 +597,7 @@ appTest({
     await laidOut(page, 1);
     assertEquals(
       {
-        total: await page.locator("#preview .pagedjs_page").count(),
+        total: await pageCount(page),
         three: await folios("three"),
         two: await texts("two"),
       },
@@ -592,5 +633,21 @@ appTest({
     );
     const { model, dom } = await parity(page);
     assertEquals(model, dom, "the model describes the book laid out whole");
+
+    // Each whole render's pages replace the last one's on screen.
+    let n = await laidOut(page);
+    for (const word of ["edited", "again"]) {
+      await page.locator("#editor .cm-content").click();
+      await page.keyboard.press("ControlOrMeta+End");
+      await page.keyboard.type(` ${word}`);
+      await dimmed(page);
+      n = await laidOut(page, n);
+      await until(
+        async () =>
+          await page.locator("#preview .pagedjs_page", { hasText: word })
+            .count() > 0,
+        `"${word}" on screen`,
+      );
+    }
   },
 });

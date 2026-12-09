@@ -850,6 +850,9 @@
     }
   }
 
+  /** Blanks blankPage made: they carry the template's margin boxes, unset. */
+  const madeBlanks = new WeakSet();
+
   /**
    * A blank like Paged.js's `addPage(true)` (paged.js:3153): the page
    * template with `pagedjs_blank_page` and no named page, its content area
@@ -871,7 +874,48 @@
       area.style.columnWidth = from.style.columnWidth;
       area.style.columnGap = from.style.columnGap;
     }
+    madeBlanks.add(page);
     return page;
+  }
+
+  /**
+   * fillPage's writes; true when its margin boxes need redoing.
+   * @param {Element} page @param {PageEntry} entry
+   * @param {PageNumberingConfig} numbering @param {OrnamentConfig} [ornaments]
+   * @param {Segment["opens"]} [opens] the segment's, on its first page
+   */
+  function writePage(page, entry, numbering, ornaments, opens) {
+    // Paged.js marks a forced break on the element it falls before and on
+    // its page (paged.js:30055, :30102); a segment's first section, laid out
+    // alone, has nothing before it, so it is marked here as one flow would be.
+    const first = page.querySelector("section:not([data-split-from])");
+    if (opens && first) {
+      first.setAttribute("data-break-before", opens);
+      page.setAttribute("data-break-before", opens);
+    }
+    const i = entry.index;
+    const was = page.className;
+    page.classList.toggle("pagedjs_first_page", i === 0);
+    page.classList.toggle("pagedjs_right_page", i % 2 === 0);
+    page.classList.toggle("pagedjs_left_page", i % 2 === 1);
+    page.id = `page-${i + 1}`;
+    /** @type {HTMLElement} */ (page).dataset.pageNumber = String(i + 1);
+    writeEntry(page, entry, numbering);
+    if (ornaments) setOrnaments(page, ornaments);
+    return madeBlanks.has(page) || page.className !== was;
+  }
+
+  /**
+   * Spec: windowed view, filling a slot. `page` must be in a styled document:
+   * margin boxes are measured.
+   * @param {Element} page @param {PageEntry} entry
+   * @param {PageNumberingConfig} numbering @param {OrnamentConfig} [ornaments]
+   * @param {Segment["opens"]} [opens] the segment's, when `page` is its first
+   */
+  function fillPage(page, entry, numbering, ornaments, opens) {
+    if (writePage(page, entry, numbering, ornaments, opens)) {
+      redoMargins([page]);
+    }
   }
 
   /**
@@ -894,16 +938,6 @@
       })),
       numbering,
     );
-    // Paged.js marks a forced break on the element it falls before and on
-    // its page (paged.js:30055, :30102); a segment's first section, laid out
-    // alone, has nothing before it, so it is marked here as one flow would be.
-    laid.forEach((l, i) => {
-      const page = l.pages[0];
-      const first = page?.querySelector("section:not([data-split-from])");
-      if (i === 0 || !page || !first) return;
-      first.setAttribute("data-break-before", l.segment.opens);
-      page.setAttribute("data-break-before", l.segment.opens);
-    });
     const like = laid.find((l) => l.pages.length)?.pages[0];
     const pages = plan.slots.map((s) =>
       s
@@ -913,18 +947,17 @@
     pagesArea.replaceChildren(...pages);
     // Writes first, then reads: a read after a write lays out every page
     // again, so interleaved per page assembly is O(pages²).
-    /** @type {Element[]} */
-    const redo = [];
-    pages.forEach((page, i) => {
-      const was = page.className;
-      page.classList.toggle("pagedjs_first_page", i === 0);
-      page.classList.toggle("pagedjs_right_page", i % 2 === 0);
-      page.classList.toggle("pagedjs_left_page", i % 2 === 1);
-      page.id = `page-${i + 1}`;
-      /** @type {HTMLElement} */ (page).dataset.pageNumber = String(i + 1);
-      writeEntry(page, /** @type {PageEntry} */ (plan.map[i]), numbering);
-      if (ornaments) setOrnaments(page, ornaments);
-      if (!plan.slots[i] || page.className !== was) redo.push(page);
+    const redo = pages.filter((page, i) => {
+      const s = plan.slots[i];
+      return writePage(
+        page,
+        /** @type {PageEntry} */ (plan.map[i]),
+        numbering,
+        ornaments,
+        s && s.part > 0 && s.page === 0
+          ? laid[s.part]?.segment.opens
+          : undefined,
+      );
     });
     redoMargins(redo);
     const problems = [...plan.problems, ...pageProblems(pages, 1)];
@@ -932,6 +965,8 @@
   }
 
   /** @type {any} */ (globalThis).BookPageMap.assemble = assemble;
+  /** @type {any} */ (globalThis).BookPageMap.fillPage = fillPage;
+  /** @type {any} */ (globalThis).BookPageMap.blankPage = blankPage;
 
   /** @type {any} */ (globalThis).BookPageMap.setOrnaments = setOrnaments;
   /** @type {any} */ (globalThis).BookPageMap.loadOrnaments = loadOrnaments;

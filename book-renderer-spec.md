@@ -2567,6 +2567,12 @@ background tab. An update that arrives mid-render abandons that render and
 starts its own, so a run of edits costs one render after the last, not one per
 edit.
 
+Only the pages near the view are in the document; the rest wait in the cache and
+are set as the reader scrolls toward them, and a page seen before it is set
+shows as a skeleton of its size. A page's margin, ornament and image checks run
+as it is set, so the page problems are complete only after Publish's check has
+set every page once (§7.7).
+
 An illustration whose image is missing shows its placeholder (§4.10 item 8). In
 Write, a click on it moves the editor's cursor to its line, as any page click
 does, then opens the file picker; a file dropped on it is taken too. Either way
@@ -2735,6 +2741,20 @@ the sheets directly; Save as PDF gives the same file as `sheets.pdf`.
 none` is two runs, Print fronts and Print backs, honouring `flip` and
 `reverse-backs`. Print pages is the same layer with a 1 × 1 grid at the page
 size and no imposition. Chrome and Edge; proofs stay with the exporter.
+
+**The check before printing** (`web/src/page-check.ts`): the preview fills only
+the pages near the reader (§7.6), and a page's margin, ornament and image checks
+run as it fills, so a page never viewed has not been checked. Opening Publish
+fills every page whose checks are owed once, off screen under the pages' styles,
+a few pages at a time, and the Print buttons stay off until it ends: "Checking
+pages… 640 of 1,780" over "You can print when every page has been checked." Then
+the problems are complete and nothing new turns up after the click; with
+problems, Print stays on and the area says "2 pages to check before you print.",
+each listed in the pages' footer with "Show page 412" (which opens the page in
+Style). A page is owed again only when its segment's key, its number, side or
+folio, or the numbering and ornaments change, so reopening Publish with nothing
+changed checks nothing. A render starting stops the check; it starts again when
+the render ends.
 
 ### 7.8 E-book Export
 

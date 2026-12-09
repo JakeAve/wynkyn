@@ -139,7 +139,7 @@ comes from a real red run.
 
 | Helper | Waits for |
 | --- | --- |
-| `laidOut(page, after?)` | the preview laid out with nothing pending (no render, no edit waiting for one), and the page turns and indicator caught up. Pass the count from before an edit to wait for the layout after it |
+| `laidOut(page, after?)` | the preview laid out with nothing pending (no render, no edit waiting for one), the page turns and indicator caught up, and the slots in view filled. Pass the count from before an edit to wait for the layout after it |
 | `eventually(check)` | an assert to hold, retried like Playwright Test's `expect`. Wrap any read of state an action changes later: `assertEquals(await x.count(), 0)` alone reads once, at whatever instant |
 | `until(ok, what)` | a condition, polled |
 | `quietFor(ms)` | nothing: the pause before asserting that something did *not* happen |
@@ -183,6 +183,12 @@ attribute or a count, as `afterLayout` in `app.ts` counts layouts on
   edition's styles), not for any message.
 - **Counting events:** count the ones your action caused, by version, not
   "all since I reset the counter after a pause".
+- **A far page:** the preview keeps only the pages near its viewport in the
+  DOM; the rest are empty slots (`[data-page]` without `[data-filled]`). Count
+  pages with `pageCount(page)` (the model), and reach one with
+  `showPage(page, n)` (`testing/app.ts`: scrolls, waits for the view to
+  settle). `.pagedjs_page` matches only the pages in view, and the
+  browser's Find in page sees only those.
 - **A CodeMirror line:** it is drawn only near the viewport. Scroll less than
   a screen at a time and wait two `requestAnimationFrame`s after each step.
 
