@@ -20,6 +20,9 @@ export interface SyncOptions {
   before?(): Promise<unknown>; // awaited before each manuscript save (a rename)
   onConflict(disk: { text: string; version: string }): void;
   onRewrite(text: string): void; // the service rewrote a save: take its text
+  // The file now holds `text` (the service's rewrite, if it made one) as
+  // `version`; the push for `version` builds exactly that text.
+  onSaved?(text: string, version: string): void;
   onStatus(s: SyncStatus): void; // after any edit, send, landing or failure
 }
 
@@ -98,6 +101,15 @@ export class Sync {
       (this.#metaFailed === null ? null : `config: ${this.#metaFailed}`);
     if (failed !== null) return { kind: "error", detail: failed };
     return this.hasUnsaved() ? { kind: "saving" } : { kind: "saved" };
+  }
+  /** `status()` for the manuscript alone: the preview's buffer is text only,
+   * so a style save must not mark its pages. */
+  manuscriptStatus(): SyncStatus {
+    if (this.#conflict) return { kind: "conflict" };
+    if (this.#failed !== null) return { kind: "error", detail: this.#failed };
+    return this.#dirty || this.#sending !== null
+      ? { kind: "saving" }
+      : { kind: "saved" };
   }
 
   editManuscript(text: string): void {
@@ -227,6 +239,7 @@ export class Sync {
       // The service rewrote the save (a renamed edition's token): take its
       // text, unless the author has typed past what was sent.
       if (ok.text !== undefined && o.current() === text) o.onRewrite(ok.text);
+      o.onSaved?.(ok.text ?? text, ok.version);
       if (o.current() === (ok.text ?? text)) {
         this.#dirty = false;
         this.#savedAt = new Date();

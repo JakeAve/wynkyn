@@ -109,6 +109,7 @@ Deno.test("sync: metadata sections merge behind the save in flight", async () =>
   await wait(10);
   assertEquals(fake.sections.length, 1);
   assert(sync.metadataBusy());
+  assertEquals(sync.manuscriptStatus(), { kind: "saved" });
   await fake.landMeta({ version: "m1" });
   assertEquals(fake.sections[1], { fonts: { body: "B" }, language: "es" });
   await fake.landMeta({ version: "m2" });
@@ -140,17 +141,22 @@ Deno.test("sync: a conflict at the current version is already settled", async ()
 });
 
 Deno.test("sync: a rewrite replaces the buffer only if untyped past what was sent", async () => {
-  const { fake, sync, type, log } = setup();
+  const saved: string[] = [];
+  const { fake, sync, type, log } = setup({
+    onSaved: (t, v) => saved.push(`${t} ${v}`),
+  });
   type("old");
   await wait(10);
   await fake.landText({ ok: true, version: "v1", text: "new" });
   assertEquals(log, ["rewrite new"]);
+  assertEquals(saved, ["new v1"]); // the file's build is of the rewrite
   assert(!sync.manuscriptDirty());
   type("x");
   await wait(10);
   type("xy"); // typed past the save in flight
   await fake.landText({ ok: true, version: "v2", text: "X" });
   assertEquals(log, ["rewrite new"]);
+  assertEquals(saved, ["new v1", "X v2"]);
   assert(sync.manuscriptDirty());
 });
 
