@@ -202,6 +202,18 @@ const keystroke = await (async () => {
     // deno-lint-ignore no-explicit-any
     const g = globalThis as any;
     g.__key = null;
+    // A fine save must never tab a page (drift's 3 s line, spec rule 1).
+    g.__unsaved = 0;
+    new MutationObserver((ms) => {
+      for (const m of ms) {
+        if ((m.target as HTMLElement).hasAttribute("data-unsaved")) {
+          g.__unsaved++;
+        }
+      }
+    }).observe(document.getElementById("preview")!, {
+      subtree: true,
+      attributeFilter: ["data-unsaved"],
+    });
     document.addEventListener("beforeinput", () => {
       const t0 = performance.now();
       const box = document.getElementById("preview")!;
@@ -239,7 +251,11 @@ const keystroke = await (async () => {
     return { ms: t1 - t0, longest: Math.max(0, ...overlap) };
   });
   await laidOut(page, before, LIMIT);
-  return out;
+  const unsaved = await page.evaluate(() =>
+    // deno-lint-ignore no-explicit-any
+    (globalThis as any).__unsaved as number
+  );
+  return { ...out, unsaved };
 })();
 console.error(`keystroke: ${Math.round(keystroke.ms)} ms`);
 
@@ -382,7 +398,8 @@ await time(
 console.table(rows);
 console.log(
   `keystroke → word on a page in view: ${Math.round(keystroke.ms)} ms, ` +
-    `longest task ${Math.round(keystroke.longest)} ms`,
+    `longest task ${Math.round(keystroke.longest)} ms, ` +
+    `pages tabbed Not saved ${keystroke.unsaved}`,
 );
 if (builds.length) {
   const stat = (xs: number[]) => {
