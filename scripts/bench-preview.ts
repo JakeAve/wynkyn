@@ -1,6 +1,10 @@
 // Times the preview on a real book in Chrome, through the test harness's
-// in-memory server: cold build, cached reload, a one-word edit and a body
-// font-size restyle. Local only (books/ is gitignored), so no test runs it.
+// in-memory server: cold build, cached reload, a one-word edit, a body
+// font-size restyle and a cold open mid-book. Local only (books/ is
+// gitignored), so no test runs it. "view ms" is, for the edit and restyle,
+// the build arriving to the centred page's segment landed (not stale, laid
+// under its new generation); for the cold open, navigation to the target
+// chapter's page filled on screen. "—" where the app has no hook for it.
 //   deno task bench <book> [--edition e]
 import { parseArgs } from "@std/cli/parse-args";
 import type { Page } from "playwright";
@@ -17,6 +21,7 @@ if (!slug) {
 const src = new URL(`../books/${slug}/`, import.meta.url);
 const LIMIT = 20 * 60_000;
 const LIVE = "#preview > :not(.preview-stage) .pagedjs_page";
+const DEEP_LINE = 15000;
 
 const b = await book();
 async function* files(dir: URL, rel = ""): AsyncGenerator<string> {
@@ -46,6 +51,52 @@ await page.addInitScript(() => {
   new PerformanceObserver((l) => {
     for (const e of l.getEntries()) long.push(e.duration);
   }).observe({ type: "longtask" });
+  // deno-lint-ignore no-explicit-any
+  const g = globalThis as any;
+  g.__view = null;
+  let arrived: number | null = null;
+  new PerformanceObserver((l) => {
+    for (const e of l.getEntries()) {
+      if (e.name === "wynkyn:preview: build arrives") {
+        arrived = e.startTime;
+        g.__view = null;
+      }
+    }
+  }).observe({ type: "measure" });
+  const deep = Number(location.hash.match(/^#line=(\d+)$/)?.[1] ?? NaN);
+  const landed = () => {
+    const v = g.wynkyn.view(), m = g.wynkyn.model();
+    const el = v.pageEl(v.centerPage());
+    const seg = el && m.segment(el.dataset.segment);
+    return !!seg && !seg.pending && el.dataset.gen === seg.generation &&
+      !("stale" in el.dataset) &&
+      !("stale" in (document.getElementById("preview")?.dataset ?? {}));
+  };
+  // The target chapter: the last segment starting at or before the line.
+  const shown = () => {
+    const v = g.wynkyn.view(), m = g.wynkyn.model();
+    const id = m.segments().findLast((s: { line: number }) => s.line <= deep)
+      ?.id;
+    const box = document.getElementById("preview")!.getBoundingClientRect();
+    return !!id && v.mounted().some(({ el }: { el: HTMLElement }) => {
+      const r = el.getBoundingClientRect();
+      return el.dataset.segment === id && "filled" in el.dataset &&
+        r.bottom > box.top && r.top < box.bottom;
+    });
+  };
+  const tick = () => {
+    try {
+      if (g.__view === null) {
+        if (!Number.isNaN(deep)) {
+          if (shown()) g.__view = performance.now();
+        } else if (arrived !== null && landed()) {
+          g.__view = performance.now() - arrived;
+        }
+      }
+    } catch { /* not booted, or an app without the hooks: "—" */ }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 });
 
 interface Row {
@@ -54,6 +105,7 @@ interface Row {
   pages: number;
   laid: number;
   msPerPage: number | null;
+  viewMs: number | string;
   afterLayout: number | null;
   longestTask: number;
 }
@@ -71,6 +123,8 @@ async function time(name: string, act: () => Promise<void>, fresh = false) {
     // deno-lint-ignore no-explicit-any
     (globalThis as any).__long.length as number
   );
+  // deno-lint-ignore no-explicit-any
+  if (!fresh) await page.evaluate(() => (globalThis as any).__view = null);
   const t0 = performance.now();
   await act();
   await laidOut(page, before, LIMIT);
@@ -84,8 +138,10 @@ async function time(name: string, act: () => Promise<void>, fresh = false) {
   // push (a reload's "unchanged"), whose time depends on perf.ts's threshold.
   const after = logged.find((l) => l.startsWith("⏱ preview: after layout "))
     ?.match(/ (\d+) ms/);
-  const { pages, longest } = await page.evaluate(
+  const { pages, longest, view } = await page.evaluate(
     ({ live, from }) => ({
+      // deno-lint-ignore no-explicit-any
+      view: (globalThis as any).__view as number | null,
       pages: document.querySelectorAll(live).length,
       // deno-lint-ignore no-explicit-any
       longest: Math.max(0, ...(globalThis as any).__long.slice(from)),
@@ -98,6 +154,7 @@ async function time(name: string, act: () => Promise<void>, fresh = false) {
     pages,
     laid,
     msPerPage: laid ? +(layMs / laid).toFixed(1) : null,
+    viewMs: view === null ? "—" : Math.round(view),
     afterLayout: after ? Number(after[1]) : null,
     longestTask: Math.round(longest),
   });
@@ -132,6 +189,18 @@ await time("body font-size restyle", async () => {
   m.elements.body["font-size"] = `${size + 0.5}pt`;
   await b.write(styled, JSON.stringify(m, null, 2));
 });
+
+// A fresh document with no cache: the hash alone would not reload.
+await page.goto("about:blank");
+await (await page.context().newCDPSession(page)).send(
+  "Storage.clearDataForOrigin",
+  { origin: new URL(b.url()).origin, storageTypes: "all" },
+);
+await time(
+  `cold open at line ${DEEP_LINE}`,
+  () => page.goto(b.url(query) + `#line=${DEEP_LINE}`).then(() => {}),
+  true,
+);
 
 console.table(rows);
 await page.context().close();

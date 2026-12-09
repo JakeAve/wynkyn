@@ -526,6 +526,8 @@ export function renderPreview(
     return pending ?? Promise.resolve(known());
   }
   targetHash = hash;
+  // Its start is the bench's clock for "view landed" (scripts/bench-preview).
+  measure("preview: build arrives", t0);
   if (rendering) {
     // coalesce: only the latest pending update matters, and every caller
     // waiting on the queue gets its result. The render under way is for text
