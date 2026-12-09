@@ -13,15 +13,15 @@ export interface SheetLayout {
 }
 
 export function printSheets(
-  { pages, scope }: { pages: HTMLElement[]; scope: string },
+  { pages, generation }: { pages: HTMLElement[]; generation: string },
   sides: Side[],
   geom: SheetLayout,
 ): void {
   document.getElementById("print-sheets")?.remove();
   const layer = document.createElement("div");
   layer.id = "print-sheets";
-  // The pages' sheets are scoped to their render (preview.ts).
-  if (scope) layer.dataset.scope = scope;
+  // The pages' sheets are scoped to their generation (preview.ts).
+  if (generation) layer.dataset.genRoot = generation;
   const { w: W, h: H } = geom.sheet;
   for (const side of sides) {
     const sheet = document.createElement("div");

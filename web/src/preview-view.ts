@@ -61,7 +61,8 @@ declare const BookPageMap: BookPageMapApi;
 
 /** What the pages on screen are built from (preview.ts's `onScreen`). */
 export interface ViewSource {
-  scope: string;
+  /** The newest style generation: the box's, and a blank page's. */
+  generation: string;
   /** null: a book laid out whole, its stored pages already assembled. */
   pageTemplate: string | null;
   numbering: PageNumberingConfig;
@@ -184,6 +185,8 @@ function makeView(container: HTMLElement): PreviewView {
   let optsSig = "";
   // The page a slot shows: its stored row (key and page), or a blank.
   let rowSigs: string[] = [];
+  // Slot → the style generation its page was laid under (scope-css.ts).
+  let gens: string[] = [];
   // …and that row with the place it is filled for.
   let sigs: string[] = [];
   // Slot → the sig its child was filled (or tried) for.
@@ -346,6 +349,7 @@ function makeView(container: HTMLElement): PreviewView {
     const at = box!.children[i]!;
     const el = page as HTMLElement;
     el.dataset.page = String(i + 1);
+    el.dataset.gen = gens[i]!;
     el.dataset.filled = "";
     rowOfEl.set(el, row);
     // A book laid out whole has no segments of its own (preview.ts's
@@ -460,7 +464,9 @@ function makeView(container: HTMLElement): PreviewView {
         container.prepend(root);
       }
       const root = b.parentElement!;
-      if (root.dataset.scope !== s.scope) root.dataset.scope = s.scope;
+      if (root.dataset.genRoot !== s.generation) {
+        root.dataset.genRoot = s.generation;
+      }
       const old = [...b.children];
       const c = container.getBoundingClientRect().top;
       const at = view.centerPage();
@@ -485,7 +491,6 @@ function makeView(container: HTMLElement): PreviewView {
         if (isPage(el) && to >= 0) keep.set(to, el);
       });
       const sig = JSON.stringify([
-        s.scope,
         s.pageTemplate,
         s.numbering,
         s.ornaments,
@@ -501,6 +506,10 @@ function makeView(container: HTMLElement): PreviewView {
       firstSegment = next.find((x) => x.segment !== null)?.segment ?? null;
       tpl = s.pageTemplate === null ? null : templateOf(s.pageTemplate);
       rowSigs = next.map((x) => rowSigOf(x, s));
+      gens = next.map((x) =>
+        (x.segment !== null && model.segment(x.segment)?.generation) ||
+        s.generation
+      );
       sigs = next.map((x, i) => `${rowSigs[i]}\x1f${JSON.stringify(x.entry)}`);
       done.clear();
       // ponytail: every empty slot is made anew per sync, O(pages) a landing;
@@ -509,6 +518,8 @@ function makeView(container: HTMLElement): PreviewView {
         const el = keep.get(i);
         if (!el) return emptySlot(i);
         (el as HTMLElement).dataset.page = String(i + 1);
+        // Now, not at its fill: its old generation's sheets may go this turn.
+        (el as HTMLElement).dataset.gen = gens[i]!;
         // Unchanged where it was: nothing to fill.
         const from = old.indexOf(el);
         if (same && filled.get(from) === was[from] && was[from] === sigs[i]) {
