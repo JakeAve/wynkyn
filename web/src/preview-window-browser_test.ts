@@ -68,7 +68,7 @@ appTest({
     // mid-test; the manuscript's write takes it with it.
     await b.write("manuscript.md", manuscript());
     // Style: Write's preview follows the cursor after each landing.
-    const page = await openApp(b, "&mode=style");
+    const page = await openApp(b, "&mode=style&view=chapter");
     let n = await laidOut(page);
     const total = await pageCount(page);
     const mounted = await page.evaluate(
@@ -129,6 +129,65 @@ appTest({
       1,
       "and stays where it was on screen",
     );
+
+    // A restyle of every chapter lands the centred chapter first: its pages
+    // undim while chapter 1's are still to be laid again, and the layout
+    // counts only once both are. Chapter 1 is far from the view, so its
+    // standing is read off the model; recorded in the page at each change.
+    const centre = await page.evaluate(() => {
+      const at = (globalThis as unknown as {
+        wynkyn: { view(): { centerPage(): number } };
+      }).wynkyn.view().centerPage();
+      const id = document.querySelector<HTMLElement>(
+        `#preview > :not(.preview-stage) .pagedjs_pages > [data-page="${
+          at + 1
+        }"]`,
+      )!.dataset.segment!;
+      type Rec = { dim: boolean; sharp: boolean; one: boolean; n: number };
+      const recs: Rec[] = [];
+      Object.assign(globalThis, { recs });
+      const model = (globalThis as unknown as {
+        wynkyn: { model(): { segment(id: string): { pending: boolean } } };
+      }).wynkyn.model();
+      const pane = document.getElementById("preview")!;
+      new MutationObserver(() => {
+        const mine = [
+          ...pane.querySelectorAll(
+            `:scope > :not(.preview-stage) .pagedjs_page[data-segment="${id}"]`,
+          ),
+        ];
+        recs.push({
+          dim: mine.some((p) => p.hasAttribute("data-stale")),
+          sharp: !model.segment(id)!.pending && mine.length > 0 &&
+            !mine.some((p) => p.hasAttribute("data-stale")),
+          one: model.segment("c1")!.pending,
+          n: Number(pane.dataset.layouts),
+        });
+      }).observe(pane, {
+        subtree: true,
+        childList: true,
+        attributeFilter: ["data-stale", "data-layouts"],
+      });
+      return id;
+    });
+    assert(centre !== "c1", `the centre is far from chapter 1: ${centre}`);
+    const title = page.locator('#config-overlay .sec[data-focus="title"]');
+    await title.locator(".addrow > .add").click();
+    await title.getByRole("option", { name: "Indent", exact: true }).click();
+    await title.getByLabel("Increase Title indent left").click();
+    n = await laidOut(page, n);
+    const recs = await page.evaluate(() =>
+      (globalThis as unknown as {
+        recs: Array<{ dim: boolean; sharp: boolean; one: boolean; n: number }>;
+      }).recs
+    );
+    const dim = recs.findIndex((r) => r.dim);
+    assert(dim >= 0, "the centred chapter's pages dimmed");
+    const sharp = recs.findIndex((r, i) => i > dim && r.sharp);
+    const counted = recs.findIndex((r) => r.n === n);
+    assert(sharp >= 0 && recs[sharp]!.one, "centre landed before chapter 1");
+    assert(counted > sharp, "counted after the centre landed");
+    assert(!recs[counted]!.one, "counted only once chapter 1 is laid again");
 
     // Publish: Print waits for every page to be checked, then the far page's
     // problem is listed.

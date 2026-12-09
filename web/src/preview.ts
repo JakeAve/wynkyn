@@ -25,6 +25,7 @@ import {
 } from "./preview-cache.ts";
 import { scopeSheet } from "./scope-css.ts";
 import { BookModel, movePages, type PageInfo } from "./book-model.ts";
+import { queueOrder, settled } from "./landing.ts";
 import {
   idbStore,
   memoryStore,
@@ -126,6 +127,13 @@ let problemsChanged: (problems: PageProblem[]) => void = () => {};
  * fills, change them. */
 export function onPageProblems(cb: (problems: PageProblem[]) => void): void {
   problemsChanged = cb;
+}
+
+let landingHeard: (state: { settled: boolean }) => void = () => {};
+/** `cb` hears each landing; `settled` on the one that leaves every segment
+ * laid under its key and the seed at its fixed point. */
+export function onLanding(cb: (state: { settled: boolean }) => void): void {
+  landingHeard = cb;
 }
 
 // The segment a first build lays first: the one holding this line.
@@ -693,32 +701,50 @@ async function runRender(
       clean.delete(cheapest(update.segments));
     }
     const view = previewView();
-    const center = view.centerPage();
-    const spans = new Map<string, { first: number; last: number }>();
-    for (const slot of model.slots()) {
-      if (slot.segment === null) continue;
-      const at = spans.get(slot.segment);
-      if (at) at.last = slot.index;
-      else spans.set(slot.segment, { first: slot.index, last: slot.index });
+    // The model knows what is pending from here, not from the first landing.
+    // A laid segment gone or moved re-plans the slots: the view follows, so
+    // its indexes stay the model's.
+    const order = () => model.slots().map((x) => x.segment).join("\x1f");
+    const planned = order();
+    model.setBook(update.segments, keys, sh, update.pageNumbering);
+    if (order() !== planned && onScreen && onScreen.pageTemplate !== null) {
+      view.sync(model, viewSource()!);
     }
-    const near = (s: Segment) => {
-      const at = spans.get(s.id);
-      if (!at) return Number.MAX_VALUE;
-      return Math.max(0, at.first - center, center - at.last);
-    };
+    // A pane dimmed by a style edit dims only the pages still to be laid
+    // again, so each lands sharp.
+    if ("stale" in container.dataset) {
+      dimPending = true;
+      delete container.dataset.stale;
+      for (const [i, el] of mountedPages(view)) decorate(i, el);
+    }
     const queue: Unit[] = update.segments.filter((s) => !clean.has(s)).map((
       s,
     ) => ({ segment: s, tail: null }));
-    const dist = new Map(queue.map((u) => [u, near(u.segment)]));
-    if (sheetless && queue.length) {
-      const ss = queue.map((u) => u.segment);
-      const line = targetLine;
-      const first = model.pageCount()
-        ? cheapest(ss)
-        : (line !== null && ss.findLast((s) => s.line <= line)) || ss[0]!;
-      dist.set(queue.find((u) => u.segment === first)!, -1);
-    }
-    queue.sort((a, b) => dist.get(a)! - dist.get(b)!);
+    // A first build starts at the reader's line; after that, nearest the
+    // centred page.
+    const line = targetLine;
+    let first = model.pageCount() || line === null
+      ? undefined
+      : update.segments.findLast((s) => s.line <= line);
+    const index = new Map(update.segments.map((s, i) => [s, i]));
+    // Each turn, as the reader may have scrolled. Units not pending in the
+    // model (laid again for the seed, or for sheets) go after.
+    const pick = (): Unit | undefined => {
+      if (!queue.length) return;
+      const rank = new Map(
+        queueOrder(model, view.centerPage()).map((id, i) => [id, i]),
+      );
+      const of = (u: Unit) =>
+        u.segment === first
+          ? -1
+          : rank.get(u.segment.id) ?? rank.size + index.get(u.segment)!;
+      let at = 0;
+      queue.forEach((u, i) => {
+        if (of(u) < of(queue[at]!)) at = i;
+      });
+      first = undefined;
+      return queue.splice(at, 1)[0];
+    };
     // The one segment edited, its pages up to the edit intact: the restart
     // page is the page where the first changed block starts, and the tail
     // runs from there until a page ends where an old one did. A restart page
@@ -781,19 +807,9 @@ async function runRender(
     if (queue.length === 1 && book && shown) {
       queue[0]!.tail = await tailFor(queue[0]!.segment);
     }
-    // Units land one at a time only among this CSS's own pages, where each
-    // takes its old pages' place. New sheets would restyle the pages waiting
-    // to be laid out again; a book with nothing kept (a first build, a new
-    // build id) would grow under the reader a chapter at a time; and pages
-    // laid as one flow (no segment of their own) no unit could replace.
-    const together = !book || !shown ||
-      queue.length === update.segments.length ||
-      onScreen?.pageTemplate === null;
-    const pending: Landing[] = [];
     const times = new Map<Segment, number>();
     const landedIds = new Set([...clean].map((s) => s.id));
     let cur = seed; // the folios the units are laid under
-    let landed = false;
     let stuck = false;
     const layOut = async ({ segment: s, tail }: Unit): Promise<Landing> => {
       if (cancelled) throw CANCELLED;
@@ -903,39 +919,12 @@ async function runRender(
         info: movePages(row.pages, s.line),
       };
     };
-    // The folios of the book as `laid` would make it, the model's pages for
-    // the segments not among them. Until every segment has landed, what a
-    // part reads may be on no page yet, so no part reads.
-    const seedOf = (laid: Landing[]): Seed => {
-      const partial = landedIds.size < update.segments.length;
-      return BookPageMap.planAssembly(
-        update.segments.flatMap((s) => {
-          const pages = laid.find((l) => l.segment === s)?.info ??
-            model.segment(s.id)?.pages;
-          return pages
-            ? [{
-              opens: s.opens,
-              facts: pages.map((p) => p.facts),
-              problems: [],
-              ids: s.ids,
-              reads: partial ? [] : s.reads,
-            }]
-            : [];
-        }),
-        update.pageNumbering,
-      ).seed;
-    };
-    // Folios moved: the segments that print one go again, each at most three
-    // times, as settleSegments does.
-    const requeue = (next: Seed) => {
-      const before = cur;
-      cur = next;
-      if (BookPageMap.sameSeed(before, next)) return;
+    // A segment printing a folio that moved goes again, at most three times,
+    // as settleSegments does. Only once nothing else is queued: the folios
+    // move with every landing until then.
+    const requeue = () => {
       for (const s of update.segments) {
-        if (
-          !s.reads.some((id) => before[id] !== next[id]) ||
-          queue.some((u) => u.segment === s)
-        ) continue;
+        if (!s.reads.length || keyOf(update, s, cur) === keys.get(s)) continue;
         if ((times.get(s) ?? 0) >= 3) {
           stuck = true;
           continue;
@@ -945,9 +934,8 @@ async function runRender(
       }
     };
     // Lands units: their rows are stored, the model plans the book, and the
-    // view fills what changed. Returns the folios now on screen.
-    const land = (batch: Landing[]): Seed => {
-      landed = true;
+    // view fills what changed.
+    const land = (batch: Landing[]): void => {
       did.landings++;
       model.setBook(update.segments, keys, sh, update.pageNumbering);
       for (const l of batch) {
@@ -966,7 +954,7 @@ async function runRender(
       // Its page indexes are the old slots'; the pages it dimmed keep their
       // mark until they fill again.
       stale = null;
-      seed = model.seed();
+      cur = seed = model.seed();
       lastSegments = new Map(update.segments.flatMap((s) => {
         const seg = landedIds.has(s.id) || clean.has(s)
           ? s
@@ -999,6 +987,9 @@ async function runRender(
         segments,
         imageUrl: (n) => update.imageUrls[n] ?? "",
       };
+      // While pages of another style generation show, the manifest (one
+      // generation's sheets) would restore them under the wrong ones.
+      const mixed = model.segments().some((m) => m.generation !== sh);
       if (cacheKey === null) saveRows(writes, () => store.write(writes));
       else {
         const render: CachedRender = {
@@ -1017,7 +1008,10 @@ async function runRender(
         // Never throws, and the render shouldn't wait on it.
         saveRows(writes, async () => {
           const from = performance.now();
-          const ok = await store.write(writes, { id: cacheKey, render });
+          const ok = await store.write(
+            writes,
+            mixed ? undefined : { id: cacheKey, render },
+          );
           measure("preview: save to cache", from, `${writes.length} segments`);
           return ok;
         });
@@ -1025,25 +1019,20 @@ async function runRender(
       view.sync(model, viewSource()!);
       setFontLinks(update.fontLinks, { keep: !sweepGenerations(sh) });
       fitPreview(container);
-      return seed;
+    };
+    const told = () => {
+      if (!queue.length) requeue();
+      landingHeard({ settled: settled(model, !queue.length) });
     };
     const work = async () => {
-      for (;;) {
-        const unit = queue.shift();
-        if (!unit) {
-          if (pending.length) requeue(land(pending.splice(0)));
-          else if (!landed) requeue(land([]));
-          else break;
-          continue;
-        }
+      if (!queue.length) {
+        land([]);
+        told();
+      }
+      for (let unit; (unit = pick());) {
         times.set(unit.segment, (times.get(unit.segment) ?? 0) + 1);
-        const laid = await layOut(unit);
-        if (together && !landed) {
-          const again = pending.findIndex((p) => p.segment === unit.segment);
-          if (again !== -1) pending.splice(again, 1);
-          pending.push(laid);
-          requeue(seedOf(pending));
-        } else requeue(land([laid]));
+        land([await layOut(unit)]);
+        told();
       }
       if (stuck) {
         carried = [...carried, {
@@ -1378,8 +1367,12 @@ export function staleFrom(container: HTMLElement, line: number): void {
 // What markEdited and staleFrom marked, for the pages filled since.
 let edited: number | null = null;
 let stale: { from: number; to: number } | null = null;
+// A style edit dimmed the pane: every page of a pending segment dims.
+let dimPending = false;
 function decorate(index: number, el: HTMLElement): void {
   if (stale && index >= stale.from && index < stale.to) el.dataset.stale = "";
+  const at = dimPending ? model.slots()[index]?.segment : null;
+  if (at && model.segment(at)?.pending) el.dataset.stale = "";
   if (edited === null) return;
   for (const hit of blocksAt(edited).hits) hit.setAttribute("data-edit-hl", "");
 }
@@ -1421,6 +1414,7 @@ function blocksAt(line: number): { at: number; hits: Element[] } {
 
 export function clearStale(container: HTMLElement): void {
   stale = null;
+  dimPending = false;
   delete container.dataset.stale;
   for (const p of container.querySelectorAll("[data-stale]")) {
     p.removeAttribute("data-stale");

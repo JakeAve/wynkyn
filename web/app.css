@@ -1756,8 +1756,9 @@ body.typing #editor .pane-head {
 }
 /* Dimmed: what no longer matches the text (spec §7.6). A text edit marks
    only the pages it can move, so the rest stay sharp while its render runs;
-   a style edit, or an edit with no page to start from, marks the pane. A
-   render with no edit behind it dims nothing. Never dimmed twice. */
+   a style edit, or an edit with no page to start from, marks the pane until
+   its render starts, then the pages of each chapter still to be laid again.
+   A render with no edit behind it dims nothing. Never dimmed twice. */
 #preview[data-stale] > :not(.preview-stage),
 #preview:not([data-stale]) > :not(.preview-stage) .pagedjs_page[data-stale] {
   opacity: .5;

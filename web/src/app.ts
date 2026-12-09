@@ -22,6 +22,7 @@ import {
   known,
   markEdited,
   type Mode,
+  onLanding,
   onPageProblems,
   onRendering,
   pageMap,
@@ -1219,6 +1220,10 @@ async function main(): Promise<void> {
     textView.refresh();
     measure("preview: after layout", t0, undefined, 16);
   };
+  // The settled one is paint's, once its problems are known.
+  onLanding(({ settled }) => {
+    if (!settled) afterLayout();
+  });
   // A painted layout is the buffer's only while the buffer is the text it
   // was built from (`version`): a late push of an older version, or edits
   // since, leave it behind. Until then the pages stay dimmed, the turns shown
