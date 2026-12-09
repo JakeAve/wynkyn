@@ -40,12 +40,18 @@ export function exposeModel(h: typeof hooks): void {
   hooks = h;
 }
 
-let buffer: { text(): string; push(): BuildResult | null } = {
+let buffer: {
+  text(): string;
+  push(): BuildResult | null;
+  targets(): unknown;
+} = {
   text: () => "",
   push: () => null,
+  targets: () => null,
 };
 /** Lets the bench time `wynkyn.bufferBuild()`: the editor's text built with
- * the last push's inputs, as preview-from-the-buffer would. */
+ * the last push's inputs, as preview-from-the-buffer would. Tests read
+ * `wynkyn.targets()`: the last answered save's two preview targets. */
 export function exposeBuffer(h: typeof buffer): void {
   buffer = h;
 }
@@ -93,6 +99,7 @@ export function installPerfLog(): void {
     model: () => hooks.model(),
     view: () => hooks.view(),
     bufferBuild,
+    targets: () => buffer.targets(),
     knobs,
     perf(on: boolean) {
       if (on) localStorage.setItem(FLAG, "1");

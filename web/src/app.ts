@@ -1067,6 +1067,7 @@ async function main(): Promise<void> {
     onRewrite: (rewritten) => {
       replaceBuffer(editor, rewritten);
       reparse(rewritten);
+      buffer?.edited(); // drift compares the file's build with this text's
     },
     onSaved: (text, version) => {
       savedText = { version, text, u: buffer?.forText(text) ?? null };
@@ -1371,6 +1372,14 @@ async function main(): Promise<void> {
   exposeBuffer({
     text: () => editor.state.doc.toString(),
     push: () => lastPush,
+    targets: () =>
+      targets && savedText?.u === targets.sent && lastPush === targets.push
+        ? {
+          version: savedText.version,
+          buffer: targets.of[0],
+          file: targets.of[1],
+        }
+        : null,
   });
   const bufferHeld = () =>
     mode !== "write" || themes.previewing || !!versions?.at();
@@ -1381,6 +1390,14 @@ async function main(): Promise<void> {
     lastFile: () => lastPush,
     holding: () => bufferHeld(),
     paint: (u) => {
+      // The file's build of this text is up (a rewritten save's, or a slow
+      // worker's): kept only for drift to compare.
+      if (
+        !sync.manuscriptDirty() && lastPush?.manuscriptVersion === sync.base
+      ) {
+        applyDrift();
+        return;
+      }
       bufferShown = true;
       const painted = renderPreview(u, previewEl, key, "buffer");
       applyDrift();
@@ -1479,8 +1496,12 @@ async function main(): Promise<void> {
     }
     lastPush = msg;
     const restyled = bufferBuild.fileBuilt(msg);
-    // Its buffer build had the old styles: its target can't match.
-    if (restyled && savedText) savedText.u = null;
+    // Its buffer build had the old inputs: its target can't match, and a
+    // clean buffer has no edit coming to build it again.
+    if (restyled && savedText) {
+      savedText.u = null;
+      bufferBuild.edited();
+    }
     showSync(sync.status()); // clears a build or preview error; Sync says if saved
     if (!themes.hold(msg) && !versions?.hold(msg)) {
       themes.lastShown = msg;
