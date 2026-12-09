@@ -215,7 +215,7 @@ async function colorCase(
   edit(m);
   const t0 = performance.now();
   await b.write(styled, JSON.stringify(m, null, 2));
-  const shown = () =>
+  const has = () =>
     page.evaluate(({ probe, hex }) => {
       // deno-lint-ignore no-explicit-any
       const v = (globalThis as any).wynkyn.view();
@@ -229,7 +229,7 @@ async function colorCase(
         getComputedStyle(e).color === want
       );
     }, { probe, hex });
-  await until(shown, `${name}: the new color on the page in view`, LIMIT);
+  await until(has, `${name}: the new color on the page in view`, LIMIT);
   const colorMs = performance.now() - t0;
   await until(() => idle(page), `${name}: the preview to settle`, LIMIT);
   const seconds = (performance.now() - t0) / 1000;
@@ -258,7 +258,14 @@ async function colorCase(
   });
   console.error(`${name}: ${seconds.toFixed(1)} s`);
   // Back to the original styles, and let that settle before the next case.
+  // Gone from the page in view proves the restore's build arrived and
+  // painted; an idle check alone could pass before it started.
   await b.write(styled, styles);
+  await until(
+    async () => !(await has()),
+    `${name}: the original color back on the page in view`,
+    LIMIT,
+  );
   await until(() => idle(page), "the restore to settle", LIMIT);
 }
 // The restyle left its font size on disk: restore, then settle.
