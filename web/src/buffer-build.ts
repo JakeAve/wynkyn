@@ -18,7 +18,7 @@ export interface BufferBuildDeps {
   text(): string;
   lastFile(): UpdateMessage | null;
   paint(u: UpdateMessage): void;
-  /** A theme preview or History holds the pages, or the mode edits no text. */
+  /** A theme preview or History holds the pages. */
   holding(): boolean;
   delayMs?: number;
   worker?: () => WorkerLike;

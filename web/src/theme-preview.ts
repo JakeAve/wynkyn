@@ -27,6 +27,8 @@ export interface ThemePreviewDeps {
   // null clears the pages.
   restore(cached: CachedBook | null, version?: string): void;
   loadCachedBook(): Promise<CachedBook | null>;
+  // The book's own pages are back; the buffer may be ahead of them.
+  bookShown(): void;
   leave(href: string): Promise<boolean>;
   setStatus(kind: "error", detail: string): void;
 }
@@ -93,7 +95,8 @@ export class ThemePreview {
     if (applied && this.#shown) this.lastShown = this.#shown;
     const next = this.#held ?? this.lastShown;
     this.#held = this.#shown = null;
-    if (!applied) void this.#showBookPages(next, gen);
+    if (applied) this.#d.bookShown();
+    else void this.#showBookPages(next, gen);
   }
 
   /** The book's own pages again after another look held them back (History):
@@ -114,10 +117,12 @@ export class ThemePreview {
     if (gen !== this.#gen) return; // a new preview since
     if (next && !(cached && cacheHolds(cached.render, next))) {
       this.lastShown = next;
-      return d.paint(next);
+      d.paint(next);
+    } else {
+      // the cache holds `next`'s pages; without it, unknown
+      d.restore(cached, cached && next ? next.manuscriptVersion : undefined);
     }
-    // the cache holds `next`'s pages; without it, unknown
-    d.restore(cached, cached && next ? next.manuscriptVersion : undefined);
+    d.bookShown();
   }
 
   // A push while previewing: held, and a manuscript change rebuilds the theme.

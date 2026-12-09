@@ -151,6 +151,27 @@ chromeTest({
           await page.locator("#disk-banner").innerText(),
           "The preview shows your edits",
         );
+        // Restyled in Style mode while refused: the new style, the typed text.
+        await page.keyboard.press("ControlOrMeta+2");
+        await page.locator('html[data-mode="style"]').waitFor();
+        const meta = `${root}/demo-book/metadata.json`;
+        await Deno.writeTextFile(
+          meta,
+          (await Deno.readTextFile(meta)).replace('"11pt"', '"12pt"'),
+        );
+        // Every page: a render lays out a page at a time.
+        const restyled = () =>
+          page.evaluate(() => {
+            const ps = [...document.querySelectorAll(
+              "#preview > :not(.preview-stage) .pagedjs_page p",
+            )];
+            return ps.length > 0 &&
+              ps.every((p) => getComputedStyle(p).fontSize === "16px");
+          });
+        await until(restyled, "the pages in the new style");
+        assertStringIncludes(await previewText(page), " typed");
+        await page.keyboard.press("ControlOrMeta+1");
+        await page.locator('html[data-mode="write"]').waitFor();
         await page.locator("#disk-reload").click();
         const now = await disk();
         assert(now.includes("Demo Book (b)") && !now.includes(" typed"));

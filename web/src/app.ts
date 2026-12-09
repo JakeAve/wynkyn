@@ -685,6 +685,10 @@ const themes = new ThemePreview({
   paint: (msg, cacheKey) => paint(msg, cacheKey),
   restore: (cached, version) => restore(cached, version),
   loadCachedBook,
+  // The file's pages paint first; unsaved text builds again over them.
+  bookShown: () => {
+    if (sync.manuscriptDirty()) buffer?.edited();
+  },
   leave,
   setStatus,
 });
@@ -1381,14 +1385,12 @@ async function main(): Promise<void> {
         }
         : null,
   });
-  const bufferHeld = () =>
-    mode !== "write" || themes.previewing || !!versions?.at();
   // Readable, not dimmed, once it is still the editor's text; a style save
   // under way dimmed the pane for its own file build.
   const bufferBuild = installBufferBuild({
     text: () => editor.state.doc.toString(),
     lastFile: () => lastPush,
-    holding: () => bufferHeld(),
+    holding: () => themes.previewing || !!versions?.at(),
     paint: (u) => {
       // The file's build of this text is up (a rewritten save's, or a slow
       // worker's): kept only for drift to compare.
@@ -1505,11 +1507,7 @@ async function main(): Promise<void> {
     showSync(sync.status()); // clears a build or preview error; Sync says if saved
     if (!themes.hold(msg) && !versions?.hold(msg)) {
       themes.lastShown = msg;
-      // A new style the buffer can't rebuild in (Style mode) shows now.
-      if (
-        (bufferShown || bufferBuild.busy()) && sync.manuscriptDirty() &&
-        !(restyled && bufferHeld())
-      ) {
+      if ((bufferShown || bufferBuild.busy()) && sync.manuscriptDirty()) {
         held = msg;
         if (restyled) bufferBuild.edited(); // its pages in the new style
       } else {
