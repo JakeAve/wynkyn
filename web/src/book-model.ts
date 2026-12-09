@@ -166,6 +166,32 @@ export class BookModel {
     return this.#planned().slots;
   }
 
+  segments(): readonly SegmentState[] {
+    return this.#segments;
+  }
+
+  /** Chapters (segments) while any was never laid, as the page count is not
+   * known yet; else pages of segments that are not pending. Blanks count as
+   * laid. */
+  progress(): { laid: number; total: number; unit: "pages" | "chapters" } {
+    if (this.#segments.some((s) => !s.pages)) {
+      return {
+        laid: this.#segments.filter((s) => s.pages && !s.pending).length,
+        total: this.#segments.length,
+        unit: "chapters",
+      };
+    }
+    const slots = this.slots();
+    return {
+      laid:
+        slots.filter((s) =>
+          s.segment === null || !this.segment(s.segment)!.pending
+        ).length,
+      total: slots.length,
+      unit: "pages",
+    };
+  }
+
   pageCount(): number {
     return this.slots().length;
   }
