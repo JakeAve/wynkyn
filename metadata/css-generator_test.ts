@@ -7,6 +7,8 @@ import {
   DEFAULT_HEAD_GAP,
   folioAreas,
   generatePagedCSS,
+  generatePaintCSS,
+  isPaint,
   pageNumberingConfig,
 } from "./css-generator.ts";
 
@@ -57,8 +59,10 @@ Deno.test("part and chapter sub-elements are children, deeper levels descendants
   // restyle every chapter title in the part, `.chapter .number` every verse.
   const css = generateDomCSS({
     elements: {
-      part: { title: { color: "red" } },
-      chapter: { number: { "font-size": "10pt", em: { color: "blue" } } },
+      part: { title: { "font-style": "italic" } },
+      chapter: {
+        number: { "font-size": "10pt", em: { "font-weight": "bold" } },
+      },
       verses: { number: { "font-size": "7pt" } },
     },
   });
@@ -400,13 +404,13 @@ Deno.test("nested sub-elements emit descendant selectors at any depth (§4.5)", 
 
 Deno.test("toc leader content becomes the --leader custom property, not ::before (§4.5)", () => {
   const css = generateDomCSS({
-    elements: { toc: { leader: { content: ". ", opacity: "0.5" } } },
+    elements: { toc: { leader: { content: ". ", "font-size": "8pt" } } },
   });
   assertStringIncludes(
     css,
     `.matter-toc .leader {\n  --leader: "${
       ". ".repeat(20)
-    }";\n  opacity: 0.5;\n}`,
+    }";\n  font-size: 8pt;\n}`,
   );
   assert(!css.includes(".matter-toc .leader::before"));
 });
@@ -539,7 +543,7 @@ Deno.test("keys and values that could break out of the CSS are left out (§4.10 
       "x } y": { color: "green" },
       break: { content: "} </style> is fine as a string" },
     },
-    is: { "a:b": { color: "red" }, "pull-quote": { color: "gray" } },
+    is: { "a:b": { color: "red" }, "pull-quote": { "font-style": "italic" } },
   });
   assertStringIncludes(css, "text-align: center;");
   assertStringIncludes(css, ".chapter > .title {\n  font-style: italic;");
@@ -618,16 +622,89 @@ Deno.test("color aliases resolve in color and *-color, everywhere (§4.15)", () 
       odd: [{ content: "book-title", area: "top-right", color: "rubric" }],
     },
   };
-  const dom = generateDomCSS(meta);
-  assertStringIncludes(dom, ".bml {\n  color: #111111;");
-  assertStringIncludes(dom, ".chapter > .number {\n  color: #9e2a1e;");
-  assertStringIncludes(dom, "border-left-color: #9e2a1e;");
-  assertStringIncludes(dom, "border: 1px solid rubric;"); // shorthands as written
-  assertStringIncludes(dom, "color: navy;"); // not a book color: CSS as written
-  assertStringIncludes(dom, "background-color: bad;"); // an unsafe value never resolves
-  assertStringIncludes(dom, ".is-note {\n  color: #9e2a1e;");
-  const paged = generatePagedCSS(meta);
-  // Margin boxes take the body's ink; a folio or head its own color.
-  assertStringIncludes(paged, ".pagedjs_margin {\n  color: #111111;");
-  assertEquals(paged.split("color: #9e2a1e;").length - 1 >= 2, true);
+  const paint = generatePaintCSS(meta);
+  assertStringIncludes(paint, ".bml {\n  color: #111111;");
+  assertStringIncludes(paint, ".chapter > .number {\n  color: #9e2a1e;");
+  assertStringIncludes(paint, "border-left-color: #9e2a1e;");
+  assertStringIncludes(generateDomCSS(meta), "border: 1px solid rubric;"); // shorthands as written, in layout
+  assertStringIncludes(paint, "color: navy;"); // not a book color: CSS as written
+  assertStringIncludes(paint, "background-color: bad;"); // an unsafe value never resolves
+  assertStringIncludes(paint, ".is-note {\n  color: #9e2a1e;");
+  // Margin boxes take the body's ink; a folio or head its own color, on the
+  // box Paged.js's own rule for that @page margin would match.
+  assertStringIncludes(paint, ".pagedjs_margin {\n  color: #111111;\n}");
+  assertStringIncludes(
+    paint,
+    ".pagedjs_page.pagedjs_named_page.pagedjs_body_page.pagedjs_right_page .pagedjs_margin-top-right {\n  color: #9e2a1e;\n}",
+  );
+  assertStringIncludes(
+    paint,
+    ".pagedjs_page.pagedjs_named_page.pagedjs_front_page .pagedjs_margin-bottom-center {\n  color: #9e2a1e;\n}",
+  );
+  assert(paint.indexOf(".pagedjs_margin {") < paint.indexOf("_page "));
+});
+
+Deno.test("paint declarations change only the paint sheet", () => {
+  const base = {
+    colors: { ink: "#111111" },
+    elements: {
+      body: { color: "ink", "font-size": "11pt" },
+      chapter: {
+        title: { "font-size": "18pt" },
+        "border-top-width": "1px",
+        "border-top-color": "ink",
+      },
+    },
+    numbering: { pages: { css: { "font-size": "9pt" } } },
+    running: {
+      odd: [{ content: "book-title", area: "top-right", color: "ink" }],
+    },
+  };
+  const layout = (m: typeof base) => [
+    JSON.stringify(domRules(m)),
+    generatePagedCSS(m),
+  ];
+  const variants = [
+    { ...base, colors: { ink: "#222222" } },
+    {
+      ...base,
+      running: { odd: [{ ...base.running.odd[0]!, color: "red" }] },
+    },
+    {
+      ...base,
+      elements: {
+        ...base.elements,
+        body: { color: "blue", "font-size": "11pt" },
+      },
+    },
+    {
+      ...base,
+      elements: {
+        ...base.elements,
+        chapter: {
+          ...base.elements.chapter,
+          title: { "font-size": "18pt", color: "red" },
+        },
+      },
+      numbering: { pages: { css: { "font-size": "9pt", color: "red" } } },
+    },
+  ];
+  for (const v of variants) {
+    assertEquals(layout(v), layout(base));
+    assert(generatePaintCSS(v) !== generatePaintCSS(base));
+  }
+  const dom = generateDomCSS(base);
+  assertStringIncludes(dom, "border-top-width: 1px;");
+  assert(!dom.includes("color"));
+  assert(!generatePagedCSS(base).includes("color"));
+  assertStringIncludes(generatePaintCSS(base), "border-top-color: #111111;");
+});
+
+Deno.test("isPaint: colors, opacity and shadows; never a custom property", () => {
+  for (const p of ["color", "border-top-color", "opacity", "box-shadow"]) {
+    assert(isPaint(p), p);
+  }
+  for (const p of ["--x-color", "border-top", "background", "font-size"]) {
+    assert(!isPaint(p), p);
+  }
 });

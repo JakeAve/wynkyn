@@ -32,4 +32,12 @@ Deno.test("scopeSelector keeps each rule on its generation's pages", () => {
     scopeSelector(".pagedjs_page_content p", "g1"),
     `${p} .pagedjs_page_content p`,
   );
+  // A paint sheet's margin-box rule lands on the page, any generation's.
+  assertEquals(
+    scopeSelector(
+      ".pagedjs_page.pagedjs_named_page.pagedjs_body_page.pagedjs_right_page .pagedjs_margin-top-center",
+    ),
+    ".pagedjs_page.pagedjs_named_page.pagedjs_body_page.pagedjs_right_page[data-gen] .pagedjs_margin-top-center",
+  );
+  assertEquals(scopeSelector(":root"), "[data-gen-root], [data-gen]");
 });

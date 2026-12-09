@@ -1,6 +1,6 @@
 // metadata/css-generator.ts — Metadata → CSS strings (spec §5.2). Pure, no I/O.
 import type { CssProps, ElementStyle, Metadata } from "./types.ts";
-import type { FolioPosition, NumberingStyle, RunningEntry } from "./types.ts";
+import type { FolioPosition, NumberingStyle } from "./types.ts";
 import { CLASS_NAME_RE, MATTER_TYPES } from "../parser/types.ts";
 
 const PROSE_MATTER = Object.keys(MATTER_TYPES).filter((t) =>
@@ -90,10 +90,20 @@ function resolve(prop: string, value: string, aliases: Aliases): string {
   return value;
 }
 
+// Declarations that cannot move a line: they leave the layout sheets for the
+// paint sheet, so a color change lays out nothing. Not `--x-color`: a layout
+// property can read a custom property.
+export function isPaint(prop: string): boolean {
+  return prop === "color" || prop === "opacity" || prop === "text-shadow" ||
+    prop === "box-shadow" ||
+    (!prop.startsWith("--") && prop.endsWith("-color"));
+}
+
 function rule(
   selector: string,
   props: CssProps,
   aliases: Aliases,
+  paint: boolean,
 ): string {
   const decls: string[] = [];
   const pseudo: string[] = [];
@@ -104,6 +114,7 @@ function rule(
     ) {
       continue;
     }
+    if (isPaint(prop) !== paint) continue;
     if (prop === "content" && selector.endsWith(".leader")) {
       // TOC leaders repeat the string many times from base.css; hand it over
       // as a custom property instead of a single ::before content (spec §4.5).
@@ -139,6 +150,7 @@ function emitStyle(
   style: ElementStyle,
   aliases: Aliases,
   out: DomRule[],
+  paint: boolean,
 ): void {
   const flat: CssProps = {};
   const nested: Array<[string, ElementStyle]> = [];
@@ -148,7 +160,7 @@ function emitStyle(
       nested.push([prop, value]);
     }
   }
-  if (Object.keys(flat).length) push(out, selector, flat, aliases);
+  if (Object.keys(flat).length) push(out, selector, flat, aliases, paint);
   for (const [sub, subStyle] of nested) {
     // `em` is the emphasis element ({em}, §3.2.7); every other key a class.
     const part = sub === "em" ? "em" : `.${sub}`;
@@ -157,6 +169,7 @@ function emitStyle(
       subStyle,
       aliases,
       out,
+      paint,
     );
   }
 }
@@ -166,20 +179,29 @@ function push(
   selector: string,
   props: CssProps,
   aliases: Aliases,
+  paint: boolean,
 ): void {
-  const css = rule(selector, props, aliases);
+  const css = rule(selector, props, aliases, paint);
   if (css) out.push({ selector, css });
 }
 
 /** The book's DOM CSS rule by rule, so a cache can tell which sections a
  * style change reaches (font and color aliases are already resolved). */
 export function domRules(metadata: Metadata): DomRule[] {
+  return walkRules(metadata, false);
+}
+
+function walkRules(metadata: Metadata, paint: boolean): DomRule[] {
   const out: DomRule[] = [];
   for (const [key, style] of Object.entries(metadata.elements ?? {})) {
-    if (KEY_RE.test(key)) emitStyle(selectorFor(key), style, metadata, out);
+    if (KEY_RE.test(key)) {
+      emitStyle(selectorFor(key), style, metadata, out, paint);
+    }
   }
   for (const [cls, props] of Object.entries(metadata.is ?? {})) {
-    if (CLASS_NAME_RE.test(cls)) push(out, `.is-${cls}`, props, metadata);
+    if (CLASS_NAME_RE.test(cls)) {
+      push(out, `.is-${cls}`, props, metadata, paint);
+    }
   }
   return out;
 }
@@ -280,6 +302,112 @@ export function folioAreas(
   return [[":right", `${edge}-right`], [":left", `${edge}-left`]];
 }
 
+function marginType(metadata: Metadata, paint: boolean): string {
+  return Object.entries(metadata.elements?.body ?? {}).filter((
+    e,
+  ): e is [string, string] =>
+    (paint ? e[0] === "color" : e[0].startsWith("font-")) &&
+    safeProp(e[0], e[1])
+  ).map(([k, v]) => `  ${k}: ${resolve(k, v, metadata)};`).join("\n");
+}
+
+interface MarginBox {
+  page: "front" | "body" | "back";
+  side: "" | ":right" | ":left";
+  area: string;
+  decls: Array<[prop: string, value: string]>;
+}
+
+function furniture(metadata: Metadata): MarginBox[] {
+  const out: MarginBox[] = [];
+
+  // Page numbers per zone (§4.7). The folio text is in --folio, set on each
+  // page by the page map (renderer/folios.js); the zone → named-page mapping
+  // is in base.css.
+  const pages = metadata.numbering?.pages;
+  const numbering = pageNumberingConfig(metadata);
+  const folioAt = folioAreas(pages?.position);
+  for (const [name, key] of ZONE_KEYS) {
+    const cfg = pages?.[key];
+    const { style, show } = numbering[name];
+    if (show && style !== "none") {
+      // Openers with their own position read --folio-opener, which the page
+      // map fills on an opener page and blanks everywhere else (and blanks
+      // --folio on the opener), so no page shows two numbers.
+      const boxes = [
+        ...folioAt.map((b) => [...b, "--folio"] as const),
+        ...(numbering.openers.position
+          ? folioAreas(numbering.openers.position).map((b) =>
+            [...b, "--folio-opener"] as const
+          )
+          : []),
+      ];
+      for (const [side, area, variable] of boxes) {
+        const decls: MarginBox["decls"] = [["content", `var(${variable})`]];
+        // Anchoring first, then shared folio styling, then the zone's own
+        // `css`: a book's own keys win (§4.7).
+        for (
+          const [k, v] of Object.entries({
+            ...anchorToTextBlock(area, pages?.gap ?? DEFAULT_FOLIO_GAP),
+            ...pages?.css,
+            ...cfg?.css,
+          })
+        ) {
+          if (safeProp(k, v)) decls.push([k, resolve(k, v, metadata)]);
+        }
+        out.push({ page: name, side, area, decls });
+      }
+    }
+  }
+
+  // Running headers (§4.8) — body pages only, odd pages are recto (:right).
+  // The titles come from --chapter-title / --part-title (page map), which are
+  // empty outside the body.
+  const gap = metadata.running?.gap ?? DEFAULT_HEAD_GAP;
+  for (
+    const [side, entries] of [
+      [":right", metadata.running?.odd],
+      [":left", metadata.running?.even],
+    ] as const
+  ) {
+    for (const entry of entries ?? []) {
+      if (!AREAS.has(entry.area) || typeof entry.content !== "string") continue;
+      const decls: MarginBox["decls"] = [[
+        "content",
+        runningContent(entry.content),
+      ]];
+      const props = { ...anchorToTextBlock(entry.area, gap), ...entry };
+      for (const [k, v] of Object.entries(props)) {
+        if (k === "content" || k === "area" || !safeProp(k, v)) continue;
+        decls.push([k, resolve(k, v, metadata)]);
+      }
+      out.push({ page: "body", side, area: entry.area, decls });
+    }
+  }
+  return out;
+}
+
+/** The paint sheet: every paint declaration (`isPaint`) the DOM rules and the
+ * paged CSS leave out, as plain rules. Margin boxes are matched by the
+ * selector Paged.js gives its own rule for `@page <name><side> { @<area> }`,
+ * so specificity is as it was; it must load after the layout sheets, whose
+ * shorthands would otherwise reset these longhands. */
+export function generatePaintCSS(metadata: Metadata): string {
+  let css = walkRules(metadata, true).map((r) => r.css).join("");
+  const ink = marginType(metadata, true);
+  if (ink) css += `.pagedjs_margin {\n${ink}\n}\n`;
+  for (const box of furniture(metadata)) {
+    const decls = box.decls.filter(([k]) => isPaint(k));
+    if (!decls.length) continue;
+    const side = box.side ? `.pagedjs_${box.side.slice(1)}_page` : "";
+    css += `.pagedjs_page.pagedjs_named_page.pagedjs_${box.page}_page${side} ` +
+      `.pagedjs_margin-${box.area} {\n${
+        decls.map(([k, v]) => `  ${k}: ${v};`).join("\n")
+      }\n}\n`;
+  }
+  return css;
+}
+
 export function generatePagedCSS(metadata: Metadata): string {
   const out: string[] = [];
 
@@ -309,92 +437,25 @@ export function generatePagedCSS(metadata: Metadata): string {
   }
 
   // 1b. Margin boxes sit outside the book body but set in its type and ink:
-  // every `font-*` key of `body`, and its `color` (§4.7, §4.8). The rules
-  // below, more specific and later, let a folio's or head's own keys win.
-  const type = Object.entries(metadata.elements?.body ?? {}).filter((
-    e,
-  ): e is [string, string] =>
-    (e[0].startsWith("font-") || e[0] === "color") && safeProp(e[0], e[1])
-  );
-  if (type.length) {
+  // every `font-*` key of `body`, and its `color` in the paint sheet (§4.7,
+  // §4.8). The rules below, more specific and later, let a folio's or head's
+  // own keys win.
+  const type = marginType(metadata, false);
+  if (type) out.push(`.pagedjs_margin {\n${type}\n}\n`);
+
+  // 2–3. Page numbers and running heads, one margin box each.
+  for (const box of furniture(metadata)) {
+    const decls = box.decls.filter(([k]) => !isPaint(k))
+      .map(([k, v]) => `    ${k}: ${v};`);
     out.push(
-      `.pagedjs_margin {\n${
-        type.map(([k, v]) => `  ${k}: ${resolve(k, v, metadata)};`).join("\n")
-      }\n}\n`,
+      `@page ${box.page}${box.side} {\n  @${box.area} {\n${
+        decls.join("\n")
+      }\n  }\n}\n`,
     );
   }
-
-  // 2. Page numbers per zone (§4.7). The folio text is in --folio, set on each
-  // page by the page map (renderer/folios.js); the zone → named-page mapping
-  // is in base.css.
   const pages = metadata.numbering?.pages;
   const numbering = pageNumberingConfig(metadata);
   const folioAt = folioAreas(pages?.position);
-  for (const [name, key] of ZONE_KEYS) {
-    const cfg = pages?.[key];
-    const { style, show } = numbering[name];
-    if (show && style !== "none") {
-      // Openers with their own position read --folio-opener, which the page
-      // map fills on an opener page and blanks everywhere else (and blanks
-      // --folio on the opener), so no page shows two numbers.
-      const boxes = [
-        ...folioAt.map((b) => [...b, "--folio"] as const),
-        ...(numbering.openers.position
-          ? folioAreas(numbering.openers.position).map((b) =>
-            [...b, "--folio-opener"] as const
-          )
-          : []),
-      ];
-      for (const [side, area, variable] of boxes) {
-        const decls = [`    content: var(${variable});`];
-        // Anchoring first, then shared folio styling, then the zone's own
-        // `css`: a book's own keys win (§4.7).
-        for (
-          const [k, v] of Object.entries({
-            ...anchorToTextBlock(area, pages?.gap ?? DEFAULT_FOLIO_GAP),
-            ...pages?.css,
-            ...cfg?.css,
-          })
-        ) {
-          if (!safeProp(k, v)) continue;
-          decls.push(
-            `    ${k}: ${resolve(k, v, metadata)};`,
-          );
-        }
-        out.push(
-          `@page ${name}${side} {\n  @${area} {\n${decls.join("\n")}\n  }\n}\n`,
-        );
-      }
-    }
-  }
-
-  // 3. Running headers (§4.8) — body pages only, odd pages are recto (:right).
-  // The titles come from --chapter-title / --part-title (page map), which are
-  // empty outside the body.
-  const emitEntries = (
-    side: "body:right" | "body:left",
-    entries: RunningEntry[] | undefined,
-  ) => {
-    const gap = metadata.running?.gap ?? DEFAULT_HEAD_GAP;
-    for (const entry of entries ?? []) {
-      if (!AREAS.has(entry.area) || typeof entry.content !== "string") continue;
-      const decls = [
-        `    content: ${runningContent(entry.content)};`,
-      ];
-      const props = { ...anchorToTextBlock(entry.area, gap), ...entry };
-      for (const [k, v] of Object.entries(props)) {
-        if (k === "content" || k === "area" || !safeProp(k, v)) continue;
-        decls.push(
-          `    ${k}: ${resolve(k, v, metadata)};`,
-        );
-      }
-      out.push(
-        `@page ${side} {\n  @${entry.area} {\n${decls.join("\n")}\n  }\n}\n`,
-      );
-    }
-  };
-  emitEntries("body:right", metadata.running?.odd);
-  emitEntries("body:left", metadata.running?.even);
   // Display matter (half-title, title page, …) sits on the named page
   // "display" (base.css) and carries no running head or folio: blank every
   // margin box the running/page-number rules above populate.

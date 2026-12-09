@@ -1958,13 +1958,20 @@ implements the print-export half.
   — sizes parsed, named setups matched, imposition derived, unusable
   combinations named. Pure and free of Deno APIs so the browser-side
   configuration panel and the print exporter share it (§7.5, §7.7).
-- `css-generator.ts` exports three functions, all consumed by both preview and
+- `css-generator.ts` exports four functions, all consumed by both preview and
   export since Paged.js is the single pagination engine (§6):
   - `generatePagedCSS(metadata, { bookTitle }): string` — `@page`, numbering,
     and margin-box rules targeting Paged.js, reading the page map's CSS
     variables for folios and running heads (§4.7, §4.8).
   - `generateDomCSS(metadata): string` — plain per-element selector rules
-    (fonts, sizes, colors); ordinary page CSS.
+    (fonts, sizes); ordinary page CSS.
+  - `generatePaintCSS(metadata): string` — every declaration `isPaint(prop)`
+    holds for (`color`, `*-color`, `opacity`, `text-shadow`, `box-shadow`; never
+    a `--custom` property), which the two sheets above leave out: the DOM rules'
+    paint under their own selectors, the body's ink on `.pagedjs_margin`, and
+    folio and running-head paint on the margin box Paged.js's own rule for that
+    `@page` would match. Loaded after every layout sheet, so a color change lays
+    out nothing.
   - `generateFontLinks(metadata): string` — `<link>` tags for Google Fonts,
     resolved from `fonts` aliases.
 - `css-generator_test.ts` covers each generator function against representative

@@ -8,10 +8,12 @@
 // `[data-gen] p` can't reach an old page: a rule on the page itself is
 // anchored on it, one about the box (`:root`, `.pagedjs_pages`) on the box's
 // root, and every other rule is a descendant of a page. Each adds one
-// attribute, so specificity is as it was.
-export function scopeSelector(list: string, gen: string): string {
-  const page = `[data-gen="${gen}"]`;
-  const root = `[data-gen-root="${gen}"]`;
+// attribute, so specificity is as it was. With no `gen`, every generation's.
+export function scopeSelector(list: string, gen?: string): string {
+  const page = gen === undefined ? "[data-gen]" : `[data-gen="${gen}"]`;
+  const root = gen === undefined
+    ? "[data-gen-root]"
+    : `[data-gen-root="${gen}"]`;
   return splitTop(list, ",").map((s) => {
     s = s.trim();
     const top = /^(:root|html|body)(?![\w-])/.exec(s);
@@ -60,7 +62,7 @@ function firstCompoundEnd(s: string): number {
 
 // Every style rule in `sheet`, inside @media and @supports too, in place.
 // @page, @font-face and @keyframes aren't about elements, so they stay.
-export function scopeSheet(sheet: CSSStyleSheet, gen: string): void {
+export function scopeSheet(sheet: CSSStyleSheet, gen?: string): void {
   const walk = (rules: CSSRuleList) => {
     for (const rule of rules) {
       if (rule instanceof CSSStyleRule) {
