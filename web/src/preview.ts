@@ -25,7 +25,7 @@ import {
 } from "./preview-cache.ts";
 import { scopeSheet } from "./scope-css.ts";
 import { BookModel, movePages, type PageInfo } from "./book-model.ts";
-import { queueOrder, settled } from "./landing.ts";
+import { queueOrder, settled, standing } from "./landing.ts";
 import {
   idbStore,
   memoryStore,
@@ -134,6 +134,28 @@ let landingHeard: (state: { settled: boolean }) => void = () => {};
  * laid under its key and the seed at its fixed point. */
 export function onLanding(cb: (state: { settled: boolean }) => void): void {
   landingHeard = cb;
+}
+
+/** Every segment laid under its key and the seed at rest: Print and the
+ * sheet count wait on it. */
+export function previewSettled(): boolean {
+  return !rendering && settled(model, true);
+}
+
+// Not on the pane: a write to an ancestor of the pages restyles every page
+// while the frame lays out (roadmap, Learned in PR 1). Once per landing.
+let indicatorChanged = () => {};
+function showProgress(on: boolean, count = true): void {
+  const line = document.getElementById("preview-progress");
+  if (line) {
+    const { laid, total, unit } = model.progress();
+    line.textContent = !on
+      ? ""
+      : total && count
+      ? `Setting type… ${laid.toLocaleString()} of ${total.toLocaleString()} ${unit}`
+      : "Setting type…";
+  }
+  indicatorChanged();
 }
 
 // The segment a first build lays first: the one holding this line.
@@ -673,9 +695,6 @@ async function runRender(
     // every node added under the pane.
     const stage = document.createElement("div");
     stage.className = "preview-stage";
-    let pagesLaid = 0;
-    const tick = () => container.dataset.staged = String(++pagesLaid);
-    container.dataset.staged = "0";
     container.dataset.rendering = container.childElementCount
       ? "again"
       : "first";
@@ -710,6 +729,7 @@ async function runRender(
     if (order() !== planned && onScreen && onScreen.pageTemplate !== null) {
       view.sync(model, viewSource()!);
     }
+    showProgress(true);
     // A pane dimmed by a style edit dims only the pages still to be laid
     // again, so each lands sharp.
     if ("stale" in container.dataset) {
@@ -836,10 +856,7 @@ async function runRender(
             tail: { ends: tail.ends, settled: tail.settled, by: tail.by },
           },
         },
-        () => {
-          laidHere++;
-          tick();
-        },
+        () => laidHere++,
       );
       if (cancelled) throw CANCELLED;
       container.dataset.pagesLaid = String(
@@ -1033,6 +1050,7 @@ async function runRender(
       if (moving !== "seedMoving" in container.dataset) {
         container.toggleAttribute("data-seed-moving", moving);
       }
+      showProgress(true);
       landingHeard({ settled: done });
     };
     const work = async () => {
@@ -1068,6 +1086,8 @@ async function runRender(
             (err) => {
               if (err !== WHOLE) return Promise.reject(err);
               did.whole = "segments' sheets differ or hold per-run rules";
+              // One flow lands once: no count to give until it does.
+              showProgress(true, false);
               return false;
             },
           ),
@@ -1078,7 +1098,6 @@ async function runRender(
         whole = await Promise.race([
           frame.lay(
             { ...request(update.html, seed), whole: { ornaments } },
-            tick,
           ),
           abort.promise,
         ]);
@@ -1178,7 +1197,7 @@ async function runRender(
     rendering = false;
     cancelCurrent = null;
     delete container.dataset.rendering;
-    delete container.dataset.staged;
+    showProgress(false);
     if (queuedUpdate) {
       const next = queuedUpdate;
       queuedUpdate = null;
@@ -1675,6 +1694,7 @@ export function previewLink(
   return {
     printPages,
     pageCount: () => model.pageCount(),
+    settled: previewSettled,
     endsWithColophon: () => model.endsWithColophon(),
     async pagesFor(key) {
       const e = entryOf(key);
@@ -1730,15 +1750,31 @@ export function installPageIndicator(
   out: HTMLElement,
 ): () => void {
   let raf = 0;
+  // The page's own chapter, from its segment's first page: an opener's
+  // entry carries no title (it has no running head).
+  const chapterOf = (at: number) => {
+    const id = model.slots()[at]?.segment;
+    return (id && model.segment(id)?.pages?.[0]?.facts.chapterTitles[0]) ||
+      "Page –";
+  };
   const update = () => {
     raf = 0;
     const at = previewView().centerPage();
-    out.textContent = at < 0 ? "" : `Page ${at + 1} of ${model.pageCount()}`;
+    // No count that may still change; and no number at all past a chapter
+    // never laid (spec §7.6), so the chapter it is in.
+    out.textContent = at < 0
+      ? ""
+      : standing(model, at) === "unknown"
+      ? chapterOf(at)
+      : previewSettled()
+      ? `Page ${at + 1} of ${model.pageCount()}`
+      : `Page ${at + 1}`;
   };
   const schedule = () => {
     if (!raf) raf = requestAnimationFrame(update);
   };
   container.addEventListener("scroll", schedule, { passive: true });
+  indicatorChanged = schedule;
   return schedule;
 }
 

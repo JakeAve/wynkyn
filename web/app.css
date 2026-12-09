@@ -1727,32 +1727,30 @@ body.typing #editor .pane-head {
      the reader's zoom (preview-zoom.ts), 1 at fit */
   --preview-zoom: calc(var(--preview-fit, 1) * var(--preview-user, 1));
 }
-/* Progress while a render is staged (data-rendering, set by preview.ts —
-   never :has(> .preview-stage), which Chrome re-evaluates on every node
-   added under the pane): data-staged is the pages the layout frame has
-   laid this render. An attribute, not an inherited custom property: one
-   restyles the message, the other every page under the pane. First load
-   (nothing live yet) centres it in the empty pane; a re-render pins it to
-   the pane's foot. */
-#preview[data-rendering]::after {
-  content: "Setting type… " attr(data-staged) " pages";
-  color: var(--muted);
-  font-size: var(--fs-xs);
-  display: block;
-  text-align: center;
-}
-#preview[data-rendering="first"]::after {
-  padding-top: 40vh;
-}
-#preview[data-rendering="again"]::after {
-  position: sticky;
-  bottom: 0;
-  margin: var(--s-4) auto calc(var(--s-4) * -1);
+/* "Setting type…" (§6.10 Busy) over the preview's cell, beside the pane
+   rather than in it (preview.ts showProgress). Absolute in the grid area:
+   in flow, its coming and going moves the pages' scroll. A first build (nothing live yet) centres it in the empty pane; a re-render
+   pins it to the foot. */
+#preview-progress {
+  grid-row: 3;
+  grid-column: 1;
+  position: absolute;
+  inset: auto 0 var(--s-4);
   width: max-content;
+  height: max-content;
+  margin: 0 auto;
   padding: var(--s-2) var(--s-4);
   border-radius: var(--r);
   corner-shape: var(--corner);
   background: var(--desk);
+}
+#preview-progress:empty,
+:root[data-mode="publish"] #preview-progress {
+  display: none;
+}
+#preview[data-rendering="first"] ~ #preview-progress {
+  inset: 0;
+  margin: auto;
 }
 /* Dimmed: what no longer matches the text (spec §7.6). A text edit marks
    only the pages it can move, so the rest stay sharp while its render runs;
@@ -3470,7 +3468,8 @@ body.typing #editor .pane-head {
 #config-overlay .print-check p {
   margin: var(--s-3) 0 0;
 }
-#config-overlay .print-check .busy {
+#config-overlay .print-check .busy,
+#preview-progress {
   display: flex;
   align-items: center;
   gap: var(--s-3);
@@ -3478,7 +3477,8 @@ body.typing #editor .pane-head {
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
-#config-overlay .print-check .busy::before {
+#config-overlay .print-check .busy::before,
+#preview-progress::before {
   content: "";
   flex: none;
   width: 0.375rem;
@@ -3493,7 +3493,8 @@ body.typing #editor .pane-head {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #config-overlay .print-check .busy::before {
+  #config-overlay .print-check .busy::before,
+  #preview-progress::before {
     animation: none;
   }
 }

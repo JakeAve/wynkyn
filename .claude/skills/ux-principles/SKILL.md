@@ -93,7 +93,13 @@ talk; the UI shows the names, not the nouns.
 - A number that may still change says so: while the chapters before a page
   are laid again its folio and running head dim; opened mid-book before they
   were ever laid, its folio is "–" and its running head is blank. The text
-  itself never dims for this.
+  itself never dims for this. The pages' footer reads "Page 391" with no "of
+  M" until every page is set, and names the chapter where the folio is "–".
+  Progress counts what is set: "Setting type… 212 of 1,780 pages", or on a
+  first build, with no page count yet, "1 of 128 chapters".
+- Print waits for the book to be set before it checks: "You can print when
+  every page is set. EPUB export does not wait." Sheet and signature counts
+  say "About 224 sheets in 112 signatures. Final when the book is set."
 - Don't copy Vellum or Atticus; they only toggle things on and off. The
   differentiators here are typographic control (TOC leaders, numbering styles,
   furniture placement) presented in plain words.

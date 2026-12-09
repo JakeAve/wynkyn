@@ -214,7 +214,7 @@ export function buildPublishTab(ctx: PanelContext): Node[] {
   const redraw = () => {
     const pages = ctx.preview.pageCount();
     const setup = resolvePageSetup(page, { pageCount: pages || undefined });
-    showSetup(setup, pages, readout);
+    showSetup(setup, pages, ctx.preview.settled(), readout);
     drawSignature(
       ctx,
       setup,
@@ -633,7 +633,13 @@ function printGate(ctx: PanelContext) {
               ),
               el("p", "hint", wait),
             ]
-            : [el("p", "hint", wait)],
+            : [
+              el(
+                "p",
+                "hint",
+                "You can print when every page is set. EPUB export does not wait.",
+              ),
+            ],
         );
       };
       lines.push(update);
@@ -754,6 +760,7 @@ function ebookSection(ctx: PanelContext): HTMLElement {
 function showSetup(
   setup: PageSetup,
   pageCount: number,
+  settled: boolean,
   readout: HTMLElement,
 ): void {
   readout.textContent = "";
@@ -764,6 +771,9 @@ function showSetup(
     return;
   }
   const sheets = (n: number) => `${n} sheet${n === 1 ? "" : "s"}`;
+  // The page count moves until every chapter is laid (spec §7.6).
+  const count = (text: string) =>
+    line(settled ? text : `About ${text}. Final when the book is set.`);
   if (isTrueFold(setup.fold)) {
     const times = TRUE_FOLDS[setup.fold].folds.length;
     line(
@@ -784,11 +794,9 @@ function showSetup(
         setup.cutsPerSheet === 1 ? "" : "s"
       }, no folds`,
     );
-    line(
-      pageCount
-        ? `${sheets(setup.sheetsPerSignature)} for ${pageCount} pages`
-        : "Sheets counted once the preview has paginated",
-    );
+    if (pageCount) {
+      count(`${sheets(setup.sheetsPerSignature)} for ${pageCount} pages`);
+    } else line("Sheets counted once the preview has paginated");
   } else {
     const folioWord = setup.foliosPerSheet === 1 ? "folio" : "folios";
     const cuts = setup.cutsPerSheet === 0
@@ -826,6 +834,14 @@ function showSetup(
           sheets(setup.sheetsPerSignature)
         }${nested} per ${setup.folios}-folio signature = ${setup.pagesPerSignature} book pages`,
       );
+      if (pageCount) {
+        const n = Math.ceil(pageCount / setup.pagesPerSignature);
+        count(
+          `${sheets(n * setup.sheetsPerSignature)} in ${n} signature${
+            n === 1 ? "" : "s"
+          }`,
+        );
+      }
     }
   }
   const EPS = 5e-4;

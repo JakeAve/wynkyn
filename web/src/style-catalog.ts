@@ -357,6 +357,7 @@ export interface Route {
 export interface PreviewLink {
   printPages(): Promise<{ pages: HTMLElement[]; generation: string }>; // built anew for the print layer; none until it paginates
   pageCount(): number; // the book model's, which a page not yet mounted still counts in
+  settled(): boolean; // every page set: counts from pageCount() are final
   endsWithColophon(): boolean; // the last page is the colophon (pinned last when printed)
   pagesFor(key: string): Promise<number>; // from the stored pages, so it waits on the store
   highlight(key: string, on: boolean): void;
@@ -366,7 +367,7 @@ export interface PreviewLink {
 }
 
 // Publish's page check (page-check.ts): `checking` until every page has been
-// checked (total 0: a render is under way), then the pages with problems.
+// checked (total 0: the pages are not set yet), then the pages with problems.
 export interface PrintCheck {
   checking: { done: number; total: number } | null;
   problemPages: number;

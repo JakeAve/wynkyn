@@ -235,7 +235,13 @@ appTest({
     // Publish: Print waits for every page to be checked, then the far page's
     // problem is listed.
     await page.evaluate(() => {
-      const seen: Array<{ disabled: boolean; text: string }> = [];
+      type Seen = {
+        disabled: boolean;
+        text: string;
+        busy: boolean;
+        rendering: boolean;
+      };
+      const seen: Seen[] = [];
       Object.assign(globalThis, { seen });
       new MutationObserver(() => {
         const line = document.querySelector(".print-check");
@@ -246,6 +252,8 @@ appTest({
         seen.push({
           disabled: print.disabled,
           text: line.textContent ?? "",
+          busy: !!line.querySelector(".busy"),
+          rendering: "rendering" in document.getElementById("preview")!.dataset,
         });
       }).observe(document.body, {
         childList: true,
@@ -258,7 +266,14 @@ appTest({
     const seen = () =>
       page.evaluate(() =>
         (globalThis as unknown as {
-          seen: Array<{ disabled: boolean; text: string }>;
+          seen: Array<
+            {
+              disabled: boolean;
+              text: string;
+              busy: boolean;
+              rendering: boolean;
+            }
+          >;
         }).seen.splice(0)
       );
     // Chapter 16's page was never in view: its problem is not known yet.
@@ -298,5 +313,17 @@ appTest({
     }).first().waitFor();
     assert(await print.isEnabled());
     assertEquals((await seen()).filter((s) => s.disabled), [], "never off");
+
+    // A render under way: Print waits for the pages to be set, then checks.
+    await b.write("manuscript.md", manuscript("\nOne more line.\n"));
+    n = await laidOut(page, n);
+    await page.locator(".print-check", {
+      hasText: "1 page to check before you print.",
+    }).first().waitFor();
+    assert(await print.isEnabled(), "Print once the book is set and checked");
+    assert(
+      (await seen()).some((s) => s.rendering && s.disabled && !s.busy),
+      "Print waited while the pages were set",
+    );
   },
 });

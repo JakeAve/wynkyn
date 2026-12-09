@@ -27,6 +27,7 @@ import {
   onRendering,
   pageMap,
   previewLink,
+  previewSettled,
   previewView,
   readCachedRender,
   renderPreview,
@@ -369,7 +370,6 @@ function showPageProblems(problems: PageProblem[]): void {
 // Publish's check (spec §7.7): Print waits until every page has been filled
 // and checked once, so no problem turns up after the click.
 let checking: PrintCheck["checking"] = { done: 0, total: 0 };
-let renderingNow = false;
 let printCheckShown: (() => void) | null = null;
 const setChecking = (c: PrintCheck["checking"]) => {
   checking = c;
@@ -384,7 +384,7 @@ const pageCheck = installPageCheck({
   },
 });
 async function checkPages(): Promise<void> {
-  if (renderingNow) return; // it runs when the render ends
+  if (!previewSettled()) return; // it runs when the render ends
   if (await pageCheck.run()) setChecking(null);
 }
 // The pages changed under the check (a render or a restore): it starts again.
@@ -1177,10 +1177,7 @@ async function main(): Promise<void> {
 
   const previewEl = $("preview");
   onPageProblems(showPageProblems);
-  onRendering((on) => {
-    renderingNow = on;
-    pagesReplaced();
-  });
+  onRendering(pagesReplaced);
   new ResizeObserver(() => fitPreview(previewEl)).observe(previewEl);
   installPreviewZoom({ container: previewEl, out: $("zoom") });
   const refreshPageIndicator = installPageIndicator(
