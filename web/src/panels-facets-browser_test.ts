@@ -2,7 +2,7 @@
 // Add list moves the page, its × removes it, and one Undo brings it back.
 import { assertEquals, assertNotEquals } from "@std/assert";
 import type { Page } from "playwright";
-import { appTest, book, openApp } from "../../testing/app.ts";
+import { appTest, book, openApp, showPage } from "../../testing/app.ts";
 import { eventually, laidOut, until } from "../../testing/wait.ts";
 
 const TITLE = "#preview > :not(.preview-stage) .chapter .title";
@@ -115,14 +115,25 @@ appTest({
     );
 
     // A new head position re-lays the margin boxes of the pages kept on
-    // screen too, not only of the pages laid again.
+    // screen too, not only of the pages laid again: a blank's among them,
+    // which has no segment to be laid again.
     await page.locator("#style-nav .ni", { hasText: "Running heads" }).click();
     n = await laidOut(page);
+    await page.getByRole("switch", { name: "Running head: Blank and display" })
+      .click();
+    n = await laidOut(page, n);
+    const blank = await page.evaluate(() =>
+      (globalThis as unknown as {
+        wynkyn: { model(): { slots(): Array<{ entry: { blank: boolean } }> } };
+      }).wynkyn.model().slots().findIndex((s) => s.entry.blank) + 1
+    );
+    assertNotEquals(blank, 0);
+    await showPage(page, blank);
     await page.getByRole("button", { name: "Top center, right page" }).click();
     n = await laidOut(page, n);
     await eventually(async () =>
       assertEquals(
-        await page.evaluate(() => {
+        await page.evaluate((blank) => {
           const pages = [
             ...document.querySelectorAll(
               "#preview > :not(.preview-stage) .pagedjs_page[data-filled]",
@@ -133,9 +144,17 @@ appTest({
               const el = p.querySelector(`.pagedjs_margin-${box}.hasContent`);
               return el && el.getBoundingClientRect().width > 0;
             }).length;
-          return [at("top-left") + at("top-right"), at("top-center") > 0];
-        }),
-        [0, true],
+          const centred = (p: Element | null) =>
+            !!p?.querySelector(".pagedjs_margin-top-center.hasContent");
+          return [
+            at("top-left") + at("top-right"),
+            at("top-center") > 0,
+            centred(document.querySelector(
+              `#preview > :not(.preview-stage) [data-page="${blank}"]`,
+            )),
+          ];
+        }, blank),
+        [0, true, true],
       )
     );
 

@@ -629,11 +629,12 @@ function makeView(container: HTMLElement): PreviewView {
         const dash = ((el as HTMLElement).dataset.standing === "unknown") !==
           (st === "unknown");
         setStanding(el as HTMLElement, st);
-        // Unchanged where it was: nothing to fill.
+        // Unchanged where it was, under the same page CSS: nothing to fill.
+        // A blank's sig holds no style, so the generation is checked apart.
         const from = old.indexOf(el);
         if (
           !dash && same && filled.get(from) === was[from] &&
-          was[from] === sigs[i]
+          was[from] === sigs[i] && marginsGen.get(el) === gens[i]
         ) {
           done.set(i, sigs[i]!);
         } else done.set(i, "");
