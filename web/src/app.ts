@@ -21,6 +21,7 @@ import {
   installStyleHover,
   known,
   markEdited,
+  markUnsaved,
   type Mode,
   onLanding,
   onPageProblems,
@@ -28,11 +29,13 @@ import {
   pageMap,
   previewLink,
   previewSettled,
+  previewTarget,
   previewView,
   readCachedRender,
   renderPreview,
   restoreCachedRender,
   scrollPreviewTo,
+  segmentsAhead,
   setPaperStock,
   setPreviewTarget,
   staleFrom,
@@ -43,7 +46,8 @@ import { installPageCheck } from "./page-check.ts";
 import { type BufferBuild, installBufferBuild } from "./buffer-build.ts";
 import type { ServerMessage } from "../../server/pipeline.ts";
 import { cacheId, untokenImages } from "./preview-cache.ts";
-import { exposeBuffer, installPerfLog, measure } from "./perf.ts";
+import { exposeBuffer, installPerfLog, knobs, measure } from "./perf.ts";
+import { type Drift, drift } from "./drift.ts";
 import type { PageProblem } from "../../renderer/page-map-types.ts";
 import {
   applyDiagnostics,
@@ -159,6 +163,7 @@ type StatusKind =
   | "saving"
   | "error"
   | "offline"
+  | "away"
   | "failed"
   | "connected";
 const STATUS_TEXT: Record<StatusKind, string> = {
@@ -167,6 +172,7 @@ const STATUS_TEXT: Record<StatusKind, string> = {
   saving: "Saving…",
   error: "Not saved",
   offline: "Disconnected",
+  away: "Marked pages are not saved", // offline, edits ahead of the file
   failed: "Couldn't load", // the app never got going; the title says why
   connected: "",
 };
@@ -268,6 +274,18 @@ let books: string[] = []; // the library's, as last listed
 let switcher: Switcher; // the crumb and the book/edition switcher, from main
 let versions: Versions | undefined; // History, once a book is open
 let buffer: BufferBuild | undefined; // preview from the buffer, once open
+// The last answered save (drift.ts): its version, the text the file holds,
+// and the buffer build of exactly that text, once found.
+let savedText:
+  | { version: string; text: string; u: UpdateMessage | null }
+  | null = null;
+let editedAt = 0; // performance.now() of the last manuscript edit
+let drifted: Drift | null = null;
+// The file is the editor's text again: nothing ahead to mark or compare.
+function forgetBuffer(): void {
+  savedText = null;
+  buffer?.drop();
+}
 
 function onDocChanged(text: string, line: number): void {
   const t0 = performance.now();
@@ -276,6 +294,7 @@ function onDocChanged(text: string, line: number): void {
   measure("keystroke: dim stale pages", t0, undefined, 16);
   clearTimeout(parseTimer);
   parseTimer = setTimeout(() => reparse(text), PARSE_DEBOUNCE_MS);
+  editedAt = performance.now();
   sync.editManuscript(text);
   buffer?.edited();
   undoUi?.refresh();
@@ -480,7 +499,8 @@ async function leave(href: string): Promise<boolean> {
 // Sync's status onto the toolbar — the only way "Saved" gets there.
 function showSync(s: SyncStatus): void {
   lastSaved = sync.savedAt;
-  if (s.kind === "conflict") {
+  if (drifted?.note === "offline" && s.kind !== "saved") setStatus("away");
+  else if (s.kind === "conflict") {
     setStatus("error", "something else touched the manuscript");
   } else if (s.kind === "error") setStatus("error", brief(s.detail));
   else setStatus(s.kind);
@@ -497,6 +517,7 @@ function syncChanged(s: SyncStatus): void {
   layoutCaughtUp(); // a save or reload landed on the pages' text
   paintHeld();
   showSync(s);
+  applyDrift();
   const metaBusy = sync.metadataBusy();
   if (metaWasBusy && !metaBusy && metaStale) refreshConfigFromRemote();
   metaWasBusy = metaBusy;
@@ -612,6 +633,8 @@ let layoutCaughtUp = () => {};
 // Paints a file push held back while a buffer build was ahead of it, once
 // the save lands on its version.
 let paintHeld = () => {};
+// Puts drift() on the pages, banners and footer; run on every input it reads.
+let applyDrift = () => {};
 
 // An image it can't read (removed, renamed, refused) is a miss, never a
 // throw: the editor starts on it.
@@ -777,6 +800,7 @@ async function refreshFromRemote(): Promise<void> {
     return;
   }
   takeDiskText(disk.text);
+  forgetBuffer();
   sync.rebase(disk.version);
   hideDiskBanner();
 }
@@ -789,6 +813,7 @@ async function rebaseAfterRename(): Promise<void> {
   if (!sync.manuscriptDirty() && !sync.manuscriptBusy()) {
     takeDiskText(disk.text);
   }
+  savedText = null;
   sync.rebase(disk.version);
   if (diskOffer?.version === sync.base) hideDiskBanner();
 }
@@ -806,6 +831,7 @@ function reloadFromDisk(): void {
   if (!diskOffer) return;
   const { text, version } = diskOffer;
   versions?.snapshot("before-reload");
+  forgetBuffer();
   sync.dropManuscript(version);
   takeDiskText(text);
   hideDiskBanner();
@@ -1042,8 +1068,19 @@ async function main(): Promise<void> {
       replaceBuffer(editor, rewritten);
       reparse(rewritten);
     },
+    onSaved: (text, version) => {
+      savedText = { version, text, u: buffer?.forText(text) ?? null };
+      applyDrift();
+    },
     onStatus: syncChanged,
   });
+  $("save-retry").onclick = () => void sync.flush();
+  const onLine = () => {
+    applyDrift();
+    if (navigator.onLine) void sync.flush();
+  };
+  addEventListener("online", onLine);
+  addEventListener("offline", onLine);
   // Hiding or closing the tab sends what is waiting; closing prompts while
   // anything is unsaved (keepalive carries a save sent as the tab goes).
   document.addEventListener("visibilitychange", () => {
@@ -1280,6 +1317,7 @@ async function main(): Promise<void> {
   let bufferShown = false;
   paint = (msg, cacheKey: string | null = key) => {
     bufferShown = false;
+    applyDrift(); // a theme's or a version's pages carry no marks
     renderPreview(msg, previewEl, cacheKey).then((problems) => {
       showPageProblems(problems);
       afterLayout();
@@ -1297,6 +1335,7 @@ async function main(): Promise<void> {
     clearStale(previewEl);
     behind = null;
     bufferShown = false;
+    applyDrift();
     // None: the pages clear, and the book's first build paints when it lands.
     const t0 = performance.now();
     if (cached) restoreCachedRender(cached, previewEl, cached.imageUrl);
@@ -1343,7 +1382,9 @@ async function main(): Promise<void> {
     holding: () => bufferHeld(),
     paint: (u) => {
       bufferShown = true;
-      renderPreview(u, previewEl, key, "buffer").then(() => {
+      const painted = renderPreview(u, previewEl, key, "buffer");
+      applyDrift();
+      painted.then(() => {
         if (!bufferShown || !bufferBuild.fresh(u) || sync.metadataBusy()) {
           return;
         }
@@ -1365,6 +1406,72 @@ async function main(): Promise<void> {
     held = null;
     if (!themes.hold(msg) && !versions?.hold(msg)) paint(msg);
   };
+  let driftTimer: ReturnType<typeof setTimeout> | undefined;
+  // Hashed once per pair: an answered save stays answered while the next
+  // edits are typed, and a target hashes the book's whole CSS.
+  let targets: {
+    sent: UpdateMessage;
+    push: UpdateMessage;
+    of: [string, string];
+  } | null = null;
+  applyDrift = () => {
+    clearTimeout(driftTimer);
+    const s = sync.manuscriptStatus();
+    if (savedText && !savedText.u) {
+      savedText.u = bufferBuild.forText(savedText.text);
+    }
+    const sent = savedText?.u ?? null;
+    if (
+      sent && lastPush && savedText?.version === lastPush.manuscriptVersion &&
+      (targets?.sent !== sent || targets.push !== lastPush)
+    ) {
+      targets = {
+        sent,
+        push: lastPush,
+        of: [previewTarget(sent), previewTarget(lastPush)],
+      };
+    }
+    const compared = targets?.sent === sent && targets.push === lastPush
+      ? targets.of
+      : null;
+    const line = knobs.unconfirmedMs;
+    const quiet = performance.now() - editedAt;
+    const d = drift({
+      sync: s,
+      offline: !navigator.onLine,
+      bufferVersionSent: savedText?.version ?? null,
+      // drift() compares them only for an answered save.
+      bufferTarget: compared?.[0] ?? null,
+      fileVersion: lastPush?.manuscriptVersion ?? null,
+      fileTarget: compared?.[1] ?? null,
+      unconfirmedMs: quiet,
+    }, line);
+    const shown = bufferBuild.latest();
+    markUnsaved(
+      d.marked && d.show === "buffer" && bufferShown && shown && lastPush
+        ? segmentsAhead(shown, lastPush)
+        : [],
+    );
+    // Typing quiet, nothing confirmed yet: mark when it crosses the line.
+    // setTimeout fires at once past 2^31 - 1 ms (a test's raised line).
+    if (d.show === "buffer" && !d.marked && line - quiet <= 2 ** 31 - 1) {
+      driftTimer = setTimeout(applyDrift, line - quiet);
+    }
+    if (s.kind === "error" && d.banner === "failed") {
+      $("save-why").textContent = brief(s.detail).replace(/\.$/, "");
+    }
+    $("save-banner").hidden = d.banner !== "failed";
+    if (d.note === "differs" && drifted?.note !== "differs") {
+      console.info(
+        "the saved file set differently:",
+        sent && lastPush ? segmentsAhead(lastPush, sent) : [],
+      );
+    }
+    $("page-drift").hidden = d.note !== "differs";
+    const wasAway = drifted?.note === "offline";
+    drifted = d;
+    if (wasAway !== (d.note === "offline")) showSync(sync.status());
+  };
   const onMessage = (msg: ServerMessage) => {
     if (msg.type === "error") {
       setStatus("error", `build: ${brief(msg.message)}`);
@@ -1372,6 +1479,8 @@ async function main(): Promise<void> {
     }
     lastPush = msg;
     const restyled = bufferBuild.fileBuilt(msg);
+    // Its buffer build had the old styles: its target can't match.
+    if (restyled && savedText) savedText.u = null;
     showSync(sync.status()); // clears a build or preview error; Sync says if saved
     if (!themes.hold(msg) && !versions?.hold(msg)) {
       themes.lastShown = msg;
@@ -1393,6 +1502,7 @@ async function main(): Promise<void> {
       metaStale = true; // until refreshConfigFromRemote fetches it
       refreshConfigFromRemote();
     }
+    applyDrift();
   };
   backend.subscribe(book, edition, clientId, onMessage, onClose);
   const at = params.get("history"); // a link or a reload: nothing behind it

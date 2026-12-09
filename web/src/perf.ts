@@ -5,6 +5,7 @@
 // only the log clears them, so they would pile up.
 
 import { type BuildResult, buildText } from "../../server/pipeline.ts";
+import { UNCONFIRMED_MS } from "./drift.ts";
 
 const FLAG = "wynkynPerf"; // server/pipeline.ts reads it too
 // Storage blocked for the site throws on read: then it is off.
@@ -49,6 +50,9 @@ export function exposeBuffer(h: typeof buffer): void {
   buffer = h;
 }
 
+/** Read live by the app: `wynkyn.knobs.unconfirmedMs` is drift's 3 s line. */
+export const knobs = { unconfirmedMs: UNCONFIRMED_MS };
+
 // The split comes from buildText's own measures, so only with the flag on.
 // `clone` is what a Worker would post back, cloned here: both halves of the
 // copy, an upper bound on the main thread's share.
@@ -89,6 +93,7 @@ export function installPerfLog(): void {
     model: () => hooks.model(),
     view: () => hooks.view(),
     bufferBuild,
+    knobs,
     perf(on: boolean) {
       if (on) localStorage.setItem(FLAG, "1");
       else localStorage.removeItem(FLAG);

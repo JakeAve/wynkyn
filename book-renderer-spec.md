@@ -2085,6 +2085,21 @@ exports anyway.
   conflict; a failed save keeps its edit and retries. Switching book or edition
   waits for saves; closing or hiding the tab sends them, and prompts while any
   remain.
+- **Preview from the buffer:** about 150 ms after typing, the client builds the
+  editor's text with the last file build's metadata, images and edition (in a
+  Worker, with the service's build code) and paints it ahead of the save. The
+  file's build stays the authority: only it settles the preview, saves the
+  cached pages, and opens Print and Publish. When the save's answer names the
+  version a push then builds, the two builds' targets are compared: equal, the
+  pages stand; unequal, the file's build replaces them and the pages' footer
+  says "The saved file set differently. Showing the file." A page showing text
+  the file does not hold takes a "Not saved" tab at its outer top corner, on
+  screen only, when its save failed (a banner says why, with Try again), the tab
+  is offline (the save status reads "Marked pages are not saved"), the save was
+  refused (409), or nothing confirmed it within about 3 s of the last keystroke.
+  While a save is refused the pages keep the editor's text, and the
+  changed-on-disk banner says "The preview shows your edits"; Load file from
+  disk or Keep my edits ends it.
 - **History store:** `<book>/.history/` holds every kept version (§7.10) and is
   not part of the book: no rebuild or push reacts to it, and the book zip leaves
   it out unless asked. A version is `versions/<id>.json`, where `<id>` is its

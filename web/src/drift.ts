@@ -28,7 +28,9 @@ export type Drift = {
 
 export const UNCONFIRMED_MS = 3000;
 
-export function drift(i: DriftInput): Drift {
+// `line`: a Chrome test raises it (`wynkyn.knobs`), so a slow runner's fine
+// save never marks.
+export function drift(i: DriftInput, line = UNCONFIRMED_MS): Drift {
   const d = (
     show: Drift["show"],
     marked = false,
@@ -52,5 +54,5 @@ export function drift(i: DriftInput): Drift {
     return d("file", false, "none", "differs");
   }
   if (!ahead) return d("file");
-  return d("buffer", i.unconfirmedMs >= UNCONFIRMED_MS);
+  return d("buffer", i.unconfirmedMs >= line);
 }

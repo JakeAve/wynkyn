@@ -75,6 +75,11 @@ talk; the UI shows the names, not the nouns.
   are tagged: a client ignores what it already reflects, reloads silently when
   it has no unsaved edits, otherwise shows the changed-on-disk banner (Reload /
   Keep mine). A save on a stale version is refused (409), never merged.
+- The pages may run ahead of the save (built from the editor's text), but the
+  file's build is the authority: it alone settles Print and Publish, and when
+  it differs it replaces the pages and the footer says so. Nothing is marked
+  while typing; a page is tabbed "Not saved" only when its save failed, was
+  refused, is offline or went unconfirmed for about 3 s (spec §6).
 - Inherited values show greyed with their source; edited values carry a dot; a
   per-view Reset clears only that view's keys.
 

@@ -299,9 +299,8 @@
           <div class="msg">
             <strong>Save failed because something else touched the
               manuscript.</strong>
-            <span>The preview shows the file on disk. Load it (your unsaved
-              edits are kept in History), or keep yours and overwrite
-              it.</span>
+            <span>The preview shows your edits. Load the file (your edits are
+              kept in History), or keep yours.</span>
           </div>
           <div class="acts">
             <button id="disk-reload" class="btn sm" type="button"
@@ -310,6 +309,13 @@
             <button id="disk-keep" class="btn sm" type="button"
               title="Save your version over the file (stet: let it stand)">Keep my edits</button>
           </div>
+        </div>
+        <div id="save-banner" class="banner err" role="alert" hidden>
+          <div
+            class="msg"><strong>Not saved.</strong> <span id="save-why"></span>.
+            Marked pages show text that is only in this window.</div>
+          <button id="save-retry" class="btn sm"
+            type="button">Try again</button>
         </div>
       </div>
       <div id="config-overlay"></div>
@@ -399,6 +405,8 @@
       <div id="page-foot" class="foot">
         <span id="page-indicator"></span>
         <span id="page-problems"></span>
+        <span id="page-drift" hidden>The saved file set differently. Showing
+          the file.</span>
       </div>
     </div>
     <dialog id="switcher" aria-label="Books and editions">

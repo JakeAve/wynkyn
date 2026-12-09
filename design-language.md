@@ -152,6 +152,13 @@ The pages stay paper in both themes, so their marks use fixed values.
   never their page. A page dimmed as stale is not dimmed again, and a blank or
   display page carries no mark. On a cold open, a page whose earlier chapters
   were never laid shows "–" for its folio and no running head.
+- Not saved (spec §6, preview from the buffer): a page whose text the file does
+  not hold yet, while its save failed, was refused, is offline or went
+  unconfirmed for about 3 s, takes a word tab "Not saved" flush in its outer top
+  corner (right on a recto, left on a verso): `--fs-2xs` 500 Alegreya Sans in
+  `--stock` on `--pick`, the inner bottom corner rounded `--r`, its size kept at
+  any zoom. On the live page only (`[data-unsaved]`), never printed; while
+  typing nothing is marked.
 - `--sheet-*`: the imposed sheet in Print (paper, edge, slot, blank, ink),
   unchanged. The drawing shows the sheet as it prints: page outlines for the
   printed pages, and lines only for binding marks that will print, in
@@ -625,7 +632,13 @@ at the right.
   adds `--warn-wash` and a warn icon. `.banner` is the class for any new one;
   `.banner.err` sets its lead (`strong`) in `--err`. Changed on disk
   (`#disk-banner`) is plain with its lead in `--err`, because saving has
-  stopped; the spec-version banner (`#spec-banner`) is the warning.
+  stopped, and says the preview shows your edits; the spec-version banner
+  (`#spec-banner`) is the warning. A failed manuscript save (`#save-banner`,
+  `.banner.err`, in the writing pane under the changed-on-disk one): "**Not
+  saved.** <reason>. Marked pages show text that is only in this window." and a
+  small Try again. Offline is no banner: the save status reads "Marked pages are
+  not saved". When the saved file built differently from the buffer, the pages'
+  footer says "The saved file set differently. Showing the file." in `--muted`.
 - **Status** (planned): icon + bold lead word + plain sentence in the status
   color: "Can't save: the folder is read-only." Never color alone. Today's lines
   are the sentence in the status color (`.sw-err`, `#image-note.warn`).

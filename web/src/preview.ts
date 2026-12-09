@@ -431,6 +431,26 @@ export function previewTarget(u: UpdateMessage): string {
   return targetOf(u, seed);
 }
 
+/** Ids of `u`'s segments whose key differs from `file`'s segment of that
+ * id: the pages only `u` holds. */
+export function segmentsAhead(u: UpdateMessage, file: UpdateMessage): string[] {
+  const keys = new Map(file.segments.map((s) => [s.id, keyOf(file, s, seed)]));
+  return u.segments.filter((s) => keys.get(s.id) !== keyOf(u, s, seed))
+    .map((s) => s.id);
+}
+
+// Segments whose pages show text the file does not hold (drift.ts): their
+// pages take the "Not saved" tab, a screen mark the print layer never sees.
+let unsaved = new Set<string>();
+export function markUnsaved(ids: Iterable<string>): void {
+  const next = new Set(ids);
+  if (next.size === unsaved.size && [...next].every((id) => unsaved.has(id))) {
+    return;
+  }
+  unsaved = next;
+  for (const [i, el] of mountedPages()) decorate(i, el);
+}
+
 function targetOf(u: UpdateMessage, from: Seed): string {
   return target(
     styleHash(u),
@@ -1527,6 +1547,8 @@ let stale: { from: number; to: number } | null = null;
 // A style edit dimmed the pane: every page of a pending segment dims.
 let dimPending = false;
 function decorate(index: number, el: HTMLElement): void {
+  const seg = model.slots()[index]?.segment;
+  el.toggleAttribute("data-unsaved", seg != null && unsaved.has(seg));
   if (stale && index >= stale.from && index < stale.to) el.dataset.stale = "";
   const at = dimPending ? model.slots()[index]?.segment : null;
   if (at && model.segment(at)?.pending) el.dataset.stale = "";
