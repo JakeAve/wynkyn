@@ -24,6 +24,7 @@ export interface CachedRender {
   bookTitle?: string;
   pageNumbering: PageNumberingConfig;
   ornaments?: PageOrnaments; // set at assembly, so no segment's key names them
+  paintCss?: string; // unscoped; in no key
   seed: Seed;
   // The book's problems as laid out: a restore assembles before its images
   // load, so it can't judge them itself.

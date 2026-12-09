@@ -9,6 +9,12 @@ import {
   tokenImages,
   untokenImages,
 } from "./preview-cache.ts";
+import {
+  domRules,
+  generateDomCSS,
+  generatePagedCSS,
+  generatePaintCSS,
+} from "../../metadata/css-generator.ts";
 
 const style = { baseCss: "a{}", domCss: "b{}", pagedCss: "c{}", fontLinks: "" };
 const S = styleHash(style);
@@ -87,6 +93,33 @@ Deno.test("segmentKey: changes with its own text or a read seed value", () => {
   );
   // A seed value the segment doesn't read leaves it alone.
   assertEquals(segmentKey(seg(10), S, { two: "5", three: "9" }, urls), key);
+});
+
+Deno.test("a color change keeps every segment key and the styleHash", () => {
+  const build = (ink: string) => {
+    const m = {
+      colors: { ink },
+      elements: {
+        body: { color: "ink", "font-size": "11pt" },
+        chapter: { title: { color: "ink" } },
+      },
+    };
+    const u = {
+      baseCss: "a{}",
+      domCss: generateDomCSS(m),
+      pagedCss: generatePagedCSS(m),
+      fontLinks: "",
+      domRules: domRules(m),
+    };
+    return {
+      paint: generatePaintCSS(m),
+      style: styleHash(u),
+      key: segmentKey(seg(1), segmentStyleHash(seg(1), u), {}, urls),
+    };
+  };
+  const [a, b] = [build("#111111"), build("#222222")];
+  assertNotEquals(a.paint, b.paint);
+  assertEquals([a.style, a.key], [b.style, b.key]);
 });
 
 Deno.test("segmentKey: a line shift or a new blob: URL keeps it", () => {
