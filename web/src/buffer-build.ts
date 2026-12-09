@@ -162,6 +162,7 @@ export function installBufferBuild(deps: BufferBuildDeps): BufferBuild {
     fileBuilt(u) {
       const used = inflight?.file ?? recent.at(-1)?.u;
       if (!used || inputsKey(used) === inputsKey(u)) return false;
+      recent = []; // a target of old inputs would read as the file differing
       if (inflight) {
         dropInflight();
         timer ??= setTimeout(start, 0);

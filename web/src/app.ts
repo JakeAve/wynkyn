@@ -1333,12 +1333,14 @@ async function main(): Promise<void> {
     text: () => editor.state.doc.toString(),
     push: () => lastPush,
   });
+  const bufferHeld = () =>
+    mode !== "write" || themes.previewing || !!versions?.at();
   // Readable, not dimmed, once it is still the editor's text; a style save
   // under way dimmed the pane for its own file build.
   const bufferBuild = installBufferBuild({
     text: () => editor.state.doc.toString(),
     lastFile: () => lastPush,
-    holding: () => mode !== "write" || themes.previewing || !!versions?.at(),
+    holding: () => bufferHeld(),
     paint: (u) => {
       bufferShown = true;
       renderPreview(u, previewEl, key, "buffer").then(() => {
@@ -1361,7 +1363,7 @@ async function main(): Promise<void> {
     ) return;
     const msg = held;
     held = null;
-    paint(msg);
+    if (!themes.hold(msg) && !versions?.hold(msg)) paint(msg);
   };
   const onMessage = (msg: ServerMessage) => {
     if (msg.type === "error") {
@@ -1373,7 +1375,11 @@ async function main(): Promise<void> {
     showSync(sync.status()); // clears a build or preview error; Sync says if saved
     if (!themes.hold(msg) && !versions?.hold(msg)) {
       themes.lastShown = msg;
-      if ((bufferShown || bufferBuild.busy()) && sync.manuscriptDirty()) {
+      // A new style the buffer can't rebuild in (Style mode) shows now.
+      if (
+        (bufferShown || bufferBuild.busy()) && sync.manuscriptDirty() &&
+        !(restyled && bufferHeld())
+      ) {
         held = msg;
         if (restyled) bufferBuild.edited(); // its pages in the new style
       } else {

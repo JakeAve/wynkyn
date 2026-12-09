@@ -1107,8 +1107,11 @@ async function runRender(
       const mixed = model.segments().some((m) =>
         m.generation !== sh || !m.pages
       );
-      if (cacheKey === null) saveRows(writes, () => store.write(writes));
-      else {
+      if (cacheKey === null) {
+        screenFrom = from;
+        owed = null;
+        saveRows(writes, () => store.write(writes));
+      } else {
         const render: CachedRender = {
           styleHash: sh,
           bookTitle: update.bookTitle,
