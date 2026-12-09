@@ -1729,8 +1729,7 @@ body.typing #editor .pane-head {
 }
 /* "Setting type…" (§6.10 Busy) over the preview's cell, beside the pane
    rather than in it (preview.ts showProgress). Absolute in the grid area:
-   in flow, its coming and going moves the pages' scroll. A first build (nothing live yet) centres it in the empty pane; a re-render
-   pins it to the foot. */
+   in flow, its coming and going moves the pages' scroll. */
 #preview-progress {
   grid-row: 3;
   grid-column: 1;
@@ -1747,10 +1746,6 @@ body.typing #editor .pane-head {
 #preview-progress:empty,
 :root[data-mode="publish"] #preview-progress {
   display: none;
-}
-#preview[data-rendering="first"] ~ #preview-progress {
-  inset: 0;
-  margin: auto;
 }
 /* Dimmed: what no longer matches the text (spec §7.6). A text edit marks
    only the pages it can move, so the rest stay sharp while its render runs;
