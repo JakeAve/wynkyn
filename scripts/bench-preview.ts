@@ -47,9 +47,13 @@ page.on("console", (m) => {
 await page.addInitScript(() => {
   localStorage.setItem("wynkynPerf", "1");
   const long: number[] = [];
-  Object.assign(globalThis, { __long: long });
+  const spans: [number, number][] = []; // start, end
+  Object.assign(globalThis, { __long: long, __spans: spans });
   new PerformanceObserver((l) => {
-    for (const e of l.getEntries()) long.push(e.duration);
+    for (const e of l.getEntries()) {
+      long.push(e.duration);
+      spans.push([e.startTime, e.startTime + e.duration]);
+    }
   }).observe({ type: "longtask" });
   // deno-lint-ignore no-explicit-any
   const g = globalThis as any;
@@ -183,6 +187,98 @@ await time("one-word edit", async () => {
   await page.keyboard.press("End");
   await page.keyboard.type(" word");
 });
+
+// Keystroke: one insertText (one input event) to the new word on a page in
+// view, not stale, timed in the page; works whether the save's build or a
+// buffer build puts it there. Then the save's layout, so the next case
+// starts settled.
+const keystroke = await (async () => {
+  const before = await layouts(page);
+  const mid = await showPage(page, Math.floor(await pageCount(page) / 2) + 2);
+  await mid.locator(".pagedjs_area p:not([data-split-from])").nth(1).click();
+  await page.keyboard.press("End");
+  const word = "zqxkeystroke";
+  await page.evaluate((word) => {
+    // deno-lint-ignore no-explicit-any
+    const g = globalThis as any;
+    g.__key = null;
+    // A fine save must never tab a page (drift's 3 s line, spec rule 1).
+    g.__unsaved = 0;
+    new MutationObserver((ms) => {
+      for (const m of ms) {
+        if ((m.target as HTMLElement).hasAttribute("data-unsaved")) {
+          g.__unsaved++;
+        }
+      }
+    }).observe(document.getElementById("preview")!, {
+      subtree: true,
+      attributeFilter: ["data-unsaved"],
+    });
+    document.addEventListener("beforeinput", () => {
+      const t0 = performance.now();
+      const box = document.getElementById("preview")!;
+      const look = () => {
+        const v = g.wynkyn.view();
+        const r0 = box.getBoundingClientRect();
+        const hit = !("stale" in box.dataset) &&
+          v.mounted().some(({ el }: { el: HTMLElement }) => {
+            const r = el.getBoundingClientRect();
+            return r.bottom > r0.top && r.top < r0.bottom &&
+              !("stale" in el.dataset) && el.textContent!.includes(word);
+          });
+        if (hit) g.__key = [t0, performance.now()];
+        else requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }, { once: true, capture: true });
+  }, word);
+  await page.keyboard.insertText(` ${word}`);
+  await until(
+    () =>
+      // deno-lint-ignore no-explicit-any
+      page.evaluate(() => (globalThis as any).__key !== null),
+    "the typed word on a page in view",
+    LIMIT,
+  );
+  // Long-task entries are delivered after the task; let one more run.
+  await page.evaluate(() => new Promise((r) => setTimeout(r)));
+  const out = await page.evaluate(() => {
+    // deno-lint-ignore no-explicit-any
+    const g = globalThis as any;
+    const [t0, t1] = g.__key as [number, number];
+    const overlap = (g.__spans as [number, number][])
+      .filter(([s, e]) => e > t0 && s < t1).map(([s, e]) => e - s);
+    return { ms: t1 - t0, longest: Math.max(0, ...overlap) };
+  });
+  await laidOut(page, before, LIMIT);
+  const unsaved = await page.evaluate(() =>
+    // deno-lint-ignore no-explicit-any
+    (globalThis as any).__unsaved as number
+  );
+  return { ...out, unsaved };
+})();
+console.error(`keystroke: ${Math.round(keystroke.ms)} ms`);
+
+// The store-less build on the editor's text with the last push's inputs, in
+// the page: what preview-from-the-buffer would run per pause in typing.
+const BUILDS = 10;
+type Buffer = {
+  textMs: number;
+  buildMs: number;
+  split: Record<string, number>;
+  textCloneMs: number;
+  cloneMs: number;
+};
+const builds: Buffer[] = [];
+for (let i = 0; i < BUILDS; i++) {
+  const r = await page.evaluate(() =>
+    // deno-lint-ignore no-explicit-any
+    (globalThis as any).wynkyn.bufferBuild?.() as Buffer | null ?? null
+  );
+  if (!r) break;
+  builds.push(r);
+}
+
 await time("body font-size restyle", async () => {
   const m = JSON.parse(styles);
   const size = parseFloat(m.elements.body["font-size"]);
@@ -300,5 +396,34 @@ await time(
 );
 
 console.table(rows);
+console.log(
+  `keystroke → word on a page in view: ${Math.round(keystroke.ms)} ms, ` +
+    `longest task ${Math.round(keystroke.longest)} ms, ` +
+    `pages tabbed Not saved ${keystroke.unsaved}`,
+);
+if (builds.length) {
+  const stat = (xs: number[]) => {
+    const rest = xs.slice(1).sort((a, b) => a - b);
+    const med = rest[Math.floor(rest.length / 2)] ?? NaN;
+    return `first ${xs[0]!.toFixed(0)}, median ${med.toFixed(0)}, max ${
+      Math.max(...rest).toFixed(0)
+    } ms`;
+  };
+  const of = (f: (b: Buffer) => number) => stat(builds.map(f));
+  console.log(
+    `buffer build in the page (${builds.length} runs; median and max of runs 2–${builds.length}):`,
+  );
+  console.log(`  build          ${of((b) => b.buildMs)}`);
+  for (const k of Object.keys(builds[0]!.split)) {
+    console.log(`    ${k.padEnd(16)} ${of((b) => b.split[k] ?? NaN)}`);
+  }
+  console.log(`  editor text    ${of((b) => b.textMs)}`);
+  console.log(`  clone text     ${of((b) => b.textCloneMs)}`);
+  console.log(
+    `  clone result   ${
+      of((b) => b.cloneMs)
+    } (html, segments, title, diagnostics)`,
+  );
+} else console.log("buffer build: no wynkyn.bufferBuild hook in this app");
 await page.context().close();
 Deno.exit(0);

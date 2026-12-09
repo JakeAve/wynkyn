@@ -1766,6 +1766,32 @@ body.typing #editor .pane-head {
 #preview[data-seed-moving]:not([data-stale]) .pagedjs_page:not([data-stale]) :is(.toc a.page, a.ref) {
   opacity: .32;
 }
+/* Not saved (spec §6, drift.ts): a page showing text the file does not hold
+   while its save failed, was refused, is offline or went unconfirmed. A word
+   tab in the outer top corner, clear of the text block; it is on the live
+   page only, so it never prints. Counter-zoomed so it reads at any zoom. */
+#preview .pagedjs_page[data-unsaved] {
+  position: relative;
+}
+#preview .pagedjs_page[data-unsaved]::after {
+  content: "Not saved";
+  position: absolute;
+  top: 0;
+  right: 0;
+  zoom: calc(1 / var(--preview-zoom, 1));
+  padding: var(--s-1) var(--s-3);
+  border-end-start-radius: var(--r);
+  corner-shape: var(--corner);
+  background: var(--pick);
+  color: var(--stock);
+  font: 500 var(--fs-2xs) var(--f-ui);
+}
+#preview .pagedjs_page.pagedjs_left_page[data-unsaved]::after {
+  right: auto;
+  left: 0;
+  border-end-start-radius: 0;
+  border-end-end-radius: var(--r);
+}
 /* A render is laid out here and landed among the live pages (preview.ts).
    Out of sight, and clipped at no height so it adds nothing to the pane's
    scroll extent: its pages are in lay order, not the book's, and would show

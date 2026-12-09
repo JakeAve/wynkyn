@@ -141,7 +141,7 @@ export function onLanding(cb: (state: LandingState) => void): void {
 /** Every segment laid under its key and the seed at rest: Print and the
  * sheet count wait on it. */
 export function previewSettled(): boolean {
-  return !rendering && settled(model, true);
+  return !rendering && screenFrom === "file" && settled(model, true);
 }
 
 // Every chapter laid once: a page count exists, though a render may still
@@ -387,6 +387,7 @@ let queuedUpdate: {
   update: UpdateMessage;
   container: HTMLElement;
   cacheKey: string | null;
+  from: BuildFrom;
   done: PromiseWithResolvers<PageProblem[]>;
 } | null = null;
 
@@ -422,6 +423,32 @@ function keyOf(u: UpdateMessage, s: Segment, from: Seed): string {
   const key = segmentKey(s, style, from, u.imageUrls);
   memo.set(s, { style, read, key });
   return key;
+}
+
+/** What `u` would put on screen, under the seed the pages on screen settled
+ * on: two builds with equal targets show the same pages. */
+export function previewTarget(u: UpdateMessage): string {
+  return targetOf(u, seed);
+}
+
+/** Ids of `u`'s segments whose key differs from `file`'s segment of that
+ * id: the pages only `u` holds. */
+export function segmentsAhead(u: UpdateMessage, file: UpdateMessage): string[] {
+  const keys = new Map(file.segments.map((s) => [s.id, keyOf(file, s, seed)]));
+  return u.segments.filter((s) => keys.get(s.id) !== keyOf(u, s, seed))
+    .map((s) => s.id);
+}
+
+// Segments whose pages show text the file does not hold (drift.ts): their
+// pages take the "Not saved" tab, a screen mark the print layer never sees.
+let unsaved = new Set<string>();
+export function markUnsaved(ids: Iterable<string>): void {
+  const next = new Set(ids);
+  if (next.size === unsaved.size && [...next].every((id) => unsaved.has(id))) {
+    return;
+  }
+  unsaved = next;
+  for (const [i, el] of mountedPages()) decorate(i, el);
 }
 
 function targetOf(u: UpdateMessage, from: Seed): string {
@@ -532,14 +559,37 @@ function setBookTitle(title: string): void {
   );
 }
 
+// A buffer build (buffer-build.ts) is the editor's text ahead of the file:
+// its rows are stored, keyed by content, but only a file build settles or
+// saves the manifest (spec: Preview from the buffer, rule 3).
+export type BuildFrom = "file" | "buffer";
+// Which kind of build the pages on screen came from.
+let screenFrom: BuildFrom = "file";
+// The manifest a buffer build's landing would have saved: a file build with
+// the same target saves it, so a reload opens on these pages.
+let owed: CachedRender | null = null;
+
+function confirm(cacheKey: string, hash: string): void {
+  if (rendering || targetHash !== hash || screenFrom === "file") return;
+  screenFrom = "file";
+  if (owed) {
+    const saved = manifest = { ...owed, paintCss: bookPaint };
+    owed = null;
+    const store = idbStore();
+    if (store) save(() => store.saveManifest(cacheKey, saved));
+  }
+  renderingChanged(false); // settled now: Publish's page check may run
+}
+
 export function renderPreview(
   update: UpdateMessage,
   container: HTMLElement,
   cacheKey: string | null,
+  from: BuildFrom = "file",
 ): Promise<PageProblem[]> {
   setBookTitle(update.bookTitle);
   setPaint(update.paintCss);
-  if (cacheKey !== null) bookPaint = update.paintCss;
+  if (cacheKey !== null && from === "file") bookPaint = update.paintCss;
   const t0 = performance.now();
   const hash = targetOf(update, seed);
   measure("preview: key segments", t0, undefined, 16);
@@ -553,7 +603,8 @@ export function renderPreview(
     }
     // A render under way saves bookPaint when it lands.
     if (
-      cacheKey !== null && !rendering && onScreen?.ofManifest && manifest &&
+      cacheKey !== null && from === "file" && !rendering &&
+      onScreen?.ofManifest && manifest &&
       (manifest.paintCss ?? "") !== bookPaint &&
       model.segments().every((m) =>
         m.generation === manifest!.styleHash && m.pages
@@ -564,7 +615,13 @@ export function renderPreview(
       if (store) save(() => store.saveManifest(cacheKey, saved));
     }
     measure("preview", t0, "unchanged: the pages shown are already this");
-    return pending ?? Promise.resolve(known());
+    const out = pending ?? Promise.resolve(known());
+    if (cacheKey === null || from === "buffer") return out;
+    // The buffer build on screen, or on its way, is this file build's.
+    return out.then((problems) => {
+      confirm(cacheKey, hash);
+      return problems;
+    });
   }
   targetHash = hash;
   // Its start is the bench's clock for "view landed" (scripts/bench-preview).
@@ -577,12 +634,13 @@ export function renderPreview(
       update,
       container,
       cacheKey,
+      from,
       done: queuedUpdate?.done ?? Promise.withResolvers(),
     };
     cancelCurrent?.();
     return pending = queuedUpdate.done.promise;
   }
-  return pending = runRender(update, container, cacheKey);
+  return pending = runRender(update, container, cacheKey, from);
 }
 
 const sameOrnaments = (u: UpdateMessage, book: CachedRender) =>
@@ -607,6 +665,7 @@ function reOrnament(
   book: CachedRender,
   cacheKey: string,
   ornaments: OrnamentConfig,
+  from: BuildFrom,
 ): PageProblem[] {
   model.clearChecked();
   carried = [];
@@ -621,9 +680,11 @@ function reOrnament(
     paintCss: bookPaint,
   };
   if (!queuedUpdate) targetHash = targetOf(u, seed);
+  screenFrom = from;
+  owed = from === "buffer" ? manifest : null;
   const saved = manifest;
   const store = idbStore();
-  if (store) save(() => store.saveManifest(cacheKey, saved));
+  if (store && from === "file") save(() => store.saveManifest(cacheKey, saved));
   return problems;
 }
 
@@ -679,6 +740,7 @@ async function runRender(
   update: UpdateMessage,
   container: HTMLElement,
   cacheKey: string | null,
+  from: BuildFrom,
 ): Promise<PageProblem[]> {
   rendering = true;
   renderingChanged(true);
@@ -720,7 +782,7 @@ async function runRender(
       await Promise.race([BookPageMap.loadOrnaments(ornaments), abort.promise])
         .catch(() => {});
       if (cancelled) return queuedUpdate ? queuedUpdate.done.promise : known();
-      const out = reOrnament(update, book, cacheKey, ornaments);
+      const out = reOrnament(update, book, cacheKey, ornaments, from);
       measure("preview", t0, "ornaments only: nothing laid out");
       return out;
     }
@@ -1065,8 +1127,11 @@ async function runRender(
       const mixed = model.segments().some((m) =>
         m.generation !== sh || !m.pages
       );
-      if (cacheKey === null) saveRows(writes, () => store.write(writes));
-      else {
+      if (cacheKey === null) {
+        screenFrom = from;
+        owed = null;
+        saveRows(writes, () => store.write(writes));
+      } else {
         const render: CachedRender = {
           styleHash: sh,
           bookTitle: update.bookTitle,
@@ -1081,14 +1146,17 @@ async function runRender(
           segments,
         };
         manifest = render;
+        screenFrom = from;
+        const own = mixed ? undefined : { id: cacheKey, render };
+        owed = from === "buffer" && own ? render : null;
         // Never throws, and the render shouldn't wait on it.
         saveRows(writes, async () => {
-          const from = performance.now();
+          const t = performance.now();
           const ok = await store.write(
             writes,
-            mixed ? undefined : { id: cacheKey, render },
+            from === "file" ? own : undefined,
           );
-          measure("preview: save to cache", from, `${writes.length} segments`);
+          measure("preview: save to cache", t, `${writes.length} segments`);
           return ok;
         });
       }
@@ -1217,6 +1285,8 @@ async function runRender(
         segments: [{ ...one, key }],
         imageUrl: (n) => update.imageUrls[n] ?? "",
       };
+      screenFrom = from;
+      owed = null;
       model.setBook(
         [one],
         new Map([[one, key]]),
@@ -1270,10 +1340,8 @@ async function runRender(
       // targetHash is already the queued update's hash; clear it so the
       // sameness check doesn't skip the very render it was set for.
       targetHash = null;
-      renderPreview(next.update, next.container, next.cacheKey).then(
-        next.done.resolve,
-        next.done.reject,
-      );
+      renderPreview(next.update, next.container, next.cacheKey, next.from)
+        .then(next.done.resolve, next.done.reject);
     }
     // A queued update has just started the next render.
     if (!rendering) renderingChanged(false);
@@ -1320,6 +1388,8 @@ export function restoreCachedRender(
   });
   setPaint(render.paintCss ?? "");
   bookPaint = render.paintCss ?? "";
+  screenFrom = "file";
+  owed = null;
   container.replaceChildren();
   const segments = render.segments.map((s) => ({ ...s, html: "", reads: [] }));
   model.setBook(
@@ -1378,6 +1448,8 @@ export function clearPreview(container: HTMLElement): void {
   model.clear();
   onScreen = null;
   lastSegments = new Map();
+  screenFrom = "file";
+  owed = null;
   dropped?.resolve([]);
 }
 
@@ -1475,6 +1547,8 @@ let stale: { from: number; to: number } | null = null;
 // A style edit dimmed the pane: every page of a pending segment dims.
 let dimPending = false;
 function decorate(index: number, el: HTMLElement): void {
+  const seg = model.slots()[index]?.segment;
+  el.toggleAttribute("data-unsaved", seg != null && unsaved.has(seg));
   if (stale && index >= stale.from && index < stale.to) el.dataset.stale = "";
   const at = dimPending ? model.slots()[index]?.segment : null;
   if (at && model.segment(at)?.pending) el.dataset.stale = "";
