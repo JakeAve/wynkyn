@@ -839,8 +839,8 @@ of the editor's left and middle columns, so nothing can be edited meanwhile.
   a focused chip; ⌥← and ⌥→ move the focused box or chip one place. Focus stays
   on the part, its neighbour after a remove, the new part after an insert.
 - **Variants** (`variantFields`): a switch row, then each field under its title
-  in `--fs-xs` `--muted`; fields after the first hide while it is off, and turn
-  on seeded from the first.
+  in `--fs-xs` `--muted`; while it is off, fields after the first hide and the
+  first drops its title; they turn on seeded from the first.
 
 ## 7. Layout and expanded views
 

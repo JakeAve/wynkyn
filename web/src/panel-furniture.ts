@@ -66,6 +66,8 @@ import {
   type PanelContext,
 } from "./style-catalog.ts";
 import type { TreeNode } from "./tree-data.ts";
+import { type TokenDef, variantFields } from "./token-field.ts";
+import { chapterNumber } from "../../renderer/render.ts";
 
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -480,10 +482,147 @@ function pageNumbers(ctx: PanelContext, view: View): HTMLElement[] {
 
 const HEADS = [
   { label: "Chapter title", value: "chapter-title" },
+  { label: "Chapter range", value: "chapter-range" },
   { label: "Book title", value: "book-title" },
   { label: "Part title", value: "part-title" },
   { label: "Nothing", value: "none" },
 ];
+
+const CUSTOM = "__custom";
+const CUSTOM_LABEL = "Chapter {range}";
+const RANGE_LABELS = [
+  { label: "None", value: "{range}" },
+  { label: "Part title", value: "{part} {range}" },
+  { label: "Book title", value: "{book} {range}" },
+  { label: "Custom text…", value: CUSTOM },
+];
+const plural = (s: string) => s.replace(/\bChapter\b/, "Chapters");
+// The several-chapters wording while its switch is off (§7.5): never written,
+// but back when the switch is.
+const manyKept = new Map<"odd" | "even", string>();
+
+// A chapter-range head's Label row, its custom wording, and the hint (§7.5).
+function rangeRows(
+  ctx: PanelContext,
+  e: RunningEntry,
+  side: "odd" | "even",
+  changed: () => void,
+): HTMLElement {
+  const wrap = el("div", "rows");
+  const nodes = ctx.sections();
+  const parts = nodes.filter((n) => n.kind === "part");
+  const n = (i: number) => chapterNumber(i, ctx.meta.numbering?.chapters);
+  const bookTitle = JSON.parse(
+    getComputedStyle(document.documentElement).getPropertyValue(
+      "--book-title",
+    ) || '""',
+  ) || "Book title";
+  const vocab = (one: boolean): TokenDef[] => [
+    { id: "range", label: "Range", example: one ? n(1) : `${n(1)}–${n(2)}` },
+    { id: "first", label: "First", example: n(1) },
+    { id: "last", label: "Last", example: one ? n(1) : n(2) },
+    {
+      id: "part",
+      label: "Part title",
+      example: parts[0]?.label ?? "",
+      unavailable: parts.length ? undefined : "This book has no parts",
+    },
+    { id: "book", label: "Book title", example: bookTitle },
+  ];
+  const draw = () => {
+    const cur = e["range-label"] ?? "{range}";
+    const preset = RANGE_LABELS.some((o) => o.value === cur) ? cur : CUSTOM;
+    const label = select(RANGE_LABELS, preset, (v) => {
+      if (v === CUSTOM) {
+        e["range-label"] = e["range-custom"] ?? CUSTOM_LABEL;
+        delete e["range-custom"];
+      } else {
+        if (preset === CUSTOM) e["range-custom"] = cur;
+        const many = e["range-label-many"];
+        if (many !== undefined) manyKept.set(side, many);
+        delete e["range-label-many"];
+        if (v === "{range}") delete e["range-label"];
+        else e["range-label"] = v;
+      }
+      changed();
+      draw();
+      wrap.querySelector("select")?.focus();
+    }, `${side === "odd" ? "Right" : "Left"} page range label`);
+    if (!parts.length) {
+      const o = label.options[1]!;
+      o.disabled = true;
+      o.text = "Part title (this book has no parts)";
+    }
+    const openers = h(
+      "button",
+      { type: "button", class: "where" },
+      "Chapter openers",
+    );
+    openers.onclick = () => {
+      const sw = document.querySelector<HTMLElement>(
+        '[aria-label="Running head: Chapter openers"]',
+      );
+      sw?.scrollIntoView({ block: "center" });
+      sw?.focus();
+    };
+    const rows: HTMLElement[] = [row("Label", label)];
+    if (preset === CUSTOM) {
+      let on = e["range-label-many"] !== undefined;
+      rows.push(variantFields({
+        fields: [{
+          title: "One chapter",
+          field: {
+            value: cur,
+            tokens: vocab(on),
+            initial: CUSTOM_LABEL,
+            label: "Running head wording",
+            onChange(v) {
+              e["range-label"] = v;
+              changed();
+            },
+          },
+        }, {
+          title: "Several chapters",
+          field: {
+            value: e["range-label-many"] ?? manyKept.get(side) ?? "",
+            tokens: vocab(false),
+            initial: plural(CUSTOM_LABEL),
+            label: "Running head wording for several chapters",
+            onChange(v) {
+              manyKept.set(side, v);
+              if (on) e["range-label-many"] = v;
+              changed();
+            },
+          },
+        }],
+        switchLabel: "Different wording when a page holds several chapters",
+        on,
+        seed: plural,
+        onToggle(next) {
+          on = next;
+          if (on) {
+            e["range-label-many"] = manyKept.get(side) ??
+              plural(e["range-label"] ?? CUSTOM_LABEL);
+          } else delete e["range-label-many"];
+          changed();
+        },
+      }));
+    }
+    rows.push(
+      h(
+        "p",
+        { class: "hint" },
+        `Prints “${n(1)}–${
+          n(2)
+        }” here. A page that holds one chapter prints just its number. Also shown on `,
+        openers,
+      ),
+    );
+    wrap.replaceChildren(...rows);
+  };
+  draw();
+  return wrap;
+}
 
 function runningHeads(ctx: PanelContext, view: View): HTMLElement[] {
   const running = ctx.meta.running ??= {};
@@ -551,34 +690,70 @@ function runningHeads(ctx: PanelContext, view: View): HTMLElement[] {
         : ["No heads", "Choose what the heads say first."],
   });
 
+  // A range needs chapters that share pages; one already chosen stays offered.
+  const runOn = ctx.meta.elements?.chapter?.["break-before"] === "auto";
+  const untitled = !ctx.sections().some((n) =>
+    (n.kind === "part" ? n.children : [n]).some((c) =>
+      c.kind === "chapter" && c.label !== c.anchorId
+    )
+  );
   const sideRow = (side: "odd" | "even", label: string, current: string) => {
-    const options = HEADS.some((o) => o.value === current)
-      ? HEADS
-      : [...HEADS, {
+    const heads = HEADS.filter((o) =>
+      o.value !== "chapter-range" || runOn || current === "chapter-range"
+    );
+    const options = heads.some((o) => o.value === current)
+      ? heads
+      : [...heads, {
         label: current === "page-number" ? "Page number" : `“${current}”`,
         value: current,
       }];
-    return view.mark(
-      row(
-        label,
-        select(options, current, (v) => {
-          const entries = running[side] ??= [];
-          if (entries[0]) entries[0].content = v;
-          else {
-            // First head on this side: mirror the other side's styling and
-            // position.
-            const other = running[side === "odd" ? "even" : "odd"]?.[0];
-            const at = HEAD_AREAS[headPosition(running) ?? "top-outside"];
-            entries.push({
-              ...other,
-              content: v,
-              area: side === "odd" ? at[0] : at[1],
-            });
-          }
-          changed();
-        }, `${label.replace(" pages", " page")} running head`),
+    const below = el("div", "rows");
+    const drawBelow = (v: string) => {
+      const e = running[side]?.[0];
+      below.replaceChildren(
+        ...v === "chapter-range" && e
+          ? [rangeRows(ctx, e, side, changed)]
+          : v === "chapter-title" && untitled
+          ? [h(
+            "p",
+            { class: "hint warn" },
+            "This book’s chapters have no titles, so this head is empty.",
+          )]
+          : [],
+      );
+    };
+    drawBelow(current);
+    return el(
+      "div",
+      "rows",
+      view.mark(
+        row(
+          label,
+          select(options, current, (v) => {
+            const entries = running[side] ??= [];
+            if (entries[0]) entries[0].content = v;
+            else {
+              // First head on this side: mirror the other side's styling and
+              // position.
+              const other = running[side === "odd" ? "even" : "odd"]?.[0];
+              const at = HEAD_AREAS[headPosition(running) ?? "top-outside"];
+              entries.push({
+                ...other,
+                content: v,
+                area: side === "odd" ? at[0] : at[1],
+              });
+            }
+            // A page of several chapters always holds a chapter start.
+            if (v === "chapter-range") {
+              running.show = { ...running.show, chapters: true };
+            }
+            changed();
+            drawBelow(v);
+          }, `${label.replace(" pages", " page")} running head`),
+        ),
+        () => !!running[side]?.length,
       ),
-      () => !!running[side]?.length,
+      below,
     );
   };
 

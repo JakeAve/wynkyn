@@ -193,7 +193,13 @@ export function variantFields(o: VariantFieldsOpts): HTMLElement {
     );
   };
   const blocks = o.fields.map((_, k) => build(k));
-  const show = (on: boolean) => blocks.slice(1).forEach((b) => b.hidden = !on);
+  // Off, one wording covers every page, so the first needs no title.
+  const show = (on: boolean) =>
+    blocks.forEach((b, k) =>
+      k
+        ? b.hidden = !on
+        : b.querySelector<HTMLElement>(".tokf-title")!.hidden = !on
+    );
   const sw = switchInput(o.switchLabel, o.on, (on) => {
     const second = o.fields[1]?.field;
     if (on && o.seed && second && current[1] === "") {
