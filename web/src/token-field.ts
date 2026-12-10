@@ -68,6 +68,16 @@ export function tokenField(o: TokenFieldOpts): HTMLElement {
     if (!next.length) insert.querySelector("button")?.focus();
   };
 
+  const removeBtn = (label: string, i: number) => {
+    const x = h(
+      "button",
+      { type: "button", class: "tokf-x", "aria-label": label },
+      icon("x"),
+    );
+    x.onclick = () => remove(i);
+    return x;
+  };
+
   const draw = () => {
     const els: HTMLElement[] = [];
     focusables = parts.map((p, i) => {
@@ -81,14 +91,25 @@ export function tokenField(o: TokenFieldOpts): HTMLElement {
           size: String(Math.max(1, p.text.length)),
         });
         input.value = p.text;
+        // An empty box prints nothing but can't be selected to delete, so it
+        // gets a × of its own.
+        const x = removeBtn("Remove empty text", i);
+        x.hidden = !!p.text;
         // Rebuilding the box would move the caret, so typing leaves the DOM be.
         input.oninput = () => {
           parts = setText(parts, i, input.value);
           input.size = Math.max(1, input.value.length);
+          x.hidden = !!input.value;
           changed();
         };
-        input.onkeydown = (e) => void move(e, i);
-        els.push(input);
+        input.onkeydown = (e) => {
+          if (move(e, i)) return;
+          if (e.key === "Backspace" && !input.value) {
+            e.preventDefault();
+            remove(i);
+          }
+        };
+        els.push(h("span", { class: "tokf-txt" }, input, x));
         return input;
       }
       const def = defs.get(p.id);
@@ -101,12 +122,7 @@ export function tokenField(o: TokenFieldOpts): HTMLElement {
           remove(i);
         }
       };
-      const x = h(
-        "button",
-        { type: "button", class: "tokf-x", "aria-label": `Remove ${name}` },
-        icon("x"),
-      );
-      x.onclick = () => remove(i);
+      const x = removeBtn(`Remove ${name}`, i);
       els.push(
         h("span", { class: def ? "tokf-tok" : "tokf-tok warn" }, chip, x),
       );

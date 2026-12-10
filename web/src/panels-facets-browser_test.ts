@@ -266,6 +266,12 @@ appTest({
     await eventually(async () =>
       assertEquals((await heads()).one[0]?.startsWith('"Chapter "'), true)
     );
+    const texts = page.getByRole("textbox", { name: "Text", exact: true });
+    const boxes = await texts.count();
+    await page.getByRole("button", { name: "Text", exact: true }).click();
+    assertEquals(await texts.count(), boxes + 1);
+    await page.getByRole("button", { name: "Remove empty text" }).click();
+    assertEquals(await texts.count(), boxes);
     let prev = await heads();
     await page.getByRole("button", { name: "First", exact: true }).click();
     await eventually(async () => {

@@ -2945,7 +2945,15 @@ body.typing #editor .pane-head {
   padding: 0 var(--s-1) 0 var(--s-3);
   color: var(--fg);
 }
-:is(#config-overlay, .history-changes) .tokf-tok .tokf-x {
+:is(#config-overlay, .history-changes) .tokf-txt {
+  display: inline-flex;
+  align-items: center;
+  height: var(--h-sm);
+}
+:is(#config-overlay, .history-changes) .tokf-txt .tokf-x {
+  height: 100%;
+}
+:is(#config-overlay, .history-changes) :is(.tokf-tok, .tokf-txt) .tokf-x {
   display: grid;
   place-items: center;
   width: var(--h-sm);

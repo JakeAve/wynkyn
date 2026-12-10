@@ -825,19 +825,21 @@ of the editor's left and middle columns, so nothing can be edited meanwhile.
 - **Field:** a §6.3 frame (`.tokf-box`, at least `--h-md`, `role="group"`)
   holding the parts in order, `--s-2` apart. Literal text is a small inline box,
   `--h-sm` and `--fs-sm`, a 1px dashed `--muted` border so an empty one can be
-  found, growing with what is typed; whitespace stays as typed. A token is a
-  quiet chip (§6.10: `--h-sm`, `--fs-sm`, `--hover` fill, `--r` + corner)
-  holding its label and a small ✕ ("Remove Range"). A token the field doesn't
-  know keeps its raw `{id}` in `--f-hivis`, as the experimental chip (`--warn`
-  text, `--warn-wash`, a 40% `--warn` ring).
+  found, growing with what is typed; whitespace stays as typed. An empty box has
+  the chip's small ✕ after it ("Remove empty text"). A token is a quiet chip
+  (§6.10: `--h-sm`, `--fs-sm`, `--hover` fill, `--r` + corner) holding its label
+  and a small ✕ ("Remove Range"). A token the field doesn't know keeps its raw
+  `{id}` in `--f-hivis`, as the experimental chip (`--warn` text, `--warn-wash`,
+  a 40% `--warn` ring).
 - **Insert:** under the field, "Insert" in `--fs-xs` `--muted`, then a small
   ghost "+ Range" per token, "+ Text", and a muted Reset at the right (back to
   the house wording). A token the book can't use is dimmed (45%), does nothing,
   and its title says why ("This book has no parts").
 - **Looks like:** the template filled with examples, `aria-live="polite"`.
 - **Keys:** Tab reaches every box, chip and button; Backspace or Delete removes
-  a focused chip; ⌥← and ⌥→ move the focused box or chip one place. Focus stays
-  on the part, its neighbour after a remove, the new part after an insert.
+  a focused chip, and Backspace an empty box; ⌥← and ⌥→ move the focused box or
+  chip one place. Focus stays on the part, its neighbour after a remove, the new
+  part after an insert.
 - **Variants** (`variantFields`): a switch row, then each field under its title
   in `--fs-xs` `--muted`; while it is off, fields after the first hide and the
   first drops its title; they turn on seeded from the first.
