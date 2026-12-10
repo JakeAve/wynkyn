@@ -917,7 +917,8 @@ function showOn(ctx: PanelContext, view: View, o: {
           : k === "blank"
           ? v === true
           : typeof v === "boolean" &&
-            !of[k as HeadGroup].every((n) => o.dflt(k as HeadGroup, n) === v)
+            !(of[k as HeadGroup].length &&
+              of[k as HeadGroup].every((n) => o.dflt(k as HeadGroup, n) === v))
       ),
     );
     o.set(Object.keys(out).length ? out as HeadShow : undefined);

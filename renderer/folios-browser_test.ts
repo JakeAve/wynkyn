@@ -234,14 +234,15 @@ chromeTest({
     withPage(async (page) => {
       const chapter = (slug: string, title: string, n: number) =>
         [`{chapter: ${slug}}`, "{title}", title, "", prose(n)].join("\n");
+      const text = [
+        chapter("one", "Chapter One", 3),
+        chapter("two", "Chapter Two", 4),
+        chapter("three", "Chapter Three", 3),
+        "{matter: colophon}",
+        "Set by hand.",
+      ].join("\n");
       const book = build(
-        [
-          chapter("one", "Chapter One", 3),
-          chapter("two", "Chapter Two", 4),
-          chapter("three", "Chapter Three", 3),
-          "{matter: colophon}",
-          "Set by hand.",
-        ].join("\n"),
+        text,
         {
           ...metadata,
           elements: { chapter: { "break-before": "right" } },
@@ -277,6 +278,37 @@ chromeTest({
       const colophon = map.length - 1;
       assertEquals(map[colophon].display, true);
       assertEquals([heads[colophon], folio(colophon)], [[], ""]);
+
+      // Switched the other way, a blank and the colophon have no zone's named
+      // page but get the centred box, and the openers lose theirs.
+      const flipped = await pass(
+        page,
+        build(text, {
+          ...metadata,
+          elements: { chapter: { "break-before": "right" } },
+          numbering: {
+            pages: {
+              ...metadata.numbering!.pages,
+              show: {
+                blank: true,
+                chapters: false,
+                except: { back: ["matter-colophon"] },
+              },
+            },
+          },
+        }),
+        {},
+      );
+      const shown = (i: number) =>
+        flipped.margins[i] === "none" ? "" : JSON.parse(flipped.margins[i]!);
+      const m = flipped.result.map;
+      for (const [i, p] of m.entries()) {
+        assertEquals(shown(i), p.folioText, `page ${i + 1}`);
+      }
+      const unnumbered = m.filter((p) => p.blank || p.display);
+      assert(unnumbered.length > 1, "a blank and the colophon");
+      assert(unnumbered.every((p) => p.folioText), "numbered by the switches");
+      assert(m.filter((p) => p.opener).every((p) => !p.folioText));
     }),
 });
 
