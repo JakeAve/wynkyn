@@ -12,17 +12,19 @@
  * @typedef {import("../metadata/css-generator.ts").HeadSwitches} HeadSwitches
  * @typedef {import("../metadata/css-generator.ts").RangeHead} RangeHead
  * @typedef {{ front: ZoneNumbering; body: ZoneNumbering; back: ZoneNumbering; openers?: OpenerNumbering; heads?: HeadSwitches; ranges?: RangeHead[] }} PageNumberingConfig
- * @typedef {{ zone: Zone | null; display: boolean; blank: boolean; empty: boolean; chapterStarts: string[]; partStarts: string[]; matter: string[]; chapterTitles: string[]; partTitles: string[]; anchors: string[] }} PageFacts
+ * @typedef {{ zone: Zone | null; display: boolean; blank: boolean; empty: boolean; chapterStarts: string[]; partStarts: string[]; matter: string[]; chapterTitles: string[]; partTitles: string[]; chapterNumbers: string[]; anchors: string[] }} PageFacts
  * `chapterStarts`, `partStarts`: the ids of the chapters and parts that start
  * on the page; `matter`, of the matter sections on it, started or continued.
+ * `chapterNumbers`: of every chapter on it, started or continued, in order.
  * `index` is the 0-based position in the map; problems and digests use
  * 1-based physical pages.
  * `folioText` is what the margin box shows ("" when hidden, a display page or
  * a blank); `refText` is the page's number regardless, for TOC rows and
  * `{ref}`. `opener`: a chapter or part starts on it. `head`: the page carries
  * a running head — a body page that starts nothing, or one whose every
- * section `heads` switches on (§4.8).
- * @typedef {{ index: number; zone: Zone; display: boolean; blank: boolean; empty: boolean; opener: boolean; head: boolean; folio: number; folioText: string; refText: string; chapterTitle: string; partTitle: string; anchors: string[] }} PageEntry
+ * section `heads` switches on (§4.8). `chapterFirst`, `chapterLast`: the
+ * chapter numbers a range head prints, "" where no chapter title would print.
+ * @typedef {{ index: number; zone: Zone; display: boolean; blank: boolean; empty: boolean; opener: boolean; head: boolean; folio: number; folioText: string; refText: string; chapterTitle: string; partTitle: string; chapterFirst: string; chapterLast: string; anchors: string[] }} PageEntry
  * Seed and PageProblem are defined in ./page-map-types.ts; restated here for
  * this file's own checking.
  * @typedef {Record<string, string>} Seed anchor id → refText
@@ -182,7 +184,7 @@
   // Running titles carry over through display pages, which show none, so the
   // carried value can't be read back off the previous entry; so does the
   // matter section, for a page of its notes alone.
-  /** @type {WeakMap<PageEntry, { chapter: string; part: string; matter: string[] }>} */
+  /** @type {WeakMap<PageEntry, { chapter: string; part: string; matter: string[]; number: string }>} */
   const carried = new WeakMap();
 
   /**
@@ -211,9 +213,13 @@
       : prev.folio + 1;
     const { style, show } = numbering[zone];
     const before = prev
-      ? carried.get(prev) ??
-        { chapter: prev.chapterTitle, part: prev.partTitle, matter: [] }
-      : { chapter: "", part: "", matter: [] };
+      ? carried.get(prev) ?? {
+        chapter: prev.chapterTitle,
+        part: prev.partTitle,
+        matter: [],
+        number: prev.chapterLast,
+      }
+      : { chapter: "", part: "", matter: [], number: "" };
     const titles = {
       chapter: facts.chapterTitles[0] ?? before.chapter,
       part: facts.partTitles[0] ?? before.part,
@@ -222,6 +228,7 @@
         : zone === prev?.zone
         ? before.matter.slice(-1)
         : [],
+      number: facts.chapterNumbers.at(-1) ?? before.number,
     };
     const group = zone === "front" ? "front" : "back";
     const on = numbering.heads;
@@ -254,10 +261,40 @@
       refText: formatFolio(folio, style === "none" ? "arabic" : style),
       chapterTitle: titled ? titles.chapter : "",
       partTitle: titled ? titles.part : "",
+      chapterFirst: titled ? facts.chapterNumbers[0] ?? before.number : "",
+      chapterLast: titled ? titles.number : "",
       anchors: facts.anchors,
     };
     carried.set(entry, titles);
     return entry;
+  }
+
+  /**
+   * A chapter-range head's CSS value on this page (§4.8): `{book}` reads the
+   * root's --book-title; "" on a page with no chapter, so no label prints bare.
+   * @param {PageEntry} entry @param {RangeHead} range
+   * @returns {string}
+   */
+  function rangeValue(entry, range) {
+    const first = entry.chapterFirst;
+    const last = entry.chapterLast;
+    if (!first) return '""';
+    const one = first === last;
+    /** @type {Record<string, string>} */
+    const values = {
+      range: one ? first : `${first}\u2013${last}`,
+      first,
+      last,
+      part: entry.partTitle,
+    };
+    const parts = (one ? range.one : range.many ?? range.one).map((p) =>
+      p.kind === "text"
+        ? JSON.stringify(p.text)
+        : p.id === "book"
+        ? "var(--book-title)"
+        : JSON.stringify(values[p.id] ?? "")
+    );
+    return parts.join(" ") || '""';
   }
 
   /**
@@ -379,6 +416,7 @@
     matter: [],
     chapterTitles: [],
     partTitles: [],
+    chapterNumbers: [],
     anchors: [],
   };
 
@@ -538,6 +576,7 @@
     formatNumber,
     formatFolio,
     pageEntry,
+    rangeValue,
     buildPageMap,
     anchorFolios,
     sameSeed,
@@ -619,6 +658,9 @@
       chapterTitles: texts(".chapter .title"),
       // `>`: a chapter's title inside a part isn't the part's.
       partTitles: texts(".part > .title"),
+      // Paged.js copies data-number onto a continued chapter's fragment.
+      chapterNumbers: [...area.querySelectorAll(".chapter[data-number]")]
+        .map((el) => /** @type {HTMLElement} */ (el).dataset.number ?? ""),
       // Paged.js renames a footnote to `note-<data-ref>`; afterParsed kept
       // its own id.
       anchors: [...area.querySelectorAll("[id]:not([data-split-from])")]
@@ -646,6 +688,9 @@
     );
     style.setProperty("--chapter-title", JSON.stringify(entry.chapterTitle));
     style.setProperty("--part-title", JSON.stringify(entry.partTitle));
+    for (const range of numbering.ranges ?? []) {
+      style.setProperty(range.name, rangeValue(entry, range));
+    }
     // Literal and book-title running entries read var(--running-off, "…")
     // (metadata/css-generator.ts); set, it blanks them.
     if (entry.head) style.removeProperty("--running-off");
@@ -1113,7 +1158,9 @@
   /** @param {Element} content @returns {DOMRect | null} */
   function marginText(content) {
     const after = getComputedStyle(content, "::after");
-    const text = after.content.replace(/^"|"$/g, "");
+    // A range head computes to several strings ("Chapter " "II–III").
+    const text = [...after.content.matchAll(/"((?:[^"\\]|\\.)*)"/g)]
+      .map((m) => m[1]).join("");
     if (after.content === "none" || !text) return null;
     measurer ??= document.createElement("canvas").getContext("2d");
     if (!measurer) return null;

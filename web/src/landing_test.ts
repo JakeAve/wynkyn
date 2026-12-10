@@ -25,6 +25,7 @@ const facts = (): PageFacts => ({
   matter: [],
   chapterTitles: [],
   partTitles: [],
+  chapterNumbers: [],
   anchors: [],
 });
 const ids = ["a", "b", "c", "d", "e"];

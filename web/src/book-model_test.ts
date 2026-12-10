@@ -25,6 +25,7 @@ const facts = (p: Partial<PageFacts> = {}): PageFacts => ({
   matter: [],
   chapterTitles: [],
   partTitles: [],
+  chapterNumbers: [],
   anchors: [],
   ...p,
 });

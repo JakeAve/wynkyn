@@ -414,6 +414,14 @@ function numberText(
   return `${cfg.prefix ?? ""}${formatNumber(n, cfg.style)}${cfg.suffix ?? ""}`;
 }
 
+// For a chapter-range head (§4.8): bare, and arabic when numbers are hidden.
+function chapterNumber(n: number, cfg: StructureNumbering | undefined) {
+  const style = cfg?.show === false || cfg?.style === "none"
+    ? "arabic"
+    : cfg?.style ?? "arabic";
+  return formatNumber(n, style);
+}
+
 function numberDiv(
   n: number,
   cfg: StructureNumbering | undefined,
@@ -443,7 +451,9 @@ function renderChapter(
     const inner = renderChildren(ch.children, ctx, opts);
     return `<section class="chapter${zoneClass(zone)}${
       start ? " body-start" : ""
-    }" id="${escapeHtml(ch.slug)}"${dl(ch)}>${
+    }" id="${escapeHtml(ch.slug)}" data-number="${
+      escapeHtml(chapterNumber(n, opts.numbering?.chapters))
+    }"${dl(ch)}>${
       n === 1 && opts.bookTitle
         ? `<p class="book-title">${escapeHtml(opts.bookTitle)}</p>`
         : ""

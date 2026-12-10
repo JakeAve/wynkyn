@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import type { NumberingStyle } from "../metadata/types.ts";
-import type { HeadSwitches } from "../metadata/css-generator.ts";
+import type { HeadSwitches, RangeHead } from "../metadata/css-generator.ts";
 import type {
   AssemblyPlan,
   Laid,
@@ -8,6 +8,7 @@ import type {
   Seed,
   Segment,
 } from "./page-map-types.ts";
+import { parseTemplate } from "../metadata/template.ts";
 import "./folios.js";
 
 type Zone = "front" | "body" | "back";
@@ -15,6 +16,7 @@ type ZoneNumbering = { style: NumberingStyle; show: boolean };
 type PageNumberingConfig = Record<Zone, ZoneNumbering> & {
   openers?: { show: boolean; position: string | null };
   heads?: HeadSwitches;
+  ranges?: RangeHead[];
 };
 type PageFacts = {
   zone: Zone | null;
@@ -26,6 +28,7 @@ type PageFacts = {
   matter: string[];
   chapterTitles: string[];
   partTitles: string[];
+  chapterNumbers: string[];
   anchors: string[];
 };
 type PageEntry =
@@ -34,6 +37,7 @@ type PageEntry =
     | "zone"
     | "chapterTitles"
     | "partTitles"
+    | "chapterNumbers"
     | "chapterStarts"
     | "partStarts"
     | "matter"
@@ -48,6 +52,8 @@ type PageEntry =
     refText: string;
     chapterTitle: string;
     partTitle: string;
+    chapterFirst: string;
+    chapterLast: string;
   };
 type RenderResult = { map: PageEntry[]; seed: Seed; problems: PageProblem[] };
 
@@ -55,6 +61,7 @@ const {
   formatFolio,
   formatNumber,
   buildPageMap,
+  rangeValue,
   anchorFolios,
   checkPageMap,
   digest,
@@ -74,6 +81,7 @@ const {
     formatFolio(n: number, style: NumberingStyle): string;
     formatNumber(n: number, style: NumberingStyle): string;
     buildPageMap(f: PageFacts[], n: PageNumberingConfig): PageEntry[];
+    rangeValue(entry: PageEntry, range: RangeHead): string;
     anchorFolios(map: PageEntry[]): Seed;
     checkPageMap(map: PageEntry[], expected: string[]): PageProblem[];
     digest(map: PageEntry[]): {
@@ -123,6 +131,7 @@ const page = (p: Partial<PageFacts> = {}): PageFacts => ({
   matter: [],
   chapterTitles: [],
   partTitles: [],
+  chapterNumbers: [],
   anchors: [],
   ...p,
 });
@@ -309,6 +318,68 @@ Deno.test("running.show: a section shows its head when its group's switch, or an
     all.map((p) => p.opener ? "o" : "_").join(""),
     "___o_oo___",
   );
+});
+
+Deno.test("chapter ranges: every chapter on a page, carried past pages with none, only where titles print (§4.8)", () => {
+  const on = {
+    blank: false,
+    chapters: true,
+    parts: true,
+    front: false,
+    back: true,
+    except: { chapters: [], parts: [], front: [], back: [] },
+  };
+  const facts = [
+    page({ zone: "body", chapterStarts: ["c1"], chapterNumbers: ["1"] }),
+    page({ zone: "body", chapterStarts: ["c2"], chapterNumbers: ["1", "2"] }),
+    page({ zone: "body", partStarts: ["p"], partTitles: ["Part"] }),
+    page({ display: true }), // a plate
+    page({ zone: "body" }),
+    page({ zone: "back", matter: ["z"] }),
+  ];
+  const range = (map: PageEntry[]) =>
+    map.map((p) => `${p.chapterFirst}-${p.chapterLast}`);
+  assertEquals(range(buildPageMap(facts, { ...numbering, heads: on })), [
+    "1-1",
+    "1-2",
+    "2-2",
+    "-",
+    "2-2",
+    "-",
+  ]);
+  // Openers off: their pages print nothing, and the number still carries.
+  assertEquals(
+    range(buildPageMap(facts, {
+      ...numbering,
+      heads: { ...on, chapters: false, parts: false },
+    })),
+    ["-", "-", "-", "-", "2-2", "-"],
+  );
+});
+
+Deno.test("rangeValue fills the one or the many template as CSS", () => {
+  const [one, two, none] = buildPageMap([
+    page({ zone: "body", chapterNumbers: ["III"], partTitles: ["Part"] }),
+    page({ zone: "body", chapterNumbers: ["III", "IV"] }),
+    page({ zone: "back" }),
+  ], numbering);
+  const head = (one: string, many: string | null = null): RangeHead => ({
+    name: "--chapter-head-odd-0",
+    one: parseTemplate(one),
+    many: many === null ? null : parseTemplate(many),
+  });
+  const fill = (e: PageEntry | undefined, r: RangeHead) => rangeValue(e!, r);
+  const label = head("Chapter {range}", "Chapters {range}");
+  assertEquals(fill(one, label), '"Chapter " "III"');
+  assertEquals(fill(two, label), '"Chapters " "III\u2013IV"');
+  assertEquals(fill(two, head("Ch. {range}")), '"Ch. " "III\u2013IV"');
+  assertEquals(
+    fill(two, head("{book}, {first} to {last} {nope}")),
+    'var(--book-title) ", " "III" " to " "IV" " " ""',
+  );
+  assertEquals(fill(one, head("{part}")), '"Part"');
+  assertEquals(fill(one, head("")), '""');
+  assertEquals(fill(none, label), '""');
 });
 
 Deno.test("openers.show false drops the opener's folio, not its number (§4.7)", () => {
