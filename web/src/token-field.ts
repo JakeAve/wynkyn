@@ -91,15 +91,11 @@ export function tokenField(o: TokenFieldOpts): HTMLElement {
           size: String(Math.max(1, p.text.length)),
         });
         input.value = p.text;
-        // An empty box prints nothing but can't be selected to delete, so it
-        // gets a × of its own.
-        const x = removeBtn("Remove empty text", i);
-        x.hidden = !!p.text;
+        const x = removeBtn("Remove text", i);
         // Rebuilding the box would move the caret, so typing leaves the DOM be.
         input.oninput = () => {
           parts = setText(parts, i, input.value);
           input.size = Math.max(1, input.value.length);
-          x.hidden = !!input.value;
           changed();
         };
         input.onkeydown = (e) => {

@@ -270,7 +270,7 @@ appTest({
     const boxes = await texts.count();
     await page.getByRole("button", { name: "Text", exact: true }).click();
     assertEquals(await texts.count(), boxes + 1);
-    await page.getByRole("button", { name: "Remove empty text" }).click();
+    await page.getByRole("button", { name: "Remove text" }).last().click();
     assertEquals(await texts.count(), boxes);
     let prev = await heads();
     await page.getByRole("button", { name: "First", exact: true }).click();
