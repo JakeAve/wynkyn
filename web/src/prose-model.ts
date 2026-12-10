@@ -41,6 +41,7 @@ const NEXT_KIND: Record<string, "title" | "subtitle" | "caption"> = {
   heading: "title",
   subheading: "title",
   subtitle: "subtitle",
+  "short-title": "subtitle",
   illustration: "caption",
 };
 const INDENT = new Set(["quote", "epigraph", "poem", "pullquote"]);

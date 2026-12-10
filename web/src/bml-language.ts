@@ -132,6 +132,7 @@ const NEXT_KIND: Record<string, LineKind> = {
   heading: "strong",
   subheading: "strong",
   subtitle: "italic",
+  "short-title": "italic",
 };
 // A `%%` line made only of box-drawing characters (U+2500–U+257F).
 export const RULE_RE = /^%%\s*[─-╿]+\s*$/;

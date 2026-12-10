@@ -665,10 +665,15 @@
       [...area.querySelectorAll(sel)].map((el) =>
         el.id || (/** @type {HTMLElement} */ (el).dataset.id ?? "")
       );
-    /** @param {string} sel */
-    const texts = (sel) =>
+    // Each title's name for heads: its section's short title (§3.5.9), else
+    // its text.
+    /** @param {string} sel @param {string} section */
+    const names = (sel, section) =>
       [...area.querySelectorAll(`${sel}:not([data-split-from])`)]
-        .map((el) => (el.textContent ?? "").trim());
+        .map((el) =>
+          /** @type {HTMLElement | null} */ (el.closest(section))?.dataset
+            .shortTitle ?? (el.textContent ?? "").trim()
+        );
     return {
       zone: zone ?? null,
       display: page.classList.contains("pagedjs_display_page"),
@@ -680,9 +685,9 @@
       partStarts: ids(".part:not([data-split-from])"),
       // A continued section's fragment keeps its id as data-id.
       matter: ids(".matter"),
-      chapterTitles: texts(".chapter .title"),
+      chapterTitles: names(".chapter .title", ".chapter"),
       // `>`: a chapter's title inside a part isn't the part's.
-      partTitles: texts(".part > .title"),
+      partTitles: names(".part > .title", ".part"),
       // Paged.js copies data-number onto a continued chapter's fragment.
       chapterNumbers: [...area.querySelectorAll(".chapter[data-number]")]
         .map((el) => /** @type {HTMLElement} */ (el).dataset.number ?? ""),

@@ -47,6 +47,8 @@ const manuscript = [
   "{chapter: two}",
   "{title}",
   "Chapter Two",
+  "{short-title}",
+  "Two",
   "",
   "As shown in {ref: one}, it goes on.",
   "",
@@ -223,7 +225,7 @@ chromeTest({
       // An opener carries no running title; the page after it does.
       const two = map.findIndex((p) => p.anchors.includes("two"));
       assertEquals([map[two].opener, map[two].chapterTitle], [true, ""]);
-      assertEquals(map[two + 1].chapterTitle, "Chapter Two");
+      assertEquals(map[two + 1].chapterTitle, "Two"); // its short title
     }),
 });
 

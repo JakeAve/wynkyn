@@ -25,6 +25,7 @@ const STRUCTURAL = new Set(["matter", "part", "chapter"]);
 const COMPONENT_NAMES = new Set<string>([
   "title",
   "subtitle",
+  "short-title",
   "author",
   "editor",
   "translator",
@@ -665,6 +666,40 @@ export function parse(
         used.add(n.slug); // once per slug
       }
     }, () => {});
+  }
+
+  // {short-title} names a titled part or chapter, from directly inside it.
+  const sections = doc.body.flatMap((b) =>
+    b.kind === "part"
+      ? [b, ...b.children.filter((c): c is Chapter => c.kind === "chapter")]
+      : [b]
+  );
+  const named = new Set<ContentNode>(sections.flatMap((s) => {
+    const kids = s.children as ContentNode[];
+    const titled = kids.some((c) =>
+      c.kind === "component" && c.name === "title"
+    );
+    return titled ? kids : [];
+  }));
+  const stray = (n: ContentNode) => {
+    if (n.kind === "component" && n.name === "short-title" && !named.has(n)) {
+      diag(
+        n.line,
+        "{short-title} is ignored: it goes directly in a part or chapter that has a {title}",
+      );
+    }
+  };
+  for (const m of [...doc.frontMatter, ...doc.backMatter]) {
+    walkScope(m.children, stray, () => {});
+  }
+  for (const s of sections) {
+    walkScope(
+      (s.children as ContentNode[]).filter((c) =>
+        (c.kind as string) !== "chapter"
+      ),
+      stray,
+      () => {},
+    );
   }
   return doc;
 }

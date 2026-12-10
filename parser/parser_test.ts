@@ -835,3 +835,11 @@ Deno.test("an unbalanced {em} is diagnosed at its paragraph", () => {
     "5: {em} is never closed in its paragraph",
   ]);
 });
+
+Deno.test("{short-title} is reported outside a titled part or chapter (§3.5.9)", () => {
+  const doc = parse(
+    "{matter: preface}\n{title}\nP\n{short-title}\nP\n\n{chapter: a}\n{short-title}\nA\n\n" +
+      "{chapter: b}\n{title}\nB\n{short-title}\nB\n\n{sidebar}\n{short-title}\nS\n{/sidebar}",
+  );
+  assertEquals(doc.diagnostics.map((d) => d.line), [4, 8, 18]);
+});
