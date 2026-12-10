@@ -215,6 +215,7 @@ Deno.test("pageNumberingConfig: per-zone style and show, defaulting to arabic/sh
     back: { style: "arabic", show: true },
     openers: { show: true, position: null },
     heads: NO_HEADS,
+    ranges: [],
   });
   assertEquals(
     pageNumberingConfig({
@@ -232,8 +233,50 @@ Deno.test("pageNumberingConfig: per-zone style and show, defaulting to arabic/sh
       back: { style: "none", show: true },
       openers: { show: true, position: null },
       heads: NO_HEADS,
+      ranges: [],
     },
   );
+});
+
+Deno.test("chapter-range: a variable per entry, labels parsed for the page map, never CSS (§4.8)", () => {
+  const running: Running = {
+    odd: [
+      { content: "book-title", area: "top-left" },
+      {
+        content: "chapter-range",
+        area: "top-right",
+        "range-label": "Chapter {range}",
+        "range-label-many": "Chapters {range}",
+        "range-custom": "Ch. {first}",
+      },
+    ],
+    even: [{ content: "chapter-range", area: "top-left" }],
+  };
+  const css = generatePagedCSS({ running });
+  assertStringIncludes(
+    css,
+    "content: var(--running-off, var(--chapter-head-odd-1));",
+  );
+  assertStringIncludes(
+    css,
+    "content: var(--running-off, var(--chapter-head-even-0));",
+  );
+  assert(!css.includes("range-"));
+  assertEquals(pageNumberingConfig({ running }).ranges, [
+    {
+      name: "--chapter-head-odd-1",
+      one: [{ kind: "text", text: "Chapter " }, { kind: "token", id: "range" }],
+      many: [
+        { kind: "text", text: "Chapters " },
+        { kind: "token", id: "range" },
+      ],
+    },
+    {
+      name: "--chapter-head-even-0",
+      one: [{ kind: "token", id: "range" }],
+      many: null,
+    },
+  ]);
 });
 
 Deno.test("running header entries: odd→body:right, even→body:left, page-map variables (§4.8)", () => {

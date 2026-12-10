@@ -92,6 +92,22 @@ Deno.test("running entry split/make round-trip; content/area protected", () => {
   assertEquals(sneaky["color"], "red");
 });
 
+Deno.test("running entry: range labels stay out of extraCss and keep their spaces", () => {
+  const entry = {
+    content: "chapter-range",
+    area: "top-right",
+    "range-label": "Chapter {range} ",
+    "range-label-many": "Chapters {range}",
+    "range-custom": " {first}",
+    color: "red",
+  };
+  const form = splitRunningEntry(entry);
+  assertEquals(form.extraCss, "color: red");
+  assertEquals(makeRunningEntry(form), entry);
+  form.extraCss += "\nrange-label: hijacked";
+  assertEquals(makeRunningEntry(form)["range-label"], "Chapter {range} ");
+});
+
 Deno.test("renameKey preserves entry order", () => {
   const out = renameKey(
     { body: "EB Garamond", display: "Playfair Display" },

@@ -1625,10 +1625,34 @@ independent margin box.
 `left-middle`, `left-top`
 
 **`content`** — `"book-title"`, `"chapter-title"`, `"part-title"`,
-`"page-number"`, `"none"`, or a literal string. (`"page-number"` remains a legal
-value for a running entry, e.g. if a user wants the page number paired in the
-same margin box as a title, but the common case — a plain page number in its own
-box — is handled automatically by `numbering.pages`, not by a `running` entry.)
+`"page-number"`, `"chapter-range"`, `"none"`, or a literal string.
+(`"page-number"` remains a legal value for a running entry, e.g. if a user wants
+the page number paired in the same margin box as a title, but the common case —
+a plain page number in its own box — is handled automatically by
+`numbering.pages`, not by a `running` entry.)
+
+**`chapter-range`** prints the chapters on the page through a template, as a
+Bible or a book of short chapters does ("Chapters 3–4"). Three keys on the
+entry, none of them CSS:
+
+- `range-label` — the template that prints; unset is `"{range}"`.
+- `range-label-many` — the template for a page holding more than one chapter;
+  unset uses `range-label`.
+- `range-custom` — a custom template the configuration panel keeps with the book
+  while a preset label is chosen; nothing renders it.
+
+A template is text with tokens in braces (`\{`, `\}` and `\\` escape): `{range}`
+the first and last chapter on the page joined by an en dash, collapsing to one
+number when they are the same chapter (then `range-label` prints, otherwise
+`range-label-many` if set); `{first}` and `{last}` either end alone; `{part}`
+the page's part title; `{book}` the book's title. Chapter numbers are set in the
+chapter numbering style without its prefix or suffix; a book whose chapter
+numbers are hidden (style `none` or `show: false`) prints them arabic. Each
+range entry reads its own variable, `--chapter-head-odd-<i>` or
+`--chapter-head-even-<i>` by side and its index in that side's array, rather
+than one `--chapter-head`, since the odd and even entries can hold different
+templates; the page map writes the filled template there, through
+`--running-off` like the other heads.
 
 All other properties in an entry are CSS and apply to that margin box.
 `font-family` accepts a font alias and is resolved like §4.5. A margin box is

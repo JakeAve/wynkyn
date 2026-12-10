@@ -10,7 +10,8 @@
  * @typedef {{ style: NumberingStyle; show: boolean }} ZoneNumbering
  * @typedef {{ show: boolean; position: string | null }} OpenerNumbering `show: false` drops an opener's folio; `position` moves it to the --folio-opener box
  * @typedef {import("../metadata/css-generator.ts").HeadSwitches} HeadSwitches
- * @typedef {{ front: ZoneNumbering; body: ZoneNumbering; back: ZoneNumbering; openers?: OpenerNumbering; heads?: HeadSwitches }} PageNumberingConfig
+ * @typedef {import("../metadata/css-generator.ts").RangeHead} RangeHead
+ * @typedef {{ front: ZoneNumbering; body: ZoneNumbering; back: ZoneNumbering; openers?: OpenerNumbering; heads?: HeadSwitches; ranges?: RangeHead[] }} PageNumberingConfig
  * @typedef {{ zone: Zone | null; display: boolean; blank: boolean; empty: boolean; chapterStarts: string[]; partStarts: string[]; matter: string[]; chapterTitles: string[]; partTitles: string[]; anchors: string[] }} PageFacts
  * `chapterStarts`, `partStarts`: the ids of the chapters and parts that start
  * on the page; `matter`, of the matter sections on it, started or continued.

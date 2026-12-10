@@ -95,6 +95,7 @@ export const RUNNING_CONTENT_CHOICES = [
   "chapter-title",
   "part-title",
   "page-number",
+  "chapter-range",
   "none",
 ] as const;
 
@@ -120,29 +121,39 @@ export function formatCssLines(props: CssProps): string {
     .join("\n");
 }
 
+const RANGE_KEYS = ["range-label", "range-label-many", "range-custom"] as const;
+type RangeLabels = Pick<RunningEntry, (typeof RANGE_KEYS)[number]>;
+
 export interface RunningEntryForm {
   content: string; // one of RUNNING_CONTENT_CHOICES, or a literal string
   area: string;
+  // Kept out of extraCss: css-lines trims values, and a template may end in a space.
+  range?: RangeLabels;
   extraCss: string; // css-lines text for every other property in the entry
 }
 
 export function splitRunningEntry(entry: RunningEntry): RunningEntryForm {
   const extras: CssProps = {};
+  const range: RangeLabels = {};
   for (const [k, v] of Object.entries(entry)) {
-    if (k !== "content" && k !== "area") extras[k] = v;
+    if (v === undefined || k === "content" || k === "area") continue;
+    if ((RANGE_KEYS as readonly string[]).includes(k)) {
+      range[k as keyof RangeLabels] = v;
+    } else extras[k] = v;
   }
   return {
     content: entry.content,
     area: entry.area,
+    range,
     extraCss: formatCssLines(extras),
   };
 }
 
 export function makeRunningEntry(form: RunningEntryForm): RunningEntry {
   const extras = parseCssLines(form.extraCss);
-  delete extras["content"]; // the real keys always win over pasted css lines
-  delete extras["area"];
-  return { content: form.content, area: form.area, ...extras };
+  // The real keys always win over pasted css lines.
+  for (const k of ["content", "area", ...RANGE_KEYS]) delete extras[k];
+  return { content: form.content, area: form.area, ...form.range, ...extras };
 }
 
 // The running heads' simple view (spec R5): what the first entry on each side

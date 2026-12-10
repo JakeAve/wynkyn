@@ -2,6 +2,7 @@
 import type { CssProps, ElementStyle, Metadata } from "./types.ts";
 import type { FolioPosition, HeadGroup, NumberingStyle } from "./types.ts";
 import { CLASS_NAME_RE, MATTER_TYPES } from "../parser/types.ts";
+import { parseTemplate, type TemplatePart } from "./template.ts";
 
 const PROSE_MATTER = Object.keys(MATTER_TYPES).filter((t) =>
   MATTER_TYPES[t]!.prose
@@ -225,7 +226,29 @@ export interface PageNumberingConfig {
   openers: { show: boolean; position: FolioPosition | null };
   // `running.show` (§4.8): which pages that drop a head keep it.
   heads?: HeadSwitches;
+  ranges?: RangeHead[];
 }
+
+// A chapter-range entry's templates; the page map writes the filled one to
+// `name` on each page (§4.8).
+export interface RangeHead {
+  name: string;
+  one: TemplatePart[];
+  many: TemplatePart[] | null;
+}
+
+// Per entry, not one --chapter-head: odd and even may hold different templates.
+const rangeVar = (side: "odd" | "even", i: number) =>
+  `--chapter-head-${side}-${i}`;
+
+// Entry keys that are not margin-box CSS.
+const RUNNING_KEYS = new Set([
+  "content",
+  "area",
+  "range-label",
+  "range-label-many",
+  "range-custom",
+]);
 
 export interface HeadSwitches extends Record<HeadGroup, boolean> {
   blank: boolean; // blank pages and plates
@@ -280,14 +303,27 @@ export function pageNumberingConfig(metadata: Metadata): PageNumberingConfig {
         : null,
     },
     heads: headSwitches(metadata),
+    ranges: (["odd", "even"] as const).flatMap((side) =>
+      (metadata.running?.[side] ?? []).flatMap((e, i) => {
+        if (e.content !== "chapter-range") return [];
+        const many = e["range-label-many"];
+        return [{
+          name: rangeVar(side, i),
+          one: parseTemplate(e["range-label"] ?? "{range}"),
+          many: many === undefined ? null : parseTemplate(many),
+        }];
+      })
+    ),
   };
 }
 
 // Strings read through --running-off, which the page map sets on pages that
 // carry no running head (§4.8).
-function runningContent(value: string): string {
+function runningContent(value: string, rangeName: string): string {
   const off = (s: string) => `var(--running-off, ${JSON.stringify(s)})`;
   switch (value) {
+    case "chapter-range":
+      return `var(--running-off, var(${rangeName}))`;
     case "book-title":
       return "var(--running-off, var(--book-title))";
     case "chapter-title":
@@ -410,21 +446,18 @@ function furniture(metadata: Metadata): MarginBox[] {
   ];
   const headAreas = new Set<string>();
   for (
-    const [side, entries] of [
-      [":right", metadata.running?.odd],
-      [":left", metadata.running?.even],
-    ] as const
+    const [side, key] of [[":right", "odd"], [":left", "even"]] as const
   ) {
-    for (const entry of entries ?? []) {
+    for (const [i, entry] of (metadata.running?.[key] ?? []).entries()) {
       if (!AREAS.has(entry.area) || typeof entry.content !== "string") continue;
       headAreas.add(entry.area);
       const decls: MarginBox["decls"] = [[
         "content",
-        runningContent(entry.content),
+        runningContent(entry.content, rangeVar(key, i)),
       ]];
       const props = { ...anchorToTextBlock(entry.area, gap), ...entry };
       for (const [k, v] of Object.entries(props)) {
-        if (k === "content" || k === "area" || !safeProp(k, v)) continue;
+        if (RUNNING_KEYS.has(k) || !safeProp(k, v)) continue;
         decls.push([k, resolve(k, v, metadata)]);
       }
       for (const page of named) {
