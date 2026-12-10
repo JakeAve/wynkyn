@@ -408,7 +408,10 @@ interface MarginBox {
 function folioPages(metadata: Metadata): Array<"display" | ""> {
   const f = folioSwitches(metadata);
   return [
-    ...mayShow(f, "front") || mayShow(f, "back") ? ["display" as const] : [],
+    // A plate is a display page (renderer/plates.js).
+    ...f.blank || mayShow(f, "front") || mayShow(f, "back")
+      ? ["display" as const]
+      : [],
     ...f.blank ? ["" as const] : [],
   ];
 }

@@ -95,7 +95,8 @@ export interface Numbering {
     "back-matter"?: PageNumbering;
     // Chapter and part openers (§4.7): `position` moves their folio
     // (Chicago's drop folio is "bottom-center"). Unset, an opener's folio sits
-    // where every other page's does. `show` is retired (metadata/upgrade.ts).
+    // where every other page's does. `show: false` loads as `show` below's
+    // opener groups off (metadata/upgrade.ts).
     openers?: { show?: boolean; position?: FolioPosition };
     // Which pages print their folio (§4.7), as `running.show`; an unset group
     // is Chicago's: on, but for display matter and blanks.

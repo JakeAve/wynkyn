@@ -392,6 +392,11 @@ Deno.test("folio switches: display matter and blanks get the folio box only when
     "@page display {\n  @bottom-center {\n    content: none;",
   );
   assert(!plain.includes("@page  {"));
+  // A plate is a display page: the blank switch numbers it too.
+  assertStringIncludes(
+    generatePagedCSS({ numbering: { pages: { show: { blank: true } } } }),
+    "@page display {\n  @bottom-center {\n    content: var(--folio);",
+  );
   const on = generatePagedCSS({
     numbering: {
       pages: { show: { blank: true, except: { front: ["matter-title"] } } },
