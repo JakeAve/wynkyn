@@ -207,7 +207,7 @@ function nameOf(children: (ContentNode | Chapter)[]): string | null {
   const title = titleOf(children);
   return title === null
     ? null
-    : componentText(children, "short-title") ?? title;
+    : componentText(children, "short-title") || title;
 }
 
 // An attribute, never an element: it must not touch layout. folios.js reads it.

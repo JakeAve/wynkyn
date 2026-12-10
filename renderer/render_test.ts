@@ -1034,4 +1034,9 @@ Deno.test("{short-title} names contents rows and leaves the page alone (§3.5.9)
     html.replace(' data-short-title="1 Nephi"', ""),
     render(parse(book(""))),
   );
+  // An empty one, mid-typing, leaves the title in the contents.
+  assertEquals(
+    tocRows(parse(book("{short-title}\n\n")), {})[0]?.label,
+    "The First Book of Nephi",
+  );
 });
