@@ -1,4 +1,3 @@
-// metadata/template.ts
 export type TemplatePart =
   | { kind: "text"; text: string }
   | { kind: "token"; id: string };

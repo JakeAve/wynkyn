@@ -2929,6 +2929,7 @@ body.typing #editor .pane-head {
   border-radius: var(--r);
   corner-shape: var(--corner);
   background: none;
+  font-size: var(--fs-sm);
   white-space: pre;
 }
 /* The quiet chip (§6.10): a --hover fill. */
@@ -2939,7 +2940,7 @@ body.typing #editor .pane-head {
   border-radius: var(--r);
   corner-shape: var(--corner);
   background: var(--hover);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
 }
 :is(#config-overlay, .history-changes) .tokf-tok button {
   height: 100%;
