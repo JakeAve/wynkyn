@@ -159,6 +159,22 @@ appTest({
       )
     );
 
+    // A blank has no named page: its switch gives it the folio box too.
+    await page.locator("#style-nav .ni", { hasText: "Page numbers" }).click();
+    await page.getByRole("switch", {
+      name: "Page number: Blank pages and plates",
+    }).click();
+    n = await laidOut(page, n);
+    await eventually(async () =>
+      assertNotEquals(
+        await page.locator(
+          `#preview > :not(.preview-stage) [data-page="${blank}"] ` +
+            "[class*=pagedjs_margin-bottom-].hasContent",
+        ).count(),
+        0,
+      )
+    );
+
     // A color lays out nothing and dims nothing: the paint sheet swaps.
     const laid = () => page.locator("#preview").getAttribute("data-pages-laid");
     n = await laidOut(page);

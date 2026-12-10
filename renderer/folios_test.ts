@@ -14,7 +14,8 @@ import "./folios.js";
 type Zone = "front" | "body" | "back";
 type ZoneNumbering = { style: NumberingStyle; show: boolean };
 type PageNumberingConfig = Record<Zone, ZoneNumbering> & {
-  openers?: { show: boolean; position: string | null };
+  openers?: { position: string | null };
+  folios?: HeadSwitches;
   heads?: HeadSwitches;
   ranges?: RangeHead[];
 };
@@ -382,16 +383,42 @@ Deno.test("rangeValue fills the one or the many template as CSS", () => {
   assertEquals(fill(none, label), '""');
 });
 
-Deno.test("openers.show false drops the opener's folio, not its number (§4.7)", () => {
-  const map = buildPageMap([
-    page({ zone: "body", chapterStarts: ["c"] }),
+Deno.test("numbering.pages.show: unset is Chicago, a switch or exception sets a folio, never its number (§4.7)", () => {
+  const facts = [
+    page({ zone: "front", display: true, matter: ["t"] }),
+    page({ zone: "front" }), // t's notes
+    page({ zone: "front", matter: ["c"] }),
+    page({ zone: "body", chapterStarts: ["one"] }),
+    page({ blank: true, empty: true }),
+    page({ zone: "body", partStarts: ["p"], chapterStarts: ["two"] }),
     page({ zone: "body" }),
-    page({ zone: "body", chapterStarts: ["c"] }),
-  ], { ...numbering, openers: { show: false, position: null } });
-  assertEquals(
-    map.map((p) => [p.folioText, p.refText]),
-    [["", "1"], ["2", "2"], ["", "3"]],
-  );
+  ];
+  const folios = (on: Partial<HeadSwitches>): HeadSwitches => ({
+    blank: false,
+    ...on,
+    except: { chapters: [], parts: [], front: [], back: [], ...on.except },
+  });
+  for (
+    const [on, want] of [
+      [{}, "__fn_nn"],
+      [{ chapters: false }, "__f___n"],
+      [{ chapters: false, except: { chapters: ["two"] } }, "__f__nn"],
+      [{ parts: false }, "__fn__n"],
+      [{ except: { front: ["t", "c"] } }, "ff_n_nn"],
+      [{ front: true }, "fffn_nn"],
+      [{ front: false, except: { front: ["c"] } }, "__fn_nn"],
+      [{ blank: true }, "__fnnnn"],
+    ] as Array<[Partial<HeadSwitches>, string]>
+  ) {
+    const map = buildPageMap(facts, { ...numbering, folios: folios(on) });
+    assertEquals(
+      map.map((p) => p.folioText ? (p.zone === "front" ? "f" : "n") : "_")
+        .join(""),
+      want,
+      JSON.stringify(on),
+    );
+    assertEquals(map.map((p) => p.refText).join(""), "iiiiii1234");
+  }
 });
 
 Deno.test("checkPageMap flags stranded pages and missing anchors", () => {

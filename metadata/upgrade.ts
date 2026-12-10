@@ -27,12 +27,28 @@ export function upgradePageSetup(meta: Metadata): Metadata {
   return { ...rest, page };
 }
 
+/**
+ * `numbering.pages.openers.show: false` becomes the opener groups of
+ * `numbering.pages.show` (§4.7), unless those are set already.
+ */
+export function upgradeOpenerFolios(meta: Metadata): Metadata {
+  const pages = meta.numbering?.pages;
+  if (pages?.openers?.show === undefined) return meta;
+  const { show, ...openers } = pages.openers;
+  const next: typeof pages = { ...pages, openers };
+  if (!Object.keys(openers).length) delete next.openers;
+  if (show === false) {
+    next.show = { chapters: false, parts: false, ...pages.show };
+  }
+  return { ...meta, numbering: { ...meta.numbering, pages: next } };
+}
+
 /** The metadata/BML spec version this build writes and understands (§4.2). */
 export const SPEC_VERSION = "0.6";
 
 /** Every on-load upgrade, then the `spec` stamp for a file that has none. */
 export function upgradeMetadata(meta: Metadata): Metadata {
-  const upgraded = upgradePageSetup(meta);
+  const upgraded = upgradeOpenerFolios(upgradePageSetup(meta));
   return upgraded.spec === undefined
     ? { spec: SPEC_VERSION, ...upgraded }
     : upgraded;

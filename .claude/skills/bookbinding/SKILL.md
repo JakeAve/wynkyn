@@ -82,9 +82,10 @@ each signature's centre recto, wherever imposition put it. Everything stays
 
 ## Page furniture rules
 
-- Folio hidden on display pages and blanks; shown on openers unless
-  `numbering.pages.openers` drops it (`show: false`) or moves it (`position`,
-  Chicago's drop folio at the foot of the page).
+- Folio hidden on display pages and blanks, shown on openers, unless
+  `numbering.pages.show` switches a group or section (spec §4.7);
+  `numbering.pages.openers.position` moves an opener's (Chicago's drop folio at
+  the foot of the page).
 - Running head on body pages, not on a chapter or part opener, a blank or
   plate, nor in front or back matter, unless `running.show` switches that group
   on or lists the section as an exception to it (spec §4.8). A run-on book

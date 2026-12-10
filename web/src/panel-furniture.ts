@@ -1,9 +1,7 @@
 // web/src/panel-furniture.ts — the Page furniture parts of the Book parts tab
 // (UX round 1): page numbers and running heads. Each has where it sits, its
-// gap from the text block (§4.7, §4.8), type, CSS, and the pages that drop it
-// (renderer/folios.js): read-only for folios but the opener folio, which a
-// book may drop or move (`numbering.pages.openers`); switches for heads
-// (`running.show`).
+// gap from the text block (§4.7, §4.8), type, CSS, and switches for the pages
+// that show it (`numbering.pages.show`, `running.show`).
 import type {
   CssProps,
   FolioPosition,
@@ -88,20 +86,6 @@ export function buildFurniture(
   const v = makeView(panel);
   const ctx: PanelContext = { ...panel, queueSave: v.changed };
   return part === "folios" ? pageNumbers(ctx, v) : runningHeads(ctx, v);
-}
-
-// What the page map drops where (renderer/folios.js, Chicago). Read-only;
-// the one override, the opener folio, has its own section above.
-function dropped(rules: Array<[string, string]>): HTMLElement {
-  return section("Where they're dropped", "dropped", [
-    el(
-      "ul",
-      "rules",
-      ...rules.map(([where, what]) =>
-        el("li", "", el("span", "", where), el("span", "", what))
-      ),
-    ),
-  ], el("span", "from", "Chicago"));
 }
 
 // Font alias segments (Body / Display / …), then "Add new font"; clicking the
@@ -294,29 +278,6 @@ function pageNumbers(ctx: PanelContext, view: View): HTMLElement[] {
     clash: () => undefined,
     unset: () => ["Same as other pages", ""],
   });
-  const openerWhere = el("div", "", ...openerPosition.nodes);
-  openerWhere.hidden = openers()?.show === false;
-  const openerRows = [
-    view.mark(
-      row(
-        "Page number",
-        switchInput(
-          "Page number on chapter and part openers",
-          openers()?.show !== false,
-          (on) => {
-            editOpeners((o) => {
-              if (on) delete o.show;
-              else o.show = false;
-            });
-            openerWhere.hidden = !on;
-          },
-        ),
-      ),
-      () => openers()?.show === false,
-    ),
-    openerWhere,
-  ];
-
   const FOLIO = [
     "font-size",
     "font-family",
@@ -378,7 +339,23 @@ function pageNumbers(ctx: PanelContext, view: View): HTMLElement[] {
       ),
     ], applies(ctx, "numbering.pages")),
     section("Numerals", "numerals", zones),
-    section("Chapter and part openers", "openers", openerRows),
+    section("Chapter and part openers", "openers", openerPosition.nodes),
+    section(
+      "Show on",
+      "show",
+      showOn(ctx, view, {
+        get: () => live()?.show,
+        set: (show) => {
+          const p = numbering.pages ??= {};
+          if (show) p.show = show;
+          else delete p.show;
+          tidy();
+        },
+        key: "numbering",
+        what: "Page number",
+        dflt: (g, n) => g === "chapters" || g === "parts" || !n.display,
+      }),
+    ),
     section("Type", "type", [
       view.mark(
         row(
@@ -466,14 +443,6 @@ function pageNumbers(ctx: PanelContext, view: View): HTMLElement[] {
           [],
         )
       ),
-    ]),
-    dropped([
-      ["Blank pages", "No number"],
-      [
-        "Half title, title page, copyright and other display pages",
-        "No number",
-      ],
-      ["Back matter", "Continues the body count"],
     ]),
   ];
 }
@@ -895,7 +864,20 @@ function runningHeads(ctx: PanelContext, view: View): HTMLElement[] {
     ]),
     section("Content", "content", [content]),
     section("Type", "type", [type, details]),
-    section("Also show on", "show", showOn(ctx, view, running)),
+    section(
+      "Also show on",
+      "show",
+      showOn(ctx, view, {
+        get: () => running.show,
+        set: (show) => {
+          if (show) running.show = show;
+          else delete running.show;
+        },
+        key: "running",
+        what: "Running head",
+        dflt: () => false,
+      }),
+    ),
   ];
 }
 
@@ -910,22 +892,37 @@ const GROUPS: Array<[HeadGroup, string]> = [
   ["back", "Back matter"],
 ];
 
-function showOn(ctx: PanelContext, view: View, running: Running): Node[] {
-  const show = () => running.show ?? {};
-  const isOn = (g: HeadGroup, id: string) =>
-    !!show()[g] !== !!show().except?.[g]?.includes(id);
+// One switch list per furniture: `running.show` for heads, all off unset;
+// `numbering.pages.show` for page numbers, unset Chicago's (§4.7). `dflt` is a
+// section's state while its group's switch is unset.
+function showOn(ctx: PanelContext, view: View, o: {
+  get: () => HeadShow | undefined;
+  set: (show: HeadShow | undefined) => void;
+  key: "running" | "numbering";
+  what: string;
+  dflt: (g: HeadGroup, n: TreeNode) => boolean;
+}): Node[] {
+  const show = () => o.get() ?? {};
+  const isOn = (g: HeadGroup, n: TreeNode) =>
+    (show()[g] ?? o.dflt(g, n)) !== !!show().except?.[g]?.includes(n.anchorId);
   const save = (next: HeadShow) => {
     const except = Object.fromEntries(
       Object.entries(next.except ?? {}).filter(([, ids]) => ids?.length),
     );
+    // A group switch that every section's default already says is no key.
     const out = Object.fromEntries(
       Object.entries({ ...next, except }).filter(([k, v]) =>
-        k === "except" ? Object.keys(except).length : v === true
+        k === "except"
+          ? Object.keys(except).length
+          : k === "blank"
+          ? v === true
+          : typeof v === "boolean" &&
+            !(of[k as HeadGroup].length &&
+              of[k as HeadGroup].every((n) => o.dflt(k as HeadGroup, n) === v))
       ),
     );
-    if (Object.keys(out).length) running.show = out as HeadShow;
-    else delete running.show;
-    ctx.queueSave("running");
+    o.set(Object.keys(out).length ? out as HeadShow : undefined);
+    ctx.queueSave(o.key);
     paint();
   };
   const nodes = ctx.sections();
@@ -960,7 +957,7 @@ function showOn(ctx: PanelContext, view: View, running: Running): Node[] {
   const paint = () => paints.forEach((f) => f());
 
   const groups = GROUPS.filter(([g]) => of[g].length).map(([g, label]) => {
-    const all = switchInput(`Running head: ${label}`, false, (on) => {
+    const all = switchInput(`${o.what}: ${label}`, false, (on) => {
       const { except, ...rest } = show();
       save({ ...rest, [g]: on, except: { ...except, [g]: [] } });
     });
@@ -968,17 +965,17 @@ function showOn(ctx: PanelContext, view: View, running: Running): Node[] {
     const rows = of[g].map((n) => {
       const name = names.get(n.anchorId) ?? n.label;
       const part = partOf.get(n.anchorId);
-      const sw = switchInput(`Running head: ${name}`, false, (on) => {
+      const sw = switchInput(`${o.what}: ${name}`, false, (on) => {
         const ids = (show().except?.[g] ?? []).filter((id) =>
           id !== n.anchorId
         );
-        if (on !== !!show()[g]) ids.push(n.anchorId);
+        if (on !== (show()[g] ?? o.dflt(g, n))) ids.push(n.anchorId);
         save({ ...show(), except: { ...show().except, [g]: ids } });
       });
       const r = row(name, sw, { note: "–" });
       const page = r.querySelector(".from")!;
       paints.push(() => {
-        sw.checked = isOn(g, n.anchorId);
+        sw.checked = isOn(g, n);
         const at = ctx.preview.pageOf(n.anchorId);
         page.textContent = (at < 0 ? "–" : `Page ${at + 1}`) +
           (part ? ` · ${part}` : "");
@@ -986,7 +983,7 @@ function showOn(ctx: PanelContext, view: View, running: Running): Node[] {
       return r;
     });
     paints.push(() => {
-      const on = of[g].filter((n) => isOn(g, n.anchorId)).length;
+      const on = of[g].filter((n) => isOn(g, n)).length;
       all.checked = on === of[g].length;
       all.indeterminate = on > 0 && on < of[g].length;
       count.textContent = `${on} of ${of[g].length}`;
@@ -1003,14 +1000,14 @@ function showOn(ctx: PanelContext, view: View, running: Running): Node[] {
         ),
         ...rows,
       ),
-      () => !!show()[g] || !!show().except?.[g]?.length,
+      () => show()[g] !== undefined || !!show().except?.[g]?.length,
     );
   });
   const blank = view.mark(
     row(
       "Blank pages and plates",
       switchInput(
-        "Running head: Blank pages and plates",
+        `${o.what}: Blank pages and plates`,
         false,
         (on) => save({ ...show(), blank: on }),
       ),

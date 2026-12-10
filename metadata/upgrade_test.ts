@@ -3,6 +3,7 @@ import {
   isNewerSpec,
   SPEC_VERSION,
   upgradeMetadata,
+  upgradeOpenerFolios,
   upgradePageSetup,
 } from "./upgrade.ts";
 
@@ -107,5 +108,27 @@ Deno.test("SPEC_VERSION matches the template and the spec heading", async () => 
   assertEquals(
     spec.match(/^## 3\. .*Specification \(v([\d.]+)\)/m)?.[1],
     SPEC_VERSION,
+  );
+});
+
+Deno.test("upgradeOpenerFolios turns openers.show false into the opener switches", () => {
+  assertEquals(
+    upgradeOpenerFolios({
+      numbering: {
+        pages: { openers: { show: false, position: "bottom-center" } },
+      },
+    }),
+    {
+      numbering: {
+        pages: {
+          openers: { position: "bottom-center" },
+          show: { chapters: false, parts: false },
+        },
+      },
+    },
+  );
+  assertEquals(
+    upgradeOpenerFolios({ numbering: { pages: { openers: { show: true } } } }),
+    { numbering: { pages: {} } },
   );
 });

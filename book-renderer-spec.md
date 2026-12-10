@@ -1557,8 +1557,23 @@ them there.
   count (no restart). Every page counts, including display pages, plates and
   blank padding pages, but display pages (half-title, title page, copyright,
   dedication, epigraph, colophon, plates) and blank pages print no folio.
-  Chapter and part openers keep theirs unless `openers` says otherwise. TOC and
-  `{ref}` numbers are the page's number regardless of whether its folio prints.
+  Chapter and part openers keep theirs. `show` on pages changes any of this. TOC
+  and `{ref}` numbers are the page's number regardless of whether its folio
+  prints.
+- `show` on pages (an object, not a zone's boolean `show`) switches the folio
+  section by section, in the shape of `running.show` (§4.8): `chapters`,
+  `parts`, `front`, `back`, `blank` and `except`. Unlike a head's, an unset
+  group is Chicago's: chapter and part openers on, a matter section on unless it
+  is display matter, blanks and plates off. `true` or `false` sets every section
+  of the group, and an id under `except` is set the other way from whatever its
+  group's state is, so `{ "except": { "front": ["matter-title-page"] } }`
+  numbers the title page and `{ "chapters": false }` drops every chapter
+  opener's folio. A page holding the start of a chapter and a part prints its
+  folio only when both are on; a page of a matter section's notes follows that
+  section. A zone whose numerals are hidden prints none whatever `show` says.
+  Edited under "Show on" in the Page numbers part (§7.5). A theme leaves `show`
+  as it is (§4.13). The retired `openers.show: false` loads as
+  `{ "chapters": false, "parts": false }`.
 - `css` on pages styles the folio's margin box (CSS properties, font aliases
   resolved like §4.5). `pages.css` applies to every zone; a zone's own `css`
   overrides it property by property. Margin boxes are not descendants of the
@@ -1571,17 +1586,15 @@ them there.
   `"bottom-outside"`, `"top-center"` or `"top-outside"`. Outside is the
   fore-edge: `bottom-right`/`top-right` on recto (`:right`), `-left` on verso
   (`:left`). It applies to every zone.
-- `openers` on pages is the one override of the folio drop rules: a page holding
-  the start of a chapter or part (titled or not, in any zone, at the top of the
-  page or run on below the last chapter's end) carries no running head unless
-  `running.show` says so (§4.8), and its folio is kept, omitted, or set at the
-  foot of the page (a _drop folio_). `show: false` omits it; `position` (a folio
-  position, as above) moves it, so a book with `"position": "top-outside"` and
-  `"openers": { "position": "bottom-center" }` numbers its openers at the foot.
-  Unset, or set to the book's own position, an opener's folio sits where every
-  other page's does. The opener's number still counts, so its TOC entry and
-  `{ref}`s are unaffected. Edited in the Page numbers part of the Styles panel
-  (§7.4).
+- `openers` on pages moves the folio of a page holding the start of a chapter or
+  part (titled or not, in any zone, at the top of the page or run on below the
+  last chapter's end) to the foot of the page (a _drop folio_), or anywhere
+  else: `position` (a folio position, as above) moves it, so a book with
+  `"position": "top-outside"` and `"openers": { "position": "bottom-center" }`
+  numbers its openers at the foot. Unset, or set to the book's own position, an
+  opener's folio sits where every other page's does. The opener's number still
+  counts, so its TOC entry and `{ref}`s are unaffected. Edited in the Page
+  numbers part of the Styles panel (§7.4).
 - `gap` on pages (default `5mm`) is the clear space between the text block and
   the folio, whatever the folio's size: to the top of its figures (cap height)
   below the text block, to its baseline above it. The folio belongs to the text
@@ -1602,14 +1615,17 @@ them there.
   `@bottom-center` nested inside `@page :left`/`:right` is unreliable across
   versions). An outside folio gets a `front:right { @bottom-right }` and
   `front:left { @bottom-left }` pair per zone (top boxes for `top-outside`). A
-  zone with `show: false` or style `"none"` gets no rule. An `openers` position
-  that differs from the book's gets the same rules again at its own boxes
-  reading `var(--folio-opener)`: the handler fills `--folio-opener` and blanks
-  `--folio` on an opener page, and the reverse on every other page, so no page
-  shows two numbers. `pageNumberingConfig` resolves an opener position equal to
-  the book's to no override, so the CSS and the handler agree. The per-zone
-  `style` and `show`, and `openers`, reach the handler as the build's
-  `pageNumbering`.
+  zone with `show: false` or style `"none"` gets no rule. Display matter and
+  blanks have no zone's named page: when `show` may number one, `@page display`
+  and an unnamed `@page` get the box too, styled by `pages.css` alone, and the
+  display page's blanking of margin boxes leaves the folio's alone. An `openers`
+  position that differs from the book's gets the same rules again at its own
+  boxes reading `var(--folio-opener)`: the handler fills `--folio-opener` and
+  blanks `--folio` on an opener page, and the reverse on every other page, so no
+  page shows two numbers. `pageNumberingConfig` resolves an opener position
+  equal to the book's to no override, so the CSS and the handler agree. The
+  per-zone `style` and `show`, `openers` and `show` on pages reach the handler
+  as the build's `pageNumbering`.
 
 ### 4.8 Section: `running`
 
@@ -1732,13 +1748,14 @@ outranking the unnamed rule, except over a zone's own centred folio box, which
 the same selector would hide. With every switch off, front and back matter keep
 their folios (§4.7) but carry no running head, display matter carries neither,
 and heads are also omitted on chapter and part openers (the folio stays unless
-`numbering.pages.openers` drops or moves it, §4.7) and on blank padding pages
-(which also lose their folio). Whether a page carries its head is the page map's
-`head`: the CSS only makes the boxes, and the page map blanks them through
-`--running-off` and the title variables wherever `head` is false. `page-number`
-entries are folios and follow §4.7 instead. The page map leaves the title
-variables empty outside the body, so a head can't carry the final chapter's
-title into the back matter: there a head is the book's title or a literal.
+`numbering.pages.show` drops it, §4.7) and on blank padding pages (which also
+lose their folio unless switched on). Whether a page carries its head is the
+page map's `head`: the CSS only makes the boxes, and the page map blanks them
+through `--running-off` and the title variables wherever `head` is false.
+`page-number` entries are folios and follow §4.7 instead. The page map leaves
+the title variables empty outside the body, so a head can't carry the final
+chapter's title into the back matter: there a head is the book's title or a
+literal.
 
 ### 4.9 Section: `notes`
 
@@ -2530,6 +2547,11 @@ Includes:
   (half lit, knob midway) when its sections differ; flipping it sets every
   section and clears the exceptions. A last row, Blank pages and plates, has one
   switch. Switching a chapter or part lays nothing out, only renumbers.
+- Which pages print their page number (`numbering.pages.show`, §4.7): "Show on"
+  in the Page numbers part, the same list as the running heads' "Also show on",
+  lit where Chicago prints a folio until a switch says otherwise. Chapter and
+  part openers keep a section of their own for where their number sits (a drop
+  folio, `openers.position`).
 - Note placement: footnotes vs. endnotes (§4.9)
 - Undo for style edits (the toolbar's Undo and Redo, §7.1): in Style and Publish
   they take back the session's style edits one at a time, a theme's Replace

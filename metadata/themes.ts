@@ -94,7 +94,7 @@ export function applyTheme(meta: Metadata, slug: string): Metadata {
     delete p.css;
     delete p.position;
     delete p.gap;
-    delete p.openers?.position; // openers.show is the book's
+    delete p.openers?.position;
     for (const z of [p["front-matter"], p.body, p["back-matter"]]) {
       if (z) delete z.style;
     }
