@@ -192,7 +192,7 @@ function titleOf(children: (ContentNode | Chapter)[]): string | null {
 
 function componentText(
   children: (ContentNode | Chapter)[],
-  name: "title" | "subtitle",
+  name: "title" | "subtitle" | "short-title",
 ): string | null {
   for (const c of children) {
     if (c.kind === "component" && c.name === name) {
@@ -201,6 +201,23 @@ function componentText(
   }
   return null;
 }
+
+/** What heads and contents call a part or chapter (§3.5.9). */
+function nameOf(children: (ContentNode | Chapter)[]): string | null {
+  const title = titleOf(children);
+  return title === null
+    ? null
+    : componentText(children, "short-title") || title;
+}
+
+// An attribute, never an element: it must not touch layout. folios.js reads it.
+function shortTitleAttr(children: (ContentNode | Chapter)[]): string {
+  const short = componentText(children, "short-title");
+  return short ? ` data-short-title="${escapeHtml(short)}"` : "";
+}
+
+const isShortTitle = (n: ContentNode) =>
+  n.kind === "component" && n.name === "short-title";
 
 // ── content rendering ───────────────────────────────────────────────────────
 // A paragraph that opens a block carries no indent: the first in its container
@@ -218,8 +235,8 @@ function renderChildren(
   ctx: NoteCtx,
   opts: RenderOptions,
 ): string {
-  return nodes.map((n, i) =>
-    renderContent(n, ctx, opts, opensBlock(nodes[i - 1]))
+  return nodes.filter((n) => !isShortTitle(n)).map((n, i, shown) =>
+    renderContent(n, ctx, opts, opensBlock(shown[i - 1]))
   ).join("");
 }
 
@@ -235,6 +252,7 @@ function renderContent(
         renderInlines(node.inlines, ctx)
       }</p>`;
     case "component": {
+      if (node.name === "short-title") return "";
       if (node.name === "title") {
         return `<h1 class="title"${dl(node)}>${
           renderInlines(node.inlines, ctx)
@@ -453,7 +471,7 @@ function renderChapter(
       start ? " body-start" : ""
     }" id="${escapeHtml(ch.slug)}" data-number="${
       escapeHtml(chapterNumber(n, opts.numbering?.chapters))
-    }"${dl(ch)}>${
+    }"${shortTitleAttr(ch.children)}${dl(ch)}>${
       n === 1 && opts.bookTitle
         ? `<p class="book-title">${escapeHtml(opts.bookTitle)}</p>`
         : ""
@@ -499,7 +517,7 @@ function renderMatter(
   }${zoneClass(zone)}" id="${id}"${dl(m)}${onePage ? " data-one-page" : ""}>`;
   if (m.type === "toc") {
     const onlyTitles = m.children.every((c) =>
-      c.kind === "component" && c.name === "title"
+      isShortTitle(c) || c.kind === "component" && c.name === "title"
     );
     if (onlyTitles) {
       return renderBlockWithNotes(m.children, opts, (ctx) => {
@@ -566,7 +584,7 @@ export function tocRows(doc: BmlDocument, opts: RenderOptions): TocRow[] {
     rows.push({
       cls: `toc-chapter${inPart ? " in-part" : ""}`,
       href: ch.slug,
-      label: titleOf(ch.children) ?? (number ? "" : ch.slug),
+      label: nameOf(ch.children) ?? (number ? "" : ch.slug),
       number,
       subtitle: componentText(ch.children, "subtitle"),
     });
@@ -588,7 +606,7 @@ export function tocRows(doc: BmlDocument, opts: RenderOptions): TocRow[] {
       rows.push({
         cls: "toc-part",
         href: b.slug,
-        label: titleOf(b.children) ?? (number ? "" : b.slug),
+        label: nameOf(b.children) ?? (number ? "" : b.slug),
         number,
         subtitle: componentText(b.children, "subtitle"),
       });
@@ -624,7 +642,7 @@ function partOpener(
   );
   return `<section class="part${zoneClass(zone)}${
     start ? " body-start" : ""
-  }" id="${escapeHtml(part.slug)}"${dl(part)}>${
+  }" id="${escapeHtml(part.slug)}"${shortTitleAttr(contentKids)}${dl(part)}>${
     numberDiv(partNo, opts.numbering?.parts)
   }${head}`;
 }

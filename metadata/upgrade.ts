@@ -44,7 +44,7 @@ export function upgradeOpenerFolios(meta: Metadata): Metadata {
 }
 
 /** The metadata/BML spec version this build writes and understands (§4.2). */
-export const SPEC_VERSION = "0.6";
+export const SPEC_VERSION = "0.7";
 
 /** Every on-load upgrade, then the `spec` stamp for a file that has none. */
 export function upgradeMetadata(meta: Metadata): Metadata {

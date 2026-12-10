@@ -59,6 +59,14 @@ export const SNIPPETS: Snippet[] = [
     placeholder: "Subheading",
   },
   {
+    label: "short-title",
+    group: "structure",
+    description: "Shorter name for running heads and contents",
+    kind: "block",
+    text: "{short-title}\nShort Title",
+    placeholder: "Short Title",
+  },
+  {
     label: "dropcap",
     group: "block",
     description: "Paragraph opening with a drop cap",

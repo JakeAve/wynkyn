@@ -76,6 +76,7 @@ export interface Paragraph {
 export type ComponentName =
   | "title"
   | "subtitle"
+  | "short-title"
   | "author"
   | "editor"
   | "translator"

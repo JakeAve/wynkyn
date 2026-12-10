@@ -1020,3 +1020,23 @@ Deno.test("per-part chapter numbers restart in each part, in the text and the co
     ["1", "1", "2"],
   );
 });
+
+Deno.test("{short-title} names contents rows and leaves the page alone (§3.5.9)", () => {
+  const book = (short: string) =>
+    `{part: ne}\n{title}\nThe First Book of Nephi\n${short}\nIntro.\n\n{chapter: a}\n{title}\nChapter A\n\nText.`;
+  const doc = parse(book("{short-title}\n1 Nephi\n"));
+  assertEquals(doc.diagnostics, []);
+  assertEquals(tocRows(doc, {}).map((r) => r.label), ["1 Nephi", "Chapter A"]);
+  const html = render(doc);
+  assertStringIncludes(html, 'id="ne" data-short-title="1 Nephi"');
+  // Same markup as without it, the first paragraph's .lead included.
+  assertEquals(
+    html.replace(' data-short-title="1 Nephi"', ""),
+    render(parse(book(""))),
+  );
+  // An empty one, mid-typing, leaves the title in the contents.
+  assertEquals(
+    tocRows(parse(book("{short-title}\n\n")), {})[0]?.label,
+    "The First Book of Nephi",
+  );
+});

@@ -100,7 +100,7 @@ Non-Goals).
 
 ---
 
-## 3. The BML Language Specification (v0.6)
+## 3. The BML Language Specification (v0.7)
 
 ### 3.1 Philosophy
 
@@ -168,8 +168,8 @@ sentinel ends it.
 The Orchard at the End of the Road
 ```
 
-`{title}`, `{subtitle}`, `{author}`, `{dropcap}`, `{attribution}`, and similar
-component sentinels all close this way.
+`{title}`, `{subtitle}`, `{short-title}`, `{author}`, `{dropcap}`,
+`{attribution}`, and similar component sentinels all close this way.
 
 **Structural (nesting close)** — `{matter:}`, `{part:}`, and `{chapter:}`
 organize the document itself rather than marking a single piece of content, so
@@ -517,9 +517,10 @@ dedication, epigraph, and the contents itself), every part and chapter with its
 number when `numbering` shows one and its `{subtitle}` if present, level-1
 headings that carry a slug when metadata `toc.headings` is `true` (§4.11), and
 back matter that has a `{title}` (except the colophon, §3.7). An untitled
-chapter lists as its number alone, or its slug if numbers are off. Page numbers
-come from the page map (§4.7); front- and back-matter rows use their zone's
-page-number style (§4.7), so a preface shows `v`.
+chapter lists as its number alone, or its slug if numbers are off. A part or
+chapter with a `{short-title}` (§3.5.9) is listed by it. Page numbers come from
+the page map (§4.7); front- and back-matter rows use their zone's page-number
+style (§4.7), so a preface shows `v`.
 
 Any prose inside the block replaces the generated list and is rendered verbatim
 — the manual fallback for one-off layouts.
@@ -734,6 +735,36 @@ to count them all.
 {attribution}
 — from Anna's notebook
 ```
+
+#### 3.5.9 Short Titles
+
+A part or chapter may carry a `{short-title}`: the conventional name used where
+the full one is too long, such as "1 Nephi" for "The First Book of Nephi" or
+"Genesis" for "The First Book of Moses, Called Genesis". Like `{title}`, it
+takes one paragraph, read as plain text. It may stand anywhere directly in the
+part or chapter, not inside another block; the first one counts.
+
+```
+{part: 1-nephi}
+{title}
+The First Book of Nephi
+{subtitle}
+His Reign and Ministry
+{short-title}
+1 Nephi
+```
+
+It prints nothing where it stands and has no effect on layout: the opener sets
+exactly as it would without it. It replaces `{title}` in:
+
+- running heads: `chapter-title`, `part-title` and the `{part}` token (§4.8);
+- the generated table of contents (§3.4.6), the e-book's navigation and the text
+  of an e-book `{ref}` (§7.8). A listed `{subtitle}` still follows it.
+
+Everywhere else, `{title}` is used. A block without a `{short-title}` behaves as
+if its short title were its title. A `{short-title}` in a block with no
+`{title}`, or in a `{matter:}` block, is ignored (it still prints nothing), and
+`bml check` reports it.
 
 ### 3.6 Special Blocks
 
@@ -1004,10 +1035,11 @@ As discussed in {ref: thaw}, the season had already turned.
 
 **Title Tags**
 
-| Tag          | Description                                              |
-| ------------ | -------------------------------------------------------- |
-| `{title}`    | Title of the enclosing matter block, part, or chapter    |
-| `{subtitle}` | Subtitle of the enclosing matter block, part, or chapter |
+| Tag             | Description                                                          |
+| --------------- | -------------------------------------------------------------------- |
+| `{title}`       | Title of the enclosing matter block, part, or chapter                |
+| `{subtitle}`    | Subtitle of the enclosing matter block, part, or chapter             |
+| `{short-title}` | Name of the enclosing part or chapter in heads and contents (§3.5.9) |
 
 **Title Page Component Tags**
 
@@ -1155,7 +1187,7 @@ books/
 
 ```json
 {
-  "spec": "0.6",
+  "spec": "0.7",
   "name": "Standard",
   "language": "en",
   "page": { ... },
@@ -1661,14 +1693,14 @@ A template is text with tokens in braces (`\{`, `\}` and `\\` escape): `{range}`
 the first and last chapter on the page joined by an en dash, collapsing to one
 number when they are the same chapter (then `range-label` prints, otherwise
 `range-label-many` if set); `{first}` and `{last}` either end alone; `{part}`
-the page's part title; `{book}` the book's title. Chapter numbers are set in the
-chapter numbering style without its prefix or suffix; a book whose chapter
-numbers are hidden (style `none` or `show: false`) prints them arabic. Each
-range entry reads its own variable, `--chapter-head-odd-<i>` or
-`--chapter-head-even-<i>` by side and its index in that side's array, rather
-than one `--chapter-head`, since the odd and even entries can hold different
-templates; the page map writes the filled template there, through
-`--running-off` like the other heads.
+the short title of the page's part, else its title (§3.5.9); `{book}` the book's
+title. Chapter numbers are set in the chapter numbering style without its prefix
+or suffix; a book whose chapter numbers are hidden (style `none` or
+`show: false`) prints them arabic. Each range entry reads its own variable,
+`--chapter-head-odd-<i>` or `--chapter-head-even-<i>` by side and its index in
+that side's array, rather than one `--chapter-head`, since the odd and even
+entries can hold different templates; the page map writes the filled template
+there, through `--running-off` like the other heads.
 
 All other properties in an entry are CSS and apply to that margin box.
 `font-family` accepts a font alias and is resolved like §4.5. A margin box is
@@ -1716,17 +1748,18 @@ win. Side boxes (`left-*`, `right-*`) are not anchored.
 ```
 
 Implemented from the page map (§4.7): after layout, `renderer/folios.js` records
-each body page's chapter and part title (the first on the page, else carried
-over from the previous page) and writes them to the page as `--chapter-title`
-and `--part-title`. `chapter-title`, `part-title` and `page-number` read
-`var(--chapter-title)`, `var(--part-title)` and `var(--folio)` in the margin
-box; `book-title` reads `var(--running-off, var(--book-title))` and a literal
-string `var(--running-off, "<string>")`, and the page map sets
-`--running-off: ""` on every page that carries no running head. The book's title
-is set as `--book-title` on the document's root, outside the book's CSS, so a
-new title lays out again only the pages that print it in their text. Paged.js
-does the fragmentation for both preview and export (§5.4, §6), so no
-native-Chrome fallback is needed.
+each body page's chapter and part name (the short title where there is one,
+§3.5.9; the first on the page, else carried over from the previous page) and
+writes them to the page as `--chapter-title` and `--part-title`.
+`chapter-title`, `part-title` and `page-number` read `var(--chapter-title)`,
+`var(--part-title)` and `var(--folio)` in the margin box; `book-title` reads
+`var(--running-off, var(--book-title))` and a literal string
+`var(--running-off, "<string>")`, and the page map sets `--running-off: ""` on
+every page that carries no running head. The book's title is set as
+`--book-title` on the document's root, outside the book's CSS, so a new title
+lays out again only the pages that print it in their text. Paged.js does the
+fragmentation for both preview and export (§5.4, §6), so no native-Chrome
+fallback is needed.
 
 A top or bottom row holding a centre box and a side box (a centred head beside
 an outside folio) is laid out by `renderer/base.css`, not by Paged.js's text
@@ -2303,8 +2336,9 @@ CodeMirror 6 over plain BML text.
   other sentinel line (`{title}`, `{author}`, `{heading}`, `{break}`,
   `{illustration}`) is small and muted; `{em}` tags dim while their text is
   italic. The line after `{title}`, `{heading}` or `{subheading}` is bold, after
-  `{subtitle}` italic. A `%%` line of only box-drawing characters draws as a
-  hairline rule, and a `%%` label between two rules as small caps.
+  `{subtitle}` or `{short-title}` italic. A `%%` line of only box-drawing
+  characters draws as a hairline rule, and a `%%` label between two rules as
+  small caps.
 - The selection is a green-grey tint, distinct from the quieter active line.
 - The text view (in the write pane's header, §7.1) is a per-reader preference in
   localStorage, not part of the book. Two views of the same file, switched by
@@ -2314,32 +2348,33 @@ CodeMirror 6 over plain BML text.
   writing in the chosen face and draws the markup instead of showing it: each
   sentinel is a red small-caps rubric in the left margin (a structural one with
   its slug beneath and a hairline across the text), the line after `{title}` or
-  `{heading}` is large, after `{subtitle}` italic, `{em}` text italic, quotes
-  and poems indented, `{break}` a ⁂, and `%%` notes a ☞ in the right margin that
-  reads on hover. Inline tags (`{em}`, `{footnote}`, `{ref}`) get rubrics too,
-  `Em`, `Footnote`, `Ref`, once per line beneath its own. The sentinel lines,
-  `%%` lines and `{em}` tags fold away; a click on a rubric, ⁂, ☞ or image shows
-  that paragraph's markup in place, in monospace and editable, until the cursor
-  leaves it. Moving or selecting into text never shows them, though a sentinel
-  or `%%` line shows while the cursor is on it; a key that would change folded
-  markup shows its paragraph instead. An `{illustration}` whose file is in
-  `images/` draws its image (at most 12rem tall) above its line, its caption in
-  italics beneath, and stays drawn while its markup shows. Plates, drop-cap
-  images, illustrations whose file is missing, and footnote and ref tags stay as
-  markup. This replaces Hide markup. The **Aa** menu holds the face (Alegreya,
-  Alegreya Sans, or the book's body face), the size (12–24px, default 17), dim
-  (Off, Paragraph, Sentence) and page turns (on). Dim, in either view, fades all
-  the text but the cursor's paragraph, or but its sentence (one ends at `.`, `?`
-  or `!`, with any closing quotes, before a space or the line's end); the
-  margins stay. Page turns put a short rule and the page's printed folio (its
-  number in the finished book, "vii" or "12") in the right margin beside the
-  block each printed page begins in, from the last layout; a paragraph edited
-  since hides its turn until the next layout lands. The text holds a reading
-  measure of about 70 characters (36em), centred in the pane while the pages are
-  hidden or the writing expanded. Expanded, the writing grows by 19/17 and the
-  measure with it, and Prose's margins widen so notes are written out beside
-  their line (which grows to hold them), page turns read "p. 12" and slugs show
-  in full on up to two lines.
+  `{heading}` is large, after `{subtitle}` or `{short-title}` italic, `{em}`
+  text italic, quotes and poems indented, `{break}` a ⁂, and `%%` notes a ☞ in
+  the right margin that reads on hover. Inline tags (`{em}`, `{footnote}`,
+  `{ref}`) get rubrics too, `Em`, `Footnote`, `Ref`, once per line beneath its
+  own. The sentinel lines, `%%` lines and `{em}` tags fold away; a click on a
+  rubric, ⁂, ☞ or image shows that paragraph's markup in place, in monospace and
+  editable, until the cursor leaves it. Moving or selecting into text never
+  shows them, though a sentinel or `%%` line shows while the cursor is on it; a
+  key that would change folded markup shows its paragraph instead. An
+  `{illustration}` whose file is in `images/` draws its image (at most 12rem
+  tall) above its line, its caption in italics beneath, and stays drawn while
+  its markup shows. Plates, drop-cap images, illustrations whose file is
+  missing, and footnote and ref tags stay as markup. This replaces Hide markup.
+  The **Aa** menu holds the face (Alegreya, Alegreya Sans, or the book's body
+  face), the size (12–24px, default 17), dim (Off, Paragraph, Sentence) and page
+  turns (on). Dim, in either view, fades all the text but the cursor's
+  paragraph, or but its sentence (one ends at `.`, `?` or `!`, with any closing
+  quotes, before a space or the line's end); the margins stay. Page turns put a
+  short rule and the page's printed folio (its number in the finished book,
+  "vii" or "12") in the right margin beside the block each printed page begins
+  in, from the last layout; a paragraph edited since hides its turn until the
+  next layout lands. The text holds a reading measure of about 70 characters
+  (36em), centred in the pane while the pages are hidden or the writing
+  expanded. Expanded, the writing grows by 19/17 and the measure with it, and
+  Prose's margins widen so notes are written out beside their line (which grows
+  to hold them), page turns read "p. 12" and slugs show in full on up to two
+  lines.
 - The preview follows the cursor: the rendered block the cursor's line is part
   of (the nearest `data-line` at or above it) is outlined and scrolled into
   view, so the writer sees where they are on the page. The footer is split by
@@ -2916,9 +2951,9 @@ reader's menu only.
 **Notes and refs.** Each `{footnote}` anchor is an `epub:type="noteref"` and its
 note an `epub:type="footnote"`, so readers that support it pop the note up. A
 `{ref}` has no page number to resolve to: it renders as a link whose text is the
-target's contents label (its title, else its number, else its slug). Prose
-written around a page number ("on page {ref: x}") should use edition spans
-(§3.2.9) to word the e-book differently.
+target's contents label (its short title or title, else its number, else its
+slug). Prose written around a page number ("on page {ref: x}") should use
+edition spans (§3.2.9) to word the e-book differently.
 
 **Metadata.** Title from the title page, author from its `{author}`, and the
 `ebook` section (§4.12) for identifier, language and cover.
