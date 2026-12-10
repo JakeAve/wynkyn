@@ -8,10 +8,10 @@
  * @typedef {import("../metadata/types.ts").NumberingStyle} NumberingStyle
  * @typedef {"front" | "body" | "back"} Zone
  * @typedef {{ style: NumberingStyle; show: boolean }} ZoneNumbering
- * @typedef {{ show: boolean; position: string | null }} OpenerNumbering `show: false` drops an opener's folio; `position` moves it to the --folio-opener box
+ * @typedef {{ position: string | null }} OpenerNumbering `position` moves an opener's folio to the --folio-opener box
  * @typedef {import("../metadata/css-generator.ts").HeadSwitches} HeadSwitches
  * @typedef {import("../metadata/css-generator.ts").RangeHead} RangeHead
- * @typedef {{ front: ZoneNumbering; body: ZoneNumbering; back: ZoneNumbering; openers?: OpenerNumbering; heads?: HeadSwitches; ranges?: RangeHead[] }} PageNumberingConfig
+ * @typedef {{ front: ZoneNumbering; body: ZoneNumbering; back: ZoneNumbering; openers?: OpenerNumbering; folios?: HeadSwitches; heads?: HeadSwitches; ranges?: RangeHead[] }} PageNumberingConfig
  * @typedef {{ zone: Zone | null; display: boolean; blank: boolean; empty: boolean; chapterStarts: string[]; partStarts: string[]; matter: string[]; chapterTitles: string[]; partTitles: string[]; chapterNumbers: string[]; anchors: string[] }} PageFacts
  * `chapterStarts`, `partStarts`: the ids of the chapters and parts that start
  * on the page; `matter`, of the matter sections on it, started or continued.
@@ -22,7 +22,8 @@
  * a blank); `refText` is the page's number regardless, for TOC rows and
  * `{ref}`. `opener`: a chapter or part starts on it. `head`: the page carries
  * a running head — a body page that starts nothing, or one whose every
- * section `heads` switches on (§4.8). `chapterFirst`, `chapterLast`: the
+ * section `heads` switches on (§4.8); `folios` decides the folio the same way
+ * (§4.7). `chapterFirst`, `chapterLast`: the
  * chapter numbers a range head prints, "" where no chapter title would print.
  * @typedef {{ index: number; zone: Zone; display: boolean; blank: boolean; empty: boolean; opener: boolean; head: boolean; folio: number; folioText: string; refText: string; chapterTitle: string; partTitle: string; chapterFirst: string; chapterLast: string; anchors: string[] }} PageEntry
  * Seed and PageProblem are defined in ./page-map-types.ts; restated here for
@@ -184,18 +185,36 @@
   // Running titles carry over through display pages, which show none, so the
   // carried value can't be read back off the previous entry; so does the
   // matter section, for a page of its notes alone.
-  /** @type {WeakMap<PageEntry, { chapter: string; part: string; matter: string[]; number: string }>} */
+  /** @type {WeakMap<PageEntry, { chapter: string; part: string; matter: string[]; number: string; display: Set<string> }>} */
   const carried = new WeakMap();
 
   /**
-   * Section `id` of `group` shows its head: the group's switch, unless the id
-   * is an exception to it.
+   * The page's sections all switch this furniture on: a body page that starts
+   * nothing always does. A section is its group's switch, or `dflt` while that
+   * is unset, flipped when its id is an exception. A plate has no section of
+   * its own: it goes with the blanks.
    * @param {HeadSwitches | undefined} on
-   * @param {import("../metadata/types.ts").HeadGroup} group
-   * @param {string} id
+   * @param {PageFacts} facts
+   * @param {Zone} zone
+   * @param {string[]} matter the page's matter sections, carried to its notes
+   * @param {(group: import("../metadata/types.ts").HeadGroup, id: string) => boolean} dflt
    */
-  const headOn = (on, group, id) =>
-    !!on?.[group] !== !!on?.except[group].includes(id);
+  function switchedOn(on, facts, zone, matter, dflt) {
+    /** @param {import("../metadata/types.ts").HeadGroup} g @param {string} id */
+    const one = (g, id) =>
+      (on?.[g] ?? dflt(g, id)) !== !!on?.except[g].includes(id);
+    if (facts.blank || (facts.display && !facts.matter.length)) {
+      return !!on?.blank;
+    }
+    if (zone === "body") {
+      return facts.chapterStarts.every((id) => one("chapters", id)) &&
+        facts.partStarts.every((id) => one("parts", id));
+    }
+    const g = zone === "front" ? "front" : "back";
+    return matter.length
+      ? matter.every((id) => one(g, id))
+      : on?.[g] ?? dflt(g, "");
+  }
 
   /**
    * A page with no zone of its own (plate, padding blank) inherits the
@@ -218,8 +237,9 @@
         part: prev.partTitle,
         matter: [],
         number: prev.chapterLast,
+        display: new Set(),
       }
-      : { chapter: "", part: "", matter: [], number: "" };
+      : { chapter: "", part: "", matter: [], number: "", display: new Set() };
     const titles = {
       chapter: facts.chapterTitles[0] ?? before.chapter,
       part: facts.partTitles[0] ?? before.part,
@@ -229,19 +249,27 @@
         ? before.matter.slice(-1)
         : [],
       number: facts.chapterNumbers.at(-1) ?? before.number,
+      // Matter sections set on display pages so far: their notes follow them.
+      display: facts.display && facts.matter.length
+        ? new Set([...before.display, ...facts.matter])
+        : before.display,
     };
-    const group = zone === "front" ? "front" : "back";
-    const on = numbering.heads;
     const opener = facts.chapterStarts.length + facts.partStarts.length > 0;
-    // A plate has no section of its own: it goes with the blanks.
-    const head = facts.blank || (facts.display && !facts.matter.length)
-      ? !!on?.blank
-      : zone === "body"
-      ? facts.chapterStarts.every((id) => headOn(on, "chapters", id)) &&
-        facts.partStarts.every((id) => headOn(on, "parts", id))
-      : titles.matter.length
-      ? titles.matter.every((id) => headOn(on, group, id))
-      : !!on?.[group];
+    const head = switchedOn(
+      numbering.heads,
+      facts,
+      zone,
+      titles.matter,
+      () => false,
+    );
+    // Unset, a folio is Chicago's: on everywhere but display matter (§4.7).
+    const folioOn = switchedOn(
+      numbering.folios,
+      facts,
+      zone,
+      titles.matter,
+      (g, id) => g === "chapters" || g === "parts" || !titles.display.has(id),
+    );
     // Outside the body a head is the book's title or a literal: no chapter
     // title carries into the back matter.
     const titled = head && zone === "body";
@@ -254,10 +282,7 @@
       opener,
       head,
       folio,
-      folioText: show && !facts.display && !facts.blank &&
-          !(opener && numbering.openers?.show === false)
-        ? formatFolio(folio, style)
-        : "",
+      folioText: show && folioOn ? formatFolio(folio, style) : "",
       refText: formatFolio(folio, style === "none" ? "arabic" : style),
       chapterTitle: titled ? titles.chapter : "",
       partTitle: titled ? titles.part : "",

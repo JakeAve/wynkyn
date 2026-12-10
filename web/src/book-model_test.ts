@@ -12,7 +12,7 @@ const numbering: PageNumberingConfig = {
   front: { style: "roman-lower", show: true },
   body: { style: "arabic", show: true },
   back: { style: "arabic", show: true },
-  openers: { show: true, position: null },
+  openers: { position: null },
 };
 
 const facts = (p: Partial<PageFacts> = {}): PageFacts => ({

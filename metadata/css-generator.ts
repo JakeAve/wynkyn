@@ -1,6 +1,11 @@
 // metadata/css-generator.ts — Metadata → CSS strings (spec §5.2). Pure, no I/O.
 import type { CssProps, ElementStyle, Metadata } from "./types.ts";
-import type { FolioPosition, HeadGroup, NumberingStyle } from "./types.ts";
+import type {
+  FolioPosition,
+  HeadGroup,
+  HeadShow,
+  NumberingStyle,
+} from "./types.ts";
 import { CLASS_NAME_RE, MATTER_TYPES } from "../parser/types.ts";
 import { parseTemplate, type TemplatePart } from "./template.ts";
 
@@ -223,7 +228,9 @@ export interface PageNumberingConfig {
   // Chapter and part openers: `position` is null when their folio sits in
   // the same box as every other page's, so the page map and the CSS agree on
   // when the number moves to the --folio-opener box.
-  openers: { show: boolean; position: FolioPosition | null };
+  openers: { position: FolioPosition | null };
+  // `numbering.pages.show` (§4.7); unset groups stay unset, as Chicago.
+  folios?: HeadSwitches;
   // `running.show` (§4.8): which pages that drop a head keep it.
   heads?: HeadSwitches;
   ranges?: RangeHead[];
@@ -250,7 +257,8 @@ const RUNNING_KEYS = new Set([
   "range-custom",
 ]);
 
-export interface HeadSwitches extends Record<HeadGroup, boolean> {
+// An unset group takes the furniture's own default (renderer/folios.js).
+export interface HeadSwitches extends Partial<Record<HeadGroup, boolean>> {
   blank: boolean; // blank pages and plates
   except: Record<HeadGroup, string[]>;
 }
@@ -262,23 +270,33 @@ const HEAD_GROUPS: readonly HeadGroup[] = [
   "back",
 ];
 
-export function headSwitches(metadata: Metadata): HeadSwitches {
-  const s = metadata.running?.show;
-  const pick = <T>(f: (g: HeadGroup) => T) =>
-    Object.fromEntries(HEAD_GROUPS.map((g) => [g, f(g)])) as Record<
-      HeadGroup,
-      T
-    >;
+const pick = <T>(f: (g: HeadGroup) => T) =>
+  Object.fromEntries(HEAD_GROUPS.map((g) => [g, f(g)])) as Record<
+    HeadGroup,
+    T
+  >;
+
+function switches(s: HeadShow | undefined): HeadSwitches {
   return {
     blank: s?.blank === true,
-    ...pick((g) => s?.[g] === true),
+    ...Object.fromEntries(
+      HEAD_GROUPS.flatMap((g) =>
+        typeof s?.[g] === "boolean" ? [[g, s[g]]] : []
+      ),
+    ),
     except: pick((g) => s?.except?.[g] ?? []),
   };
 }
 
+export const headSwitches = (metadata: Metadata): HeadSwitches =>
+  switches(metadata.running?.show);
+
+export const folioSwitches = (metadata: Metadata): HeadSwitches =>
+  switches(metadata.numbering?.pages?.show);
+
 // Some page of the group may carry a head: its switch, or an exception to it.
 const mayShow = (h: HeadSwitches, g: HeadGroup) =>
-  h[g] || h.except[g].length > 0;
+  !!h[g] || h.except[g].length > 0;
 
 // Page zone (named page, page map) → its key under numbering.pages.
 const ZONE_KEYS: ReadonlyArray<
@@ -296,8 +314,8 @@ export function pageNumberingConfig(metadata: Metadata): PageNumberingConfig {
   const openerAt = pages?.openers?.position;
   return {
     ...zones,
+    folios: folioSwitches(metadata),
     openers: {
-      show: pages?.openers?.show ?? true,
       position: openerAt && folioAreas(openerAt)[0]![1] !== at
         ? openerAt
         : null,
@@ -387,6 +405,14 @@ interface MarginBox {
   decls: Array<[prop: string, value: string]>;
 }
 
+function folioPages(metadata: Metadata): Array<"display" | ""> {
+  const f = folioSwitches(metadata);
+  return [
+    ...mayShow(f, "front") || mayShow(f, "back") ? ["display" as const] : [],
+    ...f.blank ? ["" as const] : [],
+  ];
+}
+
 function furniture(metadata: Metadata): MarginBox[] {
   const out: MarginBox[] = [];
 
@@ -426,6 +452,23 @@ function furniture(metadata: Metadata): MarginBox[] {
         }
         out.push({ page: name, side, area, decls });
       }
+    }
+  }
+
+  // Display matter and blanks are no zone's named page; a switch that may
+  // number one gives them the box too, styled by `pages.css` alone.
+  for (const page of folioPages(metadata)) {
+    for (const [side, area] of folioAt) {
+      const decls: MarginBox["decls"] = [["content", "var(--folio)"]];
+      for (
+        const [k, v] of Object.entries({
+          ...anchorToTextBlock(area, pages?.gap ?? DEFAULT_FOLIO_GAP),
+          ...pages?.css,
+        })
+      ) {
+        if (safeProp(k, v)) decls.push([k, resolve(k, v, metadata)]);
+      }
+      out.push({ page, side, area, decls });
     }
   }
 
@@ -561,7 +604,7 @@ export function generatePagedCSS(metadata: Metadata): string {
   // "display" (base.css) and carries no running head or folio: blank every
   // margin box the running/page-number rules above populate.
   const usedAreas = new Set<string>([
-    ...folioAt,
+    ...folioPages(metadata).includes("display") ? [] : folioAt,
     ...(numbering.openers.position
       ? folioAreas(numbering.openers.position)
       : []),

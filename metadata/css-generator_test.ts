@@ -201,19 +201,17 @@ Deno.test("page numbering per zone with style mapping (§4.7)", () => {
 
 const NO_HEADS = {
   blank: false,
-  chapters: false,
-  parts: false,
-  front: false,
-  back: false,
   except: { chapters: [], parts: [], front: [], back: [] },
 };
+const NO_FOLIOS = NO_HEADS;
 
 Deno.test("pageNumberingConfig: per-zone style and show, defaulting to arabic/shown (§4.7)", () => {
   assertEquals(pageNumberingConfig({}), {
     front: { style: "arabic", show: true },
     body: { style: "arabic", show: true },
     back: { style: "arabic", show: true },
-    openers: { show: true, position: null },
+    openers: { position: null },
+    folios: NO_FOLIOS,
     heads: NO_HEADS,
     ranges: [],
   });
@@ -231,7 +229,8 @@ Deno.test("pageNumberingConfig: per-zone style and show, defaulting to arabic/sh
       front: { style: "roman-lower", show: true },
       body: { style: "arabic", show: false },
       back: { style: "none", show: true },
-      openers: { show: true, position: null },
+      openers: { position: null },
+      folios: NO_FOLIOS,
       heads: NO_HEADS,
       ranges: [],
     },
@@ -386,6 +385,31 @@ Deno.test("running content vocabulary: page-number, none, literal (§4.8)", () =
   assertStringIncludes(css, 'content: var(--running-off, "· 1943 ·");');
 });
 
+Deno.test("folio switches: display matter and blanks get the folio box only when a switch may number one (§4.7)", () => {
+  const plain = generatePagedCSS({});
+  assertStringIncludes(
+    plain,
+    "@page display {\n  @bottom-center {\n    content: none;",
+  );
+  assert(!plain.includes("@page  {"));
+  const on = generatePagedCSS({
+    numbering: {
+      pages: { show: { blank: true, except: { front: ["matter-title"] } } },
+    },
+  });
+  assertStringIncludes(
+    on,
+    "@page display {\n  @bottom-center {\n    content: var(--folio);",
+  );
+  assertStringIncludes(
+    on,
+    "@page  {\n  @bottom-center {\n    content: var(--folio);",
+  );
+  assert(
+    !on.includes("@page display {\n  @bottom-center {\n    content: none;"),
+  );
+});
+
 Deno.test("opener folios: a drop folio gets its own box, the same box gets none (§4.7)", () => {
   const dropped = generatePagedCSS({
     numbering: {
@@ -409,10 +433,10 @@ Deno.test("opener folios: a drop folio gets its own box, the same box gets none 
   // The opener position equal to the main one is no override at all.
   const same = pageNumberingConfig({
     numbering: {
-      pages: { openers: { position: "bottom-center", show: false } },
+      pages: { openers: { position: "bottom-center" } },
     },
   });
-  assertEquals(same.openers, { show: false, position: null });
+  assertEquals(same.openers, { position: null });
   assert(
     !generatePagedCSS({
       numbering: { pages: { openers: { position: "bottom-center" } } },

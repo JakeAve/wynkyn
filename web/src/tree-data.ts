@@ -10,6 +10,7 @@ import type {
   Part,
 } from "../../parser/types.ts";
 import { matterIds } from "../../renderer/render.ts";
+import { matterType } from "../../parser/types.ts";
 
 export interface TreeNode {
   label: string;
@@ -18,6 +19,7 @@ export interface TreeNode {
   kind: "matter" | "part" | "chapter";
   group: "front" | "body" | "back"; // the Write nav's heading
   children: TreeNode[];
+  display?: true; // display matter: no folio unless switched on (§4.7)
 }
 
 export function buildTree(doc: BmlDocument): TreeNode[] {
@@ -74,6 +76,7 @@ function matterNode(
     kind: "matter",
     group,
     children: [],
+    ...matterType(m.type).display ? { display: true as const } : {},
   };
 }
 
