@@ -2503,6 +2503,22 @@ Includes:
   spacing.
 - Chapter/part numbering style, prefix/suffix, show/hide
 - Running header/footer entries per margin box, odd/even
+- A running head's Content (Left pages, Right pages) offers Chapter range (§4.8)
+  when chapters run on (`elements.chapter["break-before"]: "auto"`) or the side
+  already prints one; choosing it turns `running.show.chapters` on, as a page of
+  several chapters always holds a chapter start. Under it a Label select: None
+  (`{range}`, the key unset), Part title (`{part} {range}`, disabled with "this
+  book has no parts" when it has none), Book title (`{book}
+  {range}`) or
+  Custom text…, which shows a token field (`design-language.md` §6.15) starting
+  at `Chapter {range}`, with Range, First, Last, Part title and Book title chips
+  whose examples follow the chapter numbering style, and a switch, "Different
+  wording when a page holds several chapters", that adds a second field
+  (`range-label-many`, seeded with "Chapter" made "Chapters"; off deletes the
+  key but the panel keeps the text for the session). A preset moves the custom
+  template to `range-custom` and Custom brings it back. A hint gives the range
+  it prints and links to the Chapter openers switch. Chapter title on a book
+  whose chapters have no titles warns that the head is empty.
 - Which pages also carry the running head (`running.show`, §4.8): "Also show on"
   lists the book's sections in groups, Chapter openers, Part openers, Front
   matter and Back matter (a group only when the book has one), each folded under

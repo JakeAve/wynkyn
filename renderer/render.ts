@@ -415,7 +415,7 @@ function numberText(
 }
 
 // For a chapter-range head (§4.8): bare, and arabic when numbers are hidden.
-function chapterNumber(n: number, cfg: StructureNumbering | undefined) {
+export function chapterNumber(n: number, cfg: StructureNumbering | undefined) {
   const style = cfg?.show === false || cfg?.style === "none"
     ? "arabic"
     : cfg?.style ?? "arabic";

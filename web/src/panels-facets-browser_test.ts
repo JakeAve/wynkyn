@@ -221,5 +221,82 @@ appTest({
     );
     await laidOut(page, n);
     assertEquals(await laid(), laidHeads);
+
+    // A chapter range: offered once chapters run on, it turns opener heads
+    // on, and its wording reaches each page's range head.
+    const meta = JSON.parse((await b.read("metadata.json"))!);
+    meta.elements.chapter = {
+      ...meta.elements.chapter,
+      "break-before": "auto",
+    };
+    delete meta.running.show;
+    await b.write("metadata.json", JSON.stringify(meta));
+    const left = page.getByLabel("Left page running head");
+    await eventually(async () => {
+      await page.locator("#style-nav .ni", { hasText: "Page numbers" }).click();
+      await page.locator("#style-nav .ni", { hasText: "Running heads" })
+        .click();
+      assertEquals(
+        await left.locator("option", { hasText: "Chapter range" }).count(),
+        1,
+      );
+    });
+    await left.selectOption("chapter-range");
+    const running = async () =>
+      JSON.parse((await b.read("metadata.json"))!)
+        .running;
+    await eventually(async () =>
+      assertEquals((await running()).show, { chapters: true })
+    );
+    // Each page's range head, by how many chapters it holds.
+    const heads = () =>
+      page.evaluate(() => {
+        const out = { one: [] as string[], many: [] as string[] };
+        for (
+          const p of document.querySelectorAll<HTMLElement>(
+            "#preview > :not(.preview-stage) .pagedjs_page",
+          )
+        ) {
+          const v = p.style.getPropertyValue("--chapter-head-even-0");
+          if (v && v !== '""') out[v.includes("–") ? "many" : "one"].push(v);
+        }
+        return out;
+      });
+    await page.getByLabel("Left page range label").selectOption("__custom");
+    await eventually(async () =>
+      assertEquals((await heads()).one[0]?.startsWith('"Chapter "'), true)
+    );
+    const texts = page.getByRole("textbox", { name: "Text", exact: true });
+    const boxes = await texts.count();
+    await page.getByRole("button", { name: "Text", exact: true }).click();
+    assertEquals(await texts.count(), boxes + 1);
+    await page.getByRole("button", { name: "Remove text" }).last().click();
+    assertEquals(await texts.count(), boxes);
+    let prev = await heads();
+    await page.getByRole("button", { name: "First", exact: true }).click();
+    await eventually(async () => {
+      const now = await heads();
+      assertEquals(now.one.length, prev.one.length);
+      assertNotEquals(now.one, prev.one);
+      assertNotEquals(now.many.length, 0);
+    });
+    prev = await heads();
+    await page.getByRole("switch", {
+      name: "Different wording when a page holds several chapters",
+    }).click();
+    await page.getByRole("group", {
+      name: "Running head wording for several chapters",
+      exact: true,
+    }).getByRole("textbox", { name: "Text" }).first().fill("Many ");
+    await eventually(async () => {
+      const now = await heads();
+      assertEquals(now.one, prev.one);
+      assertNotEquals(now.many.length, 0);
+      assertEquals(now.many.every((v) => v.startsWith('"Many "')), true);
+    });
+    assertEquals(
+      (await running()).even[0]["range-label-many"],
+      "Many {range} {first}",
+    );
   },
 });
