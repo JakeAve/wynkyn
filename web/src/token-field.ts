@@ -1,5 +1,3 @@
-// web/src/token-field.ts — a template ("Chapter {range}") edited as text boxes
-// and token chips (design-language.md §6.15). The edits are metadata/template.ts.
 import {
   addText,
   insertToken,
@@ -28,6 +26,8 @@ export interface TokenFieldOpts {
   onChange(next: string): void;
   sample?(parts: TemplatePart[]): string;
 }
+
+let ids = 0;
 
 export function tokenField(o: TokenFieldOpts): HTMLElement {
   let parts = parseTemplate(o.value);
@@ -132,7 +132,7 @@ export function tokenField(o: TokenFieldOpts): HTMLElement {
   const reset = h("button", { type: "button", class: "tokf-reset" }, "Reset");
   reset.onclick = () => edit(parseTemplate(o.initial));
   const insertLbl = h("span", { class: "tokf-lbl" }, "Insert");
-  insertLbl.id = `tokf-${crypto.randomUUID()}`;
+  insertLbl.id = `tokf-${++ids}`;
   const insert = h(
     "div",
     { class: "tokf-ins", role: "group", "aria-labelledby": insertLbl.id },

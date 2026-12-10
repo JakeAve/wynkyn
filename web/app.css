@@ -2884,7 +2884,6 @@ body.typing #editor .pane-head {
 :is(#config-overlay, #text-view) .sw:disabled {
   opacity: .45;
 }
-/* token field (token-field.ts, §6.15): text boxes and chips in a field frame */
 :is(#config-overlay, .history-changes) :is(.tokf, .tokf-vars, .tokf-var) {
   display: grid;
   gap: var(--s-3);
@@ -2932,7 +2931,6 @@ body.typing #editor .pane-head {
   font-size: var(--fs-sm);
   white-space: pre;
 }
-/* The quiet chip (§6.10): a --hover fill. */
 :is(#config-overlay, .history-changes) .tokf-tok {
   display: inline-flex;
   align-items: center;
