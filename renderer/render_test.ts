@@ -38,7 +38,7 @@ Deno.test("zones, matter classes and ids", () => {
   );
   assertStringIncludes(
     html,
-    '<section class="chapter zone-body body-start" id="one">',
+    '<section class="chapter zone-body body-start" id="one" data-number="1">',
   );
   assertStringIncludes(
     html,
@@ -66,7 +66,10 @@ Deno.test("zone class goes on parts, not on the chapters inside them", () => {
     html,
     '<section class="part zone-body body-start" id="p">',
   );
-  assertStringIncludes(html, '<section class="chapter" id="a">');
+  assertStringIncludes(
+    html,
+    '<section class="chapter" id="a" data-number="1">',
+  );
   assertEquals(html.match(/zone-body/g)?.length, 1);
 });
 
@@ -81,7 +84,7 @@ Deno.test("chapter: id from slug, numbered title per opts.numbering", () => {
   );
   assertStringIncludes(
     html,
-    '<section class="chapter zone-body body-start" id="thaw">',
+    '<section class="chapter zone-body body-start" id="thaw" data-number="I">',
   );
   assertStringIncludes(html, '<div class="number">I.</div>');
   assertStringIncludes(html, '<h1 class="title">The First Thaw</h1>');
@@ -784,7 +787,7 @@ Deno.test("renderSegments: a chapter in a part sits in a split-from part wrapper
   assert(part.html.endsWith("</section></article>"));
   const thaw = segs.find((s) => s.id === "thaw")!;
   assert(thaw.html.startsWith(
-    '<article class="bml"><section class="part zone-body" data-split-from="one"><section class="chapter" id="thaw" data-line="19">',
+    '<article class="bml"><section class="part zone-body" data-split-from="one"><section class="chapter" id="thaw" data-number="2" data-line="19">',
   ));
   // The chapter's endnotes stay inside the wrapper.
   assert(thaw.html.endsWith("</aside></section></article>"));
@@ -1007,7 +1010,7 @@ Deno.test("per-part chapter numbers restart in each part, in the text and the co
   };
   const numbers = [
     ...render(doc, opts).matchAll(
-      /<section class="chapter[^"]*" id="([^"]*)"><div class="number">(\d+)/g,
+      /<section class="chapter[^"]*" id="([^"]*)" data-number="(\d+)"><div class="number">\2/g,
     ),
   ].map((m) => `${m[1]} ${m[2]}`);
   assertEquals(numbers, ["prelude 1", "thaw 1", "crossing 2"]);

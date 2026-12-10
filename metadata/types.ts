@@ -105,7 +105,11 @@ export interface Numbering {
 export interface RunningEntry {
   content: string;
   area: string;
-  [cssProp: string]: string;
+  // chapter-range templates (§4.8); never CSS.
+  "range-label"?: string;
+  "range-label-many"?: string;
+  "range-custom"?: string;
+  [cssProp: string]: string | undefined;
 }
 
 // The groups of pages that carry no head unless switched on (§4.8).
