@@ -1747,6 +1747,9 @@ body.typing #editor .pane-head {
   background: var(--muted);
   border: var(--s-1) solid var(--desk);
   border-radius: var(--s-5);
+  /* a 700-page book shrinks it to a few px */
+  min-height: var(--s-9);
+  min-width: var(--s-9);
 }
 #preview::-webkit-scrollbar-corner {
   background: var(--desk);
