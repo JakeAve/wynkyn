@@ -878,6 +878,9 @@ changing, right is the result.
     used, or returns. (Mod+Shift+F stays Footnote.)
   - Expanded state is per mode and persists. A hidden preview still lays out (it
     leaves the grid, never `display: none`).
+- **Preview scrollbar.** Always shown, in its own `--desk` gutter beside the
+  pages: a `--muted` pill thumb that reads on the desk and is never drawn over
+  paper, so it stays findable zoomed in.
 - **Gone from the toolbar:** the Pages toggle (Mod+. stays as a shortcut),
   focus, and every Write-only control. While the pages are hidden, the write
   pane's corner button shows the return state, "Show the pages (Mod+.)", and
