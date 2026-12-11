@@ -387,6 +387,7 @@ export interface PanelContext {
   go(route: Route): void;
   preview: PreviewLink;
   sheetView: HTMLElement; // where the Publish view draws the signature
+  sheetTabs: HTMLElement; // the sheet view's tabs, in the pages pane header
   exportEpub(): Promise<EpubResult>; // lands pending saves first
   toStyle(view: string, from: string): void; // Publish (section `from`) → a Style view; Back returns
   onPages(redraw: () => void): void; // called after each preview render

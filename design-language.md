@@ -164,7 +164,12 @@ The pages stay paper in both themes, so their marks use fixed values.
   printed pages, and lines only for binding marks that will print, in
   `--sheet-ink` (hairline dashes for folds, hairline ticks for cuts, dots for
   sewing stations). With marks off it draws no lines; the note beneath says how
-  to fold. ~~`--sheet-fold`~~ and ~~`--sheet-cut`~~ went with the guides.
+  to fold. ~~`--sheet-fold`~~ and ~~`--sheet-cut`~~ went with the guides. The
+  Print tab shows the same sheets with the book's own pages on them: the paper
+  is `--sheet-paper` edged in `--sheet-edge`, and the pages keep their own ink.
+  The binding marks keep their printed grey but take the drawing's weights
+  (hairline, its dashes, bigger dots): at their printed quarter point they
+  vanish at that scale.
 - `--inspect-*`: Inspect's marks (spec §7.6), drawn in their own layer over the
   pages, screen only. `--inspect-hover` `#2563eb` rings what the pointer is on
   and draws a pinned line's baseline; the box model as DevTools shades it:
@@ -852,8 +857,10 @@ changing, right is the result.
 
 - **Pane headers.** Write pane: Prose | Source (a small seg), Aa and Spelling
   (small ghost buttons opening §6.9 popovers) at left; expand at right. Pages
-  pane: zoom (`−` `100%` `+`), Inspect, then expand, at right; Publish shows the
-  sheets, so expand alone. The style panel keeps its view heading inside.
+  pane: zoom (`−` `100%` `+`), Inspect, then expand, at right. Publish shows the
+  sheets, which don't zoom: a small seg at left picks Layout (the page numbers
+  on each sheet) or the sides as they print, Print for a duplex run or Fronts |
+  Backs by hand; expand at right. The style panel keeps its view heading inside.
 - **Expand.** The write pane and the pages pane each expand from their top-right
   corner (arrows out; arrows in, in `--acc-ink`, while expanded).
   - Expanding the **writing** hides the outline and the pages. The text keeps

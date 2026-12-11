@@ -593,6 +593,7 @@ function ensureConfigPanel(): Promise<ConfigPanel | null> {
         overlay: $("config-overlay"),
         nav: $("style-nav"),
         sheetView: $("sheet-view"),
+        sheetTabs: $("sheet-tabs"),
         metadata,
         saveSections: (s, alone) => saveMetadataSections(s, true, alone),
         preview: {

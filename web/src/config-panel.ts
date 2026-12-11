@@ -45,6 +45,7 @@ export interface ConfigPanelOptions {
   overlay: HTMLElement; // the middle column: header and the route's view
   nav: HTMLElement; // the left column
   sheetView: HTMLElement; // the right column in publish mode
+  sheetTabs: HTMLElement; // its pane header: Layout or the printed sides
   metadata: Metadata;
   // every edit; the app debounces. `alone`: its own undo step, never grouped.
   saveSections(sections: Partial<Metadata>, alone?: boolean): void;
@@ -313,6 +314,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       go,
       preview: opts.preview,
       sheetView: opts.sheetView,
+      sheetTabs: opts.sheetTabs,
       images: opts.images,
       exportEpub: () => opts.exportEpub(),
       toStyle: (view, from) => {
@@ -352,7 +354,10 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     for (const e of document.querySelectorAll("[data-style-hl]")) {
       e.removeAttribute("data-style-hl");
     }
-    if (route.tab !== "publish") opts.sheetView.replaceChildren();
+    if (route.tab !== "publish") {
+      opts.sheetView.replaceChildren();
+      opts.sheetTabs.replaceChildren();
+    }
     body.replaceChildren(...build());
     const on = [...body.querySelectorAll<HTMLElement>(".applies")];
     where.replaceChildren();
@@ -383,7 +388,11 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
   render();
   return {
     setMode: (mode) => {
-      if ((route.tab === "publish") === (mode === "publish")) return;
+      if ((route.tab === "publish") === (mode === "publish")) {
+        // Back from Write: the sheet view skipped what changed meanwhile.
+        if (mode === "publish") onPages?.();
+        return;
+      }
       go(mode === "publish" ? { tab: "publish" } : styleRoute);
     },
     refresh(metadata: Metadata) {
