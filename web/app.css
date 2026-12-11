@@ -1735,6 +1735,25 @@ body.typing #editor .pane-head {
      the reader's zoom (preview-zoom.ts), 1 at fit */
   --preview-zoom: calc(var(--preview-fit, 1) * var(--preview-user, 1));
 }
+/* macOS overlay scrollbars hide when idle and take the theme's thumb, which
+   vanishes over paper when zoomed in; only ::-webkit-scrollbar makes Chrome
+   draw a lasting one, in its own gutter. scrollbar-color would switch it off. */
+#preview::-webkit-scrollbar {
+  width: var(--s-5);
+  height: var(--s-5);
+  background: var(--desk);
+}
+#preview::-webkit-scrollbar-thumb {
+  background: var(--muted);
+  border: var(--s-1) solid var(--desk);
+  border-radius: var(--s-5);
+  /* a 700-page book shrinks it to a few px */
+  min-height: var(--s-9);
+  min-width: var(--s-9);
+}
+#preview::-webkit-scrollbar-corner {
+  background: var(--desk);
+}
 /* "Setting type…" (§6.10 Busy) over the preview's cell, beside the pane
    rather than in it (preview.ts showProgress). Absolute in the grid area:
    in flow, its coming and going moves the pages' scroll. */
