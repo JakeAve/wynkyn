@@ -641,8 +641,8 @@ kbd {
 #panes.tree-hidden.pages-hidden ~ #footer {
   grid-template-columns: minmax(0, 1fr);
 }
-:root[data-mode="write"] :is(#style-nav, #config-overlay, #sheet-view),
-:root[data-mode="style"] :is(#tree, #editor, #sheet-view),
+:root[data-mode="write"] :is(#style-nav, #config-overlay, #sheet-view, #sheet-tabs),
+:root[data-mode="style"] :is(#tree, #editor, #sheet-view, #sheet-tabs),
 :root[data-mode="publish"] :is(#tree, #editor),
 #panes.tree-hidden :is(#tree, #style-nav, #gutter-tree),
 #panes.pages-hidden #gutter-editor,
@@ -682,6 +682,14 @@ kbd {
 }
 #pages .expand {
   margin-left: var(--s-2);
+}
+/* Publish's sheet view tabs (§7.7) hold the header's left corner. */
+#sheet-tabs {
+  margin-right: auto;
+}
+#sheet-tabs .seg button {
+  min-height: calc(var(--h-sm) - 2 * var(--s-1) - 2 * var(--hair));
+  padding-block: 0;
 }
 #pages .zoom [data-zoom="menu"] {
   min-width: 3.25rem;
@@ -1876,19 +1884,19 @@ body.typing #editor .pane-head {
 #print-sheets {
   display: none;
 }
-#print-sheets .print-sheet {
+:is(#print-sheets, #sheet-view) .print-sheet {
   display: block;
   position: relative;
   overflow: hidden;
   break-after: page;
 }
-#print-sheets .print-marks {
+:is(#print-sheets, #sheet-view) .print-marks {
   position: absolute;
   left: 0;
   top: 0;
   pointer-events: none;
 }
-#print-sheets .pagedjs_page {
+:is(#print-sheets, #sheet-view) .pagedjs_page {
   position: absolute;
   margin: 0;
   box-shadow: none;
@@ -2716,7 +2724,7 @@ body.typing #editor .pane-head {
   color: var(--fg);
   background: var(--hover);
 }
-:is(#config-overlay, #text-view, .history-list) .seg {
+:is(#config-overlay, #text-view, #sheet-tabs, .history-list) .seg {
   display: inline-flex;
   gap: var(--s-1);
   padding: var(--s-1);
@@ -2725,7 +2733,7 @@ body.typing #editor .pane-head {
   corner-shape: var(--corner);
   flex-wrap: wrap;
 }
-:is(#config-overlay, #text-view, .history-list) .seg button {
+:is(#config-overlay, #text-view, #sheet-tabs, .history-list) .seg button {
   background: none;
   border: 0;
   border-radius: var(--r);
@@ -2738,11 +2746,12 @@ body.typing #editor .pane-head {
   align-items: center;
   gap: var(--s-2);
 }
-:is(#config-overlay, #text-view, .history-list) .seg button:hover {
+:is(#config-overlay, #text-view, #sheet-tabs, .history-list) .seg button:hover {
   color: var(--fg);
 }
 #config-overlay .seg button[aria-checked="true"],
 #text-view .seg button[aria-checked="true"],
+#sheet-tabs .seg button[aria-checked="true"],
 .history-list .seg button[aria-checked="true"],
 #config-overlay .tog[aria-pressed="true"] {
   background: var(--acc-wash);
@@ -3583,10 +3592,54 @@ body.typing #editor .pane-head {
 #sheet-view .sheet circle.mark {
   fill: var(--sheet-ink);
 }
+/* The printed sides: the sheets themselves, zoomed to fit (panel-page.ts).
+   Child combinators only: the book's own figures sit inside. */
+#sheet-view .printed {
+  display: grid;
+  gap: var(--s-4);
+}
+#sheet-view .side-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4);
+}
+#sheet-view .side-row.one {
+  grid-template-columns: minmax(0, 1fr);
+  width: 50%;
+  justify-self: center;
+}
+#sheet-view .side-row > figure {
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  gap: var(--s-1);
+}
+#sheet-view .side-row > figure > figcaption {
+  justify-self: center;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+#sheet-view .side-row > figure > .print-sheet {
+  background: var(--sheet-paper);
+  outline: 1px solid var(--sheet-edge);
+}
+/* Marks print at a quarter point; zoomed to the column that is under a
+   pixel, so here they take the Layout drawing's weights (dots: panel-page.ts).
+   The dashes are in the SVG's units, inches. */
+#sheet-view .side-row .print-marks line {
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+#sheet-view .side-row .print-marks line[stroke-dasharray] {
+  stroke-dasharray: .12 .1;
+}
 #sheet-view .hint {
   color: var(--muted);
   font-size: var(--fs-xs);
   margin: 0;
+}
+#sheet-view .hint.err {
+  color: var(--err);
 }
 #config-overlay .actions {
   display: flex;
@@ -4407,7 +4460,7 @@ code.pl-label {
    editor's two columns as one, whatever the mode; the pages show even where
    the mode shows sheets, and are only to look at. */
 :root:not([data-history]) #history-changes,
-:root[data-history] :is(#tree, #style-nav, #gutter-tree, #editor, #config-overlay, #sheet-view, #inspect, #inspect-overlay, #inspect-drawer, .pane-head .expand, #foot-tree, #foot-gutter-tree, #writer-foot > *) {
+:root[data-history] :is(#tree, #style-nav, #gutter-tree, #editor, #config-overlay, #sheet-view, #sheet-tabs, #inspect, #inspect-overlay, #inspect-drawer, .pane-head .expand, #foot-tree, #foot-gutter-tree, #writer-foot > *) {
   display: none;
 }
 :root[data-history] :is(#panes, #footer) {

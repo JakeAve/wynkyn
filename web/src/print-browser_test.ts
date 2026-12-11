@@ -69,6 +69,23 @@ appTest({
       });
       (globalThis as { seen?: Set<Element> }).seen = seen;
     });
+    // The sheet view's Print tab shows that side too, in the book's CSS; the
+    // PDF below still holds the print layer's sheets alone.
+    await page.getByRole("radio", { name: "Print", exact: true }).click();
+    const shown = page.locator(
+      "#sheet-view .side-row:first-child > figure:first-child .pagedjs_page",
+    );
+    await shown.first().waitFor();
+    assertEquals(
+      await shown.evaluateAll((ps) =>
+        ps.map((p) => p.textContent?.replace(/\s+/g, " ").trim())
+      ),
+      live,
+    );
+    const shownFace = await shown.locator("p").first()
+      .evaluate((p) => getComputedStyle(p).fontFamily);
+    assert(shownFace.includes("EB Garamond"), `shown in ${shownFace}`);
+
     await page.getByRole("button", { name: "Print sheets" }).click();
     await page.locator("html[data-printed]").waitFor();
 
@@ -159,6 +176,16 @@ appTest({
     assert(await sewing.isVisible(), "sub-marks show once marks are on");
     // Saves are debounced in the page, so wait for the file to catch up.
     await eventually(async () => assertEquals(await saved(), { show: true }));
+    await page.getByRole("radio", { name: "Print", exact: true }).click();
+    await page.locator("#sheet-view .side-row").first().waitFor();
+    const previewed = await page.evaluate(() =>
+      [...document.querySelectorAll("#sheet-view .print-sheet")].map(
+        (sheet) => [
+          sheet.querySelectorAll(".print-marks circle").length,
+          sheet.querySelectorAll(".print-marks line").length,
+        ],
+      )
+    );
     await page.getByRole("button", { name: "Print sheets" }).click();
     await page.locator("html[data-printed]").waitFor();
 
@@ -188,6 +215,12 @@ appTest({
       )
     );
     assertEquals(got, want);
+    // The Print tab shows the first signature's first sheets, marks and all.
+    const shown = Math.min(
+      4,
+      imp.sheets.filter((sh) => sh.signature === 0).length,
+    );
+    assertEquals(previewed, want.slice(0, 2 * shown));
     assert(want.flat().some((k) => k > 0), "some side carries marks");
   },
 });

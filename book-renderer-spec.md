@@ -2513,7 +2513,12 @@ Includes:
 - The first signature drawn as it prints: each sheet's front and back with the
   book pages that land on it, from the same `impose()` export uses, and lines
   only where binding marks will print them (§7.7), so the drawing and the paper
-  agree; with marks off the note beneath says how to fold
+  agree; with marks off the note beneath says how to fold. Tabs in the sheet
+  view's pane header switch between this Layout and the sides as they print: the
+  book's own pages on the sheets Print sheets sends, a back as it looks once the
+  sheet is turned over. A duplex run has one such tab, Print (each sheet's front
+  beside its back); by hand there are two, Fronts and Backs, one per run. The
+  tab is the reader's for the session, not the book's
 - The Publish view grouped by what the author is making: **Binding** — Paper
   (the page size, with a link to Style's Page view that Back returns from, and
   the sheet), Folding (the fold, Auto naming its pick, and what the setup

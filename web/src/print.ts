@@ -13,7 +13,7 @@ export interface SheetLayout {
 }
 
 export function printSheets(
-  { pages, generation }: { pages: HTMLElement[]; generation: string },
+  built: { pages: HTMLElement[]; generation: string },
   sides: Side[],
   geom: SheetLayout,
 ): void {
@@ -21,9 +21,33 @@ export function printSheets(
   const layer = document.createElement("div");
   layer.id = "print-sheets";
   // The pages' sheets are scoped to their generation (preview.ts).
-  if (generation) layer.dataset.genRoot = generation;
+  if (built.generation) layer.dataset.genRoot = built.generation;
+  layer.append(...sheetSides(built.pages, sides, geom));
   const { w: W, h: H } = geom.sheet;
-  for (const side of sides) {
+  // Last in <head>, so it outranks the trim-size @page Paged.js wrote.
+  const style = document.createElement("style");
+  style.textContent = `@page { size: ${W}in ${H}in; margin: 0; }`;
+  document.head.append(style);
+  document.body.append(layer);
+  document.body.classList.add("printing");
+  addEventListener("afterprint", () => {
+    layer.remove();
+    style.remove();
+    document.body.classList.remove("printing");
+  }, { once: true });
+  print();
+}
+
+/** One sheet-sized element per side, the pages (moved, not copied) where
+ * impose() put them and the binding marks over them. Publish's print preview
+ * shows the same elements that print. */
+export function sheetSides(
+  pages: HTMLElement[],
+  sides: Side[],
+  geom: SheetLayout,
+): HTMLElement[] {
+  const { w: W, h: H } = geom.sheet;
+  return sides.map((side) => {
     const sheet = document.createElement("div");
     // pagedjs_pages: Paged.js's own rules (split-element guards) key on it.
     sheet.className = "pagedjs_pages print-sheet";
@@ -42,20 +66,8 @@ export function printSheets(
     }
     const marks = marksSvg(side.marks, W, H);
     if (marks) sheet.append(marks); // after the pages, so it paints on top
-    layer.append(sheet);
-  }
-  // Last in <head>, so it outranks the trim-size @page Paged.js wrote.
-  const style = document.createElement("style");
-  style.textContent = `@page { size: ${W}in ${H}in; margin: 0; }`;
-  document.head.append(style);
-  document.body.append(layer);
-  document.body.classList.add("printing");
-  addEventListener("afterprint", () => {
-    layer.remove();
-    style.remove();
-    document.body.classList.remove("printing");
-  }, { once: true });
-  print();
+    return sheet;
+  });
 }
 
 const SVG = "http://www.w3.org/2000/svg";

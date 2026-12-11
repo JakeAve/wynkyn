@@ -54,7 +54,7 @@ import {
   TRUE_FOLDS,
 } from "../../metadata/page-setup.ts";
 import { marksFor, type SideMarks } from "../../server/marks.ts";
-import { printSheets } from "./print.ts";
+import { printSheets, sheetSides } from "./print.ts";
 import { brief } from "./dom.ts";
 
 const FOLD_LABELS: Record<Fold, string> = {
@@ -215,14 +215,18 @@ export function buildPublishTab(ctx: PanelContext): Node[] {
     const pages = ctx.preview.pageCount();
     const setup = resolvePageSetup(page, { pageCount: pages || undefined });
     showSetup(setup, pages, ctx.preview.counted(), readout);
-    drawSignature(
-      ctx,
-      setup,
-      pages,
-      page.flip ?? "short-edge",
-      resolveMarks(page.marks),
-      ctx.sheetView,
-    );
+    const show = sheetTabs(ctx.sheetTabs, page, redraw);
+    if (show === "layout") {
+      printed++; // a print build still on its way lands nowhere
+      drawSignature(
+        ctx,
+        setup,
+        pages,
+        page.flip ?? "short-edge",
+        resolveMarks(page.marks),
+        ctx.sheetView,
+      );
+    } else void drawPrinted(ctx, page, show, ctx.sheetView);
     // Auto names what it picked; loose leaves have no signatures to set.
     foldSel.options[0]!.text = setup.error === null
       ? `Auto: ${FOLD_LABELS[setup.fold].toLowerCase()}`
@@ -867,6 +871,165 @@ const svg = <K extends keyof SVGElementTagNameMap>(
   e.append(...kids);
   return e;
 };
+
+// The sheet view's tabs (spec §7.7): the layout, or the sides as they print,
+// one tab for a duplex run and one per run by hand. The reader's choice, kept
+// for the session; a duplex change swaps Print for Fronts and back.
+type SheetShow = "layout" | "print" | "fronts" | "backs";
+let shown: SheetShow = "layout";
+let tabsFor = "";
+let redrawTabs = () => {}; // the open view's: a kept seg outlives its view
+
+function sheetTabs(
+  host: HTMLElement,
+  page: PageConfig,
+  redraw: () => void,
+): SheetShow {
+  redrawTabs = redraw;
+  const byHand = (page.duplex ?? "short-edge") === "none";
+  const opts: Array<{ value: SheetShow; label: string }> = byHand
+    ? [
+      { value: "layout", label: "Layout" },
+      { value: "fronts", label: "Fronts" },
+      { value: "backs", label: "Backs" },
+    ]
+    : [{ value: "layout", label: "Layout" }, {
+      value: "print",
+      label: "Print",
+    }];
+  if (shown === "print" && byHand) shown = "fronts";
+  if ((shown === "fronts" || shown === "backs") && !byHand) shown = "print";
+  // Rebuilt only when the tabs change, so a focused tab keeps its focus.
+  const key = `${byHand}:${shown}`;
+  if (key !== tabsFor || !host.firstChild) {
+    tabsFor = key;
+    host.replaceChildren(seg(opts, shown, (v) => {
+      shown = v ?? "layout";
+      tabsFor = `${byHand}:${shown}`;
+      redrawTabs();
+    }, "Sheet view"));
+  }
+  return shown;
+}
+
+let printed = 0;
+
+// The first signature's sides as they print: the book's pages on the sheets
+// that Print sheets would send, scaled to the column.
+async function drawPrinted(
+  ctx: PanelContext,
+  page: PageConfig,
+  show: Exclude<SheetShow, "layout">,
+  host: HTMLElement,
+): Promise<void> {
+  const at = ++printed;
+  // Hidden outside Publish, where every repagination would still land here;
+  // the panel redraws on the way back.
+  if (!host.checkVisibility()) return;
+  let built;
+  try {
+    built = await ctx.preview.printPages();
+  } catch (err) {
+    if (at === printed) {
+      host.replaceChildren(el("p", "hint err", `No sheets: ${brief(err)}`));
+    }
+    return;
+  }
+  if (at !== printed || !host.checkVisibility()) return;
+  const n = built.pages.length;
+  // From the pages built, not the count on screen: mid-pagination they differ.
+  const setup = resolvePageSetup(page, { pageCount: n || undefined });
+  if (!n || setup.error !== null) {
+    host.replaceChildren(
+      el(
+        "p",
+        "hint",
+        setup.error ?? "The sheets appear once the preview has paginated.",
+      ),
+    );
+    return;
+  }
+  const flip = page.flip ?? "short-edge";
+  const imp = liveImposition(ctx, setup, n, flip);
+  const count = Math.min(
+    SHOWN_SHEETS,
+    imp.sheets.filter((sh) => sh.signature === 0).length,
+  );
+  const marks = marksFor(imp, setup.page, resolveMarks(page.marks));
+  const sides = sidesFor(
+    { ...imp, sheets: imp.sheets.slice(0, count) },
+    show === "print" ? "duplex" : show,
+    false,
+    marks,
+  );
+  const sheets = sheetSides(built.pages, sides, {
+    sheet: imp.sheet,
+    page: setup.page,
+  });
+  // A 1pt sewing dot vanishes at the column's scale: the Layout drawing's size.
+  for (const s of sheets) {
+    for (const c of s.querySelectorAll(".print-marks circle")) {
+      c.setAttribute("r", "0.06");
+    }
+  }
+  const per = show === "print" ? 2 : 1;
+  const wrap = el("div", "printed");
+  // The pages' styles are scoped to their generation (preview.ts).
+  if (built.generation) wrap.dataset.genRoot = built.generation;
+  for (let i = 0; i < sheets.length; i += per) {
+    const row = el("div", per === 2 ? "side-row" : "side-row one");
+    sheets.slice(i, i + per).forEach((s, j) => {
+      const face = show === "print"
+        ? (j ? "back" : "front")
+        : show.slice(0, -1);
+      row.append(
+        el(
+          "figure",
+          "",
+          s,
+          el("figcaption", "", `Sheet ${i / per + 1} ${face}`),
+        ),
+      );
+    });
+    wrap.append(row);
+  }
+  const edge = (page.duplex ?? "short-edge") === "none"
+    ? flip
+    : page.duplex ?? "short-edge";
+  const more = imp.sheets.filter((sh) => sh.signature === 0).length - count;
+  host.replaceChildren(
+    wrap,
+    el(
+      "p",
+      "hint",
+      [
+        more > 0 ? `And ${more} more sheet${more === 1 ? "" : "s"}.` : "",
+        `Each side as it prints; a back as it looks once the sheet is turned over on the ${
+          edge === "short-edge" ? "short" : "long"
+        } edge.`,
+      ].filter(Boolean).join(" "),
+    ),
+  );
+  fitSheets(host, imp.sheet.w);
+}
+
+// Sheets are laid out at their size in inches; CSS zoom fits each to its
+// figure, as the pages pane zooms its 1:1 layout.
+let fitting: ResizeObserver | null = null;
+function fitSheets(host: HTMLElement, sheetW: number): void {
+  fitting?.disconnect();
+  const fit = () => {
+    for (
+      const f of host.querySelectorAll<HTMLElement>(".printed > div > figure")
+    ) {
+      const s = f.firstElementChild as HTMLElement;
+      if (s) s.style.zoom = String(f.clientWidth / (sheetW * 96));
+    }
+  };
+  fitting = new ResizeObserver(fit);
+  fitting.observe(host);
+  fit();
+}
 
 const SHOWN_SHEETS = 4; // a booklet can run to dozens; the first few tell the story
 
