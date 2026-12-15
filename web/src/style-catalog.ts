@@ -47,7 +47,8 @@ const FACETS_OF: Record<string, Facets> = {
   body: { kind: "block", extras: ["hyphen", "language"] },
   paragraph: { kind: "block", own: ["separate", "findent", "between"] },
   em: { kind: "span", own: ["emph"] },
-  dropcap: SPAN, // base.css floats it: Align and Space do nothing
+  // base.css floats it: Align and Space do nothing
+  dropcap: { ...SPAN, extras: ["versenum"] },
   footnote: { kind: "block", extras: ["notes"] },
   // A font or size here would restyle every chapter and heading in the body.
   "zone-body": { kind: "block", own: ["columns"], closed: true },

@@ -168,15 +168,15 @@ Deno.test("verses render numbers from start (§3.5.7)", () => {
   );
 });
 
-Deno.test("a dropcap verse keeps its verse number and class (§3.5.7)", () => {
-  const html = render(
-    parse(
-      "{chapter: a}\n{verses: gen-1 | start: 3}\n{dropcap}\nAnd God said.\n{/verses}",
-    ),
+Deno.test("a dropcap verse shows its number only when asked (§3.5.7)", () => {
+  const doc = parse(
+    "{chapter: a}\n{verses: gen-1 | start: 3}\n{dropcap}\nAnd God said.\n{/verses}",
   );
+  const cap = '<span class="dropcap">A</span>nd God said.</p>';
+  assertStringIncludes(render(doc), `<p class="has-dropcap verse">${cap}`);
   assertStringIncludes(
-    html,
-    '<p class="has-dropcap verse"><span class="number">3</span><span class="dropcap">A</span>nd God said.</p>',
+    render(doc, { numbering: { verses: { show: { dropcap: true } } } }),
+    `<p class="has-dropcap verse"><span class="number">3</span>${cap}`,
   );
 });
 

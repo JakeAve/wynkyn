@@ -237,9 +237,9 @@ function facetPaths(entry: StyleEntry, f: Facet): string[][] {
   });
 }
 
-// What an unset path switch shows: a book title above the first chapter is
-// opt-in; one page and the chapter number are on.
-const OFF_UNSET = new Set(["book-title", "per-part"]);
+// What an unset path switch shows: a book title above the first chapter and a
+// drop cap's verse number are opt-in; one page and the chapter number are on.
+const OFF_UNSET = new Set(["book-title", "per-part", "dropcap"]);
 
 // What an unset stepper shows when nothing it inherits from sets the prop.
 const UNSET: Record<string, string> = {
@@ -569,7 +569,15 @@ function facetSection(
           switchInput(
             name,
             (get(r) ?? unset) === c.on,
-            (on) => set(on ? c.on : c.off),
+            // Back to an opt-in's default clears the key, and its dot.
+            (on) =>
+              set(
+                !on && r.path && OFF_UNSET.has(r.path.at(-1)!)
+                  ? undefined
+                  : on
+                  ? c.on
+                  : c.off,
+              ),
           ),
         );
       }

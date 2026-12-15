@@ -86,6 +86,9 @@ export type FolioPosition =
 export interface Numbering {
   chapters?: StructureNumbering;
   parts?: StructureNumbering;
+  // A verse opened by a `{dropcap}` prints its number only if `dropcap` is on
+  // (§3.5.7); unset is off.
+  verses?: { show?: { dropcap?: boolean } };
   pages?: {
     css?: CssProps; // shared folio styling; each zone's own `css` overrides it
     position?: FolioPosition; // default "bottom-center"

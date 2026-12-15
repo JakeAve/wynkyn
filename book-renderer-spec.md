@@ -715,7 +715,8 @@ And God said, Let there be light: and there was light.
 ```
 
 A `{dropcap}` may open a verse, for an illuminated initial on the first verse of
-a chapter; the verse keeps its number.
+a chapter. As printed Bibles do, that verse sets no number; the count still
+includes it. `numbering.verses.show.dropcap: true` prints it (§4.7).
 
 #### 3.5.8 Poems
 
@@ -1583,6 +1584,8 @@ them there.
 - `"per-part": true` on chapters starts the count again in each part, as the
   books of a Bible do; unset, chapters count through the whole book. A chapter
   before the first part counts from 1 as usual.
+- `verses.show.dropcap` prints the number of a verse opened by a `{dropcap}`
+  (§3.5.7). Unset is `false`. Edited as "Verse number" on the Drop cap style.
 - `show` on pages toggles page numbers on/off per section.
 - Page counting follows the Chicago Manual of Style: front matter counts from 1
   in its own style, the body restarts at 1, and back matter continues the body's
