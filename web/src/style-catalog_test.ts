@@ -644,3 +644,17 @@ Deno.test("book colors: what a part inherits, and who uses each (§4.15)", () =>
   // Fonts are unchanged by the color form.
   assertEquals(usedBy(meta, "rubric").length, 0);
 });
+
+Deno.test("a section gets a title entry of its own only while the book sets one", () => {
+  const plain = catalogFor({}).map((e) => e.key);
+  assertEquals(plain.includes("toc.title"), false);
+  const meta = {
+    elements: { "matter-witnesses": { title: { "font-size": "9pt" } } },
+  };
+  const chain = [["title"], ["matter", "matter-witnesses", "matter-titled"]];
+  assertEquals(
+    matchKey(chain, catalogFor(meta)),
+    "matter-witnesses.title",
+  );
+  assertEquals(matchKey(chain, catalogFor({})), "prose-matter.title");
+});

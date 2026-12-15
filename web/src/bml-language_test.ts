@@ -203,5 +203,8 @@ Deno.test("wrapRanges: em, footnote and ref tags in order", () => {
 
 Deno.test("styleKeysAt: a custom section's title is the front matter title", () => {
   const lines = ["{matter: witnesses}", "{title}", "The Testimony"];
-  assertEquals(styleKeysAt(lines, 3)[0], "prose-matter.title");
+  assertEquals(styleKeysAt(lines, 3).slice(0, 2), [
+    "matter-witnesses.title",
+    "prose-matter.title",
+  ]);
 });

@@ -1509,7 +1509,7 @@ Notes on specific keys:
   matter section that is not a display page and not an appendix, so Contents,
   the prose types, bibliography, index and custom types. A title set on a
   section's own key (`toc.title`, `matter-<type>.title`) wins over it. The panel
-  offers Contents a title of its own only while the book sets one.
+  offers such a title only while the book sets one.
 - `break` styles every `{break}` sentinel type-wide. Per-kind treatment for
   slugged breaks (`{break: passage-of-years}`) is addressed by slug, via the
   per-slug override mechanism added in Plan 4 (§7.4, §9) — the same way any

@@ -10,7 +10,7 @@ import {
   SHARED_TITLE,
   subSelector,
 } from "../../metadata/css-generator.ts";
-import { CLASS_NAME_RE } from "../../parser/types.ts";
+import { CLASS_NAME_RE, MATTER_TYPES } from "../../parser/types.ts";
 import type { FacetId, Kind } from "./facets.ts";
 import type {
   CssProps,
@@ -287,6 +287,35 @@ const TOC_NESTED: StyleEntry[] = (["toc-part", "toc-chapter"] as const).flatMap(
     })),
 );
 
+// A custom section, the bibliography or the index takes the front matter
+// title; one that sets its own gets an entry, or a click would edit the shared
+// title to no effect (§4.5).
+function ownTitleEntries(metadata: Metadata): StyleEntry[] {
+  return Object.keys(metadata.elements ?? {}).filter((key) => {
+    const custom = key.startsWith("matter-") && CLASS_NAME_RE.test(key) &&
+      !Object.hasOwn(MATTER_TYPES, key.slice(7));
+    if (!custom && key !== "bibliography" && key !== "index") return false;
+    const path = ["elements", key, "title"];
+    return Object.keys(getProps(metadata, { path })).length > 0;
+  }).map((key) => ({
+    key: `${key}.title`,
+    group: titleCase(key.replace(/^matter-/, "")),
+    label: "Title",
+    path: ["elements", key, "title"],
+    section: "elements",
+    selector: subSelector(selectorFor(key), ".title"),
+    kind: "block",
+  }));
+}
+
+// Where the panel scrolls for an entry: chapter.number → "number", a flat type
+// → itself. A section's own title would collide with the shared "title".
+export function focusOf(key: string): string {
+  const type = typeOf(key);
+  if (type.startsWith("matter-")) return key;
+  return key.slice(type.length + 1) || type;
+}
+
 // Give each `{is: name}` the manuscript uses an entry, empty if unstyled, so
 // it can be picked and styled before it has any CSS. An empty entry whose name
 // left the manuscript goes (the half-typed `{is: fo}` on the way to `foo`).
@@ -325,6 +354,7 @@ export function catalogFor(metadata: Metadata): StyleEntry[] {
     ...fixed.slice(0, i),
     ...TOC_NESTED,
     ...fixed.slice(i),
+    ...ownTitleEntries(metadata),
     PARAGRAPH,
     ...pageNumberEntries(metadata),
     ...runningEntries(metadata),
@@ -461,7 +491,11 @@ const PARTS: Array<[string, string, BookPart["group"], string[]]> = [
   ["copyright", "Copyright", "front", ["copyright"]],
   ["dedication", "Dedication", "front", ["dedication"]],
   ["contents", "Contents", "front", ["toc"]],
-  ["prose", "Front matter titles", "front", ["prose-matter"]],
+  ["prose", "Front matter titles", "front", [
+    "prose-matter",
+    "bibliography",
+    "index",
+  ]],
   ["body", "Body text", "body", ["body", "paragraph", "em", "zone-body"]],
   ["part", "Part opener", "body", ["part"]],
   ["chapter", "Chapter opener", "body", ["chapter"]],
@@ -490,7 +524,10 @@ export function bookParts(metadata: Metadata): BookPart[] {
     id,
     name,
     group,
-    keys: types.flatMap((t) => keys.filter((k) => typeOf(k) === t)),
+    keys: [
+      ...types.flatMap((t) => keys.filter((k) => typeOf(k) === t)),
+      ...id === "prose" ? keys.filter((k) => k.startsWith("matter-")) : [],
+    ],
   }));
   for (const name of Object.keys(metadata.is ?? {})) {
     parts.push({
@@ -511,12 +548,7 @@ export function routeFor(key: string, metadata: Metadata): Route {
   const part = bookParts(metadata).find((p) => p.keys.includes(key));
   if (!part) return { tab: "parts" };
   if (part.group === "custom") return { tab: "parts", part: part.id };
-  // chapter.number → "number"; a flat type (heading, quote) is its own block.
-  return {
-    tab: "parts",
-    part: part.id,
-    focus: key.slice(type.length + 1) || type,
-  };
+  return { tab: "parts", part: part.id, focus: focusOf(key) };
 }
 
 // The alias an entry's text is set in: its own font-family, else the nearest

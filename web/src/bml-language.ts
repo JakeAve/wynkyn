@@ -23,7 +23,7 @@ import {
   GutterMarker,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
-import { matterType } from "../../parser/types.ts";
+import { MATTER_TYPES, matterType } from "../../parser/types.ts";
 import { parseSentinelLine } from "../../parser/sentinel.ts";
 
 // Which field of a {sentinel: slug | key: value} the next token belongs to.
@@ -239,6 +239,11 @@ function matterStruct(type: string): string {
     : "prose-matter";
 }
 
+function ownTitleKey(type: string): string {
+  if (matterStruct(type) !== "prose-matter" && type !== "toc") return "";
+  return Object.hasOwn(MATTER_TYPES, type) ? type : `matter-${type}`;
+}
+
 // The style-catalog keys for what `line` (1-based) is part of, most specific
 // first: "chapter.title" then "chapter"; "epigraph.attribution" then
 // "epigraph"; a bare paragraph is "paragraph". The caller keeps the first key
@@ -246,6 +251,7 @@ function matterStruct(type: string): string {
 // ponytail: rescans from the top on every cursor move; cache per doc if it lags.
 export function styleKeysAt(lines: string[], line: number): string[] {
   let struct = ""; // the catalog type of the enclosing matter/part/chapter
+  let own = ""; // its metadata key, if it takes the shared title
   const open: string[] = []; // enclosing blocks, keys, innermost last
   let field: string[] = []; // keys of the field whose text runs on
   for (let i = 0; i < Math.min(line, lines.length); i++) {
@@ -263,6 +269,7 @@ export function styleKeysAt(lines: string[], line: number): string[] {
     }
     if (STRUCTURAL.has(t.name)) {
       struct = t.name === "matter" ? matterStruct(t.slug ?? "") : t.name;
+      own = t.name === "matter" ? ownTitleKey(t.slug ?? "") : "";
       open.length = 0;
       field = [struct];
     } else if (BLOCKS.has(t.name)) {
@@ -275,9 +282,9 @@ export function styleKeysAt(lines: string[], line: number): string[] {
     } else if (t.name === "note") field = ["footnote"];
     else if (PAGE_FIELDS.has(t.name)) {
       field = [`${struct}.${t.name}`, struct];
-      // Contents has a title of its own only in some books (§4.5).
-      if (struct === "toc" && t.name === "title") {
-        field.splice(1, 0, "prose-matter.title");
+      // A shared-title section may still set its own (§4.5).
+      if (own && t.name === "title") {
+        field = [`${own}.title`, "prose-matter.title", struct];
       }
     } else field = [t.name]; // heading, subheading, break, dropcap, …
   }

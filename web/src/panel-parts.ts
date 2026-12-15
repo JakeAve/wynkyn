@@ -47,6 +47,7 @@ import {
   bookParts,
   catalogFor,
   ensureProps,
+  focusOf,
   getProps,
   inheritedFont,
   inheritedValue,
@@ -148,6 +149,10 @@ const LABELS: Record<string, string> = {
 function labelOf(entry: StyleEntry, part: BookPart): string {
   const own = LABELS[entry.key];
   if (own) return own;
+  // A section's own title sits beside the shared one: say whose it is.
+  if (part.id === "prose" && entry.key !== "prose-matter.title") {
+    return `${entry.group} title`;
+  }
   if (entry.key.includes(".")) return entry.label;
   if (part.keys.length < 2) {
     return entry.kind === "page" ? "Whole page" : "Text";
@@ -156,11 +161,6 @@ function labelOf(entry: StyleEntry, part: BookPart): string {
 }
 
 // The section's data-focus: the sub-element ("number"), or a flat type itself.
-function focusOf(key: string): string {
-  const type = key.split(".")[0]!;
-  return key.slice(type.length + 1) || type;
-}
-
 function detail(ctx: PanelContext, part: BookPart): Node[] {
   const { meta } = ctx;
   const catalog = new Map(catalogFor(meta).map((e) => [e.key, e]));
