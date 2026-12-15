@@ -7,6 +7,7 @@ import type { TreeNode } from "./tree-data.ts";
 import {
   folioAreas,
   selectorFor,
+  SHARED_TITLE,
   subSelector,
 } from "../../metadata/css-generator.ts";
 import { CLASS_NAME_RE } from "../../parser/types.ts";
@@ -107,6 +108,8 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ["Copyright", "copyright", []], // the page: position, shared type
   ["Copyright", "copyright", ["copyright-line", "rights", "isbn", "edition"]],
   ["Dedication", "dedication", []],
+  // Before Contents: a book's own `toc.title` must win the click.
+  ["Front matter", "prose-matter", ["title"]],
   // Outside in: the heading, the row box, the per-level rows that override
   // it, then the spans inside a row in reading order. Per-level spans are
   // appended by TOC_NESTED.
@@ -124,7 +127,6 @@ const ELEMENTS: Array<[string, string, string[]]> = [
     "leader",
     "page",
   ]],
-  ["Foreword / preface / introduction", "prose-matter", ["title"]],
   // Openers read as on the page: the page box, then top to bottom.
   ["Part", "part", []],
   ["Part", "part", ["number", "title"]],
@@ -183,7 +185,9 @@ const STATIC_CATALOG: StyleEntry[] = ELEMENTS.flatMap(([group, type, subs]) =>
       label: labelFor(sub),
       path: ["elements", type, sub],
       section: "elements" as const,
-      selector: subSelector(selectorFor(type), `.${sub}`),
+      selector: type === "prose-matter"
+        ? SHARED_TITLE
+        : subSelector(selectorFor(type), `.${sub}`),
       ...facetsOf(`${type}.${sub}`),
     }))
     : [{
@@ -310,11 +314,17 @@ export function catalogFor(metadata: Metadata): StyleEntry[] {
     selector: `.is-${name}`,
     kind: "block",
   }));
-  const i = STATIC_CATALOG.findLastIndex((e) => e.key.startsWith("toc.")) + 1;
+  // Contents takes the shared title; its own is offered only to a book that
+  // still sets one (§4.5).
+  const own = getProps(metadata, { path: ["elements", "toc", "title"] });
+  const fixed = Object.keys(own).length
+    ? STATIC_CATALOG
+    : STATIC_CATALOG.filter((e) => e.key !== "toc.title");
+  const i = fixed.findLastIndex((e) => e.key.startsWith("toc.")) + 1;
   return [
-    ...STATIC_CATALOG.slice(0, i),
+    ...fixed.slice(0, i),
     ...TOC_NESTED,
-    ...STATIC_CATALOG.slice(i),
+    ...fixed.slice(i),
     PARAGRAPH,
     ...pageNumberEntries(metadata),
     ...runningEntries(metadata),
@@ -451,7 +461,7 @@ const PARTS: Array<[string, string, BookPart["group"], string[]]> = [
   ["copyright", "Copyright", "front", ["copyright"]],
   ["dedication", "Dedication", "front", ["dedication"]],
   ["contents", "Contents", "front", ["toc"]],
-  ["prose", "Foreword, preface, introduction", "front", ["prose-matter"]],
+  ["prose", "Front matter titles", "front", ["prose-matter"]],
   ["body", "Body text", "body", ["body", "paragraph", "em", "zone-body"]],
   ["part", "Part opener", "body", ["part"]],
   ["chapter", "Chapter opener", "body", ["chapter"]],

@@ -56,11 +56,6 @@
         }
       },
       "toc": {
-        "title": {
-          "font-variant-caps": "all-small-caps",
-          "letter-spacing": "0.14em",
-          "font-weight": "400"
-        },
         "leader": {
           "content": ". ",
           "opacity": "0.45"
@@ -164,9 +159,6 @@
       "toc": {
         "leader": {
           "content": ". "
-        },
-        "title": {
-          "font-weight": "400"
         }
       },
       "half-title": {
@@ -271,12 +263,6 @@
         }
       },
       "toc": {
-        "title": {
-          "font-size": "11pt",
-          "text-transform": "uppercase",
-          "letter-spacing": "0.2em",
-          "font-weight": "400"
-        }
       },
       "prose-matter": {
         "title": {
@@ -360,9 +346,6 @@
         }
       },
       "toc": {
-        "title": {
-          "font-weight": "400"
-        }
       },
       "prose-matter": {
         "title": {
@@ -453,10 +436,6 @@
         }
       },
       "toc": {
-        "title": {
-          "font-family": "caps",
-          "font-weight": "400"
-        },
         "leader": {
           "content": ". "
         }
@@ -574,11 +553,6 @@
         }
       },
       "toc": {
-        "title": {
-          "font-size": "15pt",
-          "font-weight": "700",
-          "text-align": "left"
-        },
         "entry": {
           "font-family": "display",
           "font-size": "9pt"
@@ -707,9 +681,6 @@
         }
       },
       "toc": {
-        "title": {
-          "font-weight": "400"
-        }
       },
       "prose-matter": {
         "title": {
@@ -781,11 +752,6 @@
         }
       },
       "toc": {
-        "title": {
-          "font-size": "13pt",
-          "letter-spacing": "0.08em",
-          "font-weight": "400"
-        }
       },
       "prose-matter": {
         "title": {
@@ -896,11 +862,6 @@
         }
       },
       "toc": {
-        "title": {
-          "font-size": "9.5pt",
-          "text-transform": "uppercase",
-          "font-weight": "400"
-        },
         "entry": {
           "font-size": "9.5pt"
         }

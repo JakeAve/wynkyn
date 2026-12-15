@@ -100,7 +100,7 @@ Non-Goals).
 
 ---
 
-## 3. The BML Language Specification (v0.7)
+## 3. The BML Language Specification (v0.8)
 
 ### 3.1 Philosophy
 
@@ -1188,7 +1188,7 @@ books/
 
 ```json
 {
-  "spec": "0.7",
+  "spec": "0.8",
   "name": "Standard",
   "language": "en",
   "page": { ... },
@@ -1416,7 +1416,6 @@ key (`title-page → author → text-indent`) still overrides the section.
   "dedication": { "font-style": "italic", "text-align": "center" },
 
   "toc": {
-    "title": { "font-family": "display", "font-size": "16pt", "text-align": "center" },
     "entry": { "font-size": "10pt" },
     "leader": { "content": ". " },
     "toc-part": { "margin-top": "1.2em", "font-variant": "small-caps" }
@@ -1471,8 +1470,9 @@ key (`title-page → author → text-indent`) still overrides the section.
 }
 ```
 
-**Contents sub-elements.** `title` is the heading. Each listed item is an
-`entry` row with a level class — `toc-front`, `toc-part`, `toc-chapter`,
+**Contents sub-elements.** `title` is the heading, styled by
+`prose-matter.title` (below) unless the book sets `toc.title`. Each listed item
+is an `entry` row with a level class — `toc-front`, `toc-part`, `toc-chapter`,
 `toc-heading`, `toc-back` (rows under a part also `in-part`, indented 1.5em by
 default) — containing `number` (when `numbering` shows one), the `label` link,
 `subtitle` (when present), an empty `leader`, and the `page` link whose
@@ -1505,6 +1505,11 @@ Notes on specific keys:
 
 - `prose-matter` applies to the prose matter types — foreword, preface, and
   introduction.
+- `prose-matter.title` reaches further: it is the one title style for every
+  matter section that is not a display page and not an appendix, so Contents,
+  the prose types, bibliography, index and custom types. A title set on a
+  section's own key (`toc.title`, `matter-<type>.title`) wins over it. The panel
+  offers Contents a title of its own only while the book sets one.
 - `break` styles every `{break}` sentinel type-wide. Per-kind treatment for
   slugged breaks (`{break: passage-of-years}`) is addressed by slug, via the
   per-slug override mechanism added in Plan 4 (§7.4, §9) — the same way any

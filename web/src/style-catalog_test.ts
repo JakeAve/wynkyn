@@ -18,6 +18,7 @@ import {
 } from "./style-catalog.ts";
 
 const catalog = catalogFor({
+  elements: { toc: { title: { "font-size": "20pt" } } },
   is: { telegram: { "font-family": "monospace" } },
 });
 
@@ -110,7 +111,7 @@ Deno.test("every catalog entry belongs to exactly one part", () => {
     "Copyright",
     "Dedication",
     "Contents",
-    "Foreword, preface, introduction",
+    "Front matter titles",
     "Body text",
     "Part opener",
     "Chapter opener",
@@ -245,7 +246,9 @@ Deno.test("nested matter sub-elements use the matter type", () => {
     "title-page.title",
   );
   assertEquals(
-    matchKey([["title"], ["matter", "matter-preface"], ["bml"]], catalog),
+    matchKey([["title"], ["matter", "matter-preface", "matter-titled"], [
+      "bml",
+    ]], catalog),
     "prose-matter.title",
   );
 });
@@ -283,8 +286,17 @@ Deno.test("part and chapter sub-entries match their own children only", () => {
   assertEquals(sel("chapter.number"), ".chapter > .number");
   assertEquals(
     sel("prose-matter.title"),
-    ".matter-foreword .title, .matter-preface .title, .matter-introduction .title",
+    ".matter-titled .title",
   );
+  // A custom section's title is the shared one; a book's own Contents title
+  // still opens itself.
+  const titled = (type: string) =>
+    matchKey(
+      [["title"], ["matter", `matter-${type}`, "matter-titled"], bml],
+      catalog,
+    );
+  assertEquals(titled("witnesses"), "prose-matter.title");
+  assertEquals(titled("toc"), "toc.title");
 });
 
 Deno.test("a classed <p> goes to its own entry, not Paragraph", () => {
@@ -463,7 +475,7 @@ Deno.test("inheritedFont names what an unset font actually resolves to", () => {
     fonts: { body: "Crimson Pro", display: "Cormorant Garamond" },
     elements: {
       body: { "font-family": "body" },
-      toc: { title: {}, "toc-part": { number: {} } },
+      toc: { title: { "font-size": "16pt" }, "toc-part": { number: {} } },
       chapter: { "font-family": "display", title: {} },
     },
   };
