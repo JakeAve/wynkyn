@@ -260,13 +260,21 @@ chromeTest({
         "Another.",
         "{/verses}",
         "",
+        "{verses: w}",
+        "{dropcap}",
+        "Initial.",
+        "{/verses}",
+        "",
         "{columns: 2}",
         "Left.",
         "{col}",
         "Right.",
         "{/columns}",
       ].join("\n")),
-      { notes: { placement: "endnote" } },
+      {
+        notes: { placement: "endnote" },
+        numbering: { verses: { show: { dropcap: true } } },
+      },
     );
     const metadata = {
       elements: {
@@ -301,7 +309,7 @@ chromeTest({
         verseNumber: `${cs(".verse .number").fontSize} ${
           cs(".verse .number").letterSpacing
         }`,
-        verses: [...document.querySelectorAll(".verse")].map((v) =>
+        verses: [...document.querySelectorAll("#v .verse")].map((v) =>
           getComputedStyle(v).marginTop
         ),
         author: cs(".author").textIndent,
@@ -332,5 +340,18 @@ chromeTest({
       note: "6px",
       ink: Array(2).fill("rgb(0, 0, 0) none"),
     });
+    // The float above is off for that book; a floated cap must not overtake
+    // its verse number.
+    await page.setContent(
+      `<style>${
+        Deno.readTextFileSync(new URL("./base.css", import.meta.url))
+      }</style>${html}`,
+    );
+    assert(
+      await page.evaluate(() =>
+        document.querySelector("#w .number")!.getBoundingClientRect().right <=
+          document.querySelector("#w .dropcap")!.getBoundingClientRect().left
+      ),
+    );
   },
 });

@@ -35,6 +35,7 @@ export type FacetId =
   | "emph"
   | "numerals"
   | "perpart"
+  | "versenum"
   | "show"
   | "notes"
   | "ornament"
@@ -423,6 +424,17 @@ const TABLE: Facet[] = [
     rows: [{
       label: "Restart each part",
       path: ["numbering", "chapters", "per-part"],
+      control: on(true, false),
+    }],
+  },
+  {
+    id: "versenum",
+    label: "Verse number",
+    kinds: ["span"],
+    section: "numbering",
+    rows: [{
+      label: "Verse number",
+      path: ["numbering", "verses", "show", "dropcap"],
       control: on(true, false),
     }],
   },

@@ -311,10 +311,11 @@ function renderContent(
       // No space after the number: in justified text it is the first stretchable
       // space on the line, so it soaks up the whole line's justification slack
       // and reads as a ragged indent. base.css spaces it with padding instead.
+      const dropcapNumber = opts.numbering?.verses?.show?.dropcap;
       const verses = node.verses.map((v, i) => {
         const num = `<span class="number">${node.start + i}</span>`;
         return v.kind === "dropcap"
-          ? dropcapHtml(v, ctx, opts, " verse", num)
+          ? dropcapHtml(v, ctx, opts, " verse", dropcapNumber ? num : "")
           : `<p class="verse"${dl(v)}>${num}${
             renderInlines(v.inlines, ctx)
           }</p>`;

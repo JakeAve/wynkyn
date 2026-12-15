@@ -178,6 +178,13 @@ section.matter-colophon p,
   padding-right: 0.3em;
   line-height: 0;
 }
+/* The initial floats, so an inline number would be pushed past it, into the
+   middle of the word. Floated too, it keeps its place ahead of the cap. It
+   needs a line box of its own: a float with none rides half above the line. */
+:where(.bml .verse.has-dropcap .number) {
+  float: left;
+  line-height: 1;
+}
 /* Set in columns (`elements.zone-body`), a part's opener and a half-page
    illustration cross them; a chapter's number stays in its column, as a
    Bible's does. */
