@@ -1,5 +1,5 @@
 {
-  "spec": "0.7",
+  "spec": "0.8",
   "page": {
     "size": "5.25in 8in",
     "margins": {
@@ -61,11 +61,6 @@
       }
     },
     "toc": {
-      "title": {
-        "font-family": "display",
-        "font-size": "16pt",
-        "text-align": "center"
-      },
       "entry": {
         "font-size": "10pt"
       },

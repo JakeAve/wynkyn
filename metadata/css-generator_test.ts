@@ -98,13 +98,16 @@ Deno.test("flat and nested props may mix on one key", () => {
   assertStringIncludes(css, ".verses .number {");
 });
 
-Deno.test("prose-matter fans out to the three prose matter types", () => {
+Deno.test("the shared title goes first, so a section's own wins", () => {
   const css = generateDomCSS({
-    elements: { "prose-matter": { title: { "font-size": "16pt" } } },
+    elements: {
+      toc: { title: { "font-size": "20pt" } },
+      "prose-matter": { title: { "font-size": "16pt" } },
+    },
   });
-  assertStringIncludes(css, ".matter-foreword .title");
-  assertStringIncludes(css, ".matter-preface .title");
-  assertStringIncludes(css, ".matter-introduction .title");
+  assert(
+    css.indexOf(".matter-titled .title") < css.indexOf(".matter-toc .title"),
+  );
 });
 
 Deno.test("em maps to .bml em", () => {
@@ -857,4 +860,9 @@ Deno.test("isPaint: colors, opacity and shadows; never a custom property", () =>
   for (const p of ["--x-color", "border-top", "background", "font-size"]) {
     assert(!isPaint(p), p);
   }
+});
+
+Deno.test("a null shared title is skipped, not thrown on", () => {
+  const meta = { elements: { "prose-matter": { title: null } } };
+  generateDomCSS(meta as unknown as Parameters<typeof generateDomCSS>[0]);
 });

@@ -982,7 +982,7 @@ Deno.test("renderSegments: run-on chapters merge into the segment before", () =>
   // A run never crosses zones: the preface keeps its own.
   assertStringIncludes(
     segs[3]!.html,
-    'class="matter matter-preface zone-front"',
+    'class="matter matter-preface matter-titled zone-front"',
   );
   // Everything run on: the book is one segment, render() itself.
   const all = {

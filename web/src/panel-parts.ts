@@ -47,6 +47,7 @@ import {
   bookParts,
   catalogFor,
   ensureProps,
+  focusOf,
   getProps,
   inheritedFont,
   inheritedValue,
@@ -148,17 +149,15 @@ const LABELS: Record<string, string> = {
 function labelOf(entry: StyleEntry, part: BookPart): string {
   const own = LABELS[entry.key];
   if (own) return own;
+  // A section's own title sits beside the shared one: say whose it is.
+  if (part.id === "titles" && entry.key !== "prose-matter.title") {
+    return `${entry.group} title`;
+  }
   if (entry.key.includes(".")) return entry.label;
   if (part.keys.length < 2) {
     return entry.kind === "page" ? "Whole page" : "Text";
   }
   return entry.label === "Everything" ? cap(entry.key) : entry.label;
-}
-
-// The section's data-focus: the sub-element ("number"), or a flat type itself.
-function focusOf(key: string): string {
-  const type = key.split(".")[0]!;
-  return key.slice(type.length + 1) || type;
 }
 
 function detail(ctx: PanelContext, part: BookPart): Node[] {
@@ -175,10 +174,12 @@ function detail(ctx: PanelContext, part: BookPart): Node[] {
     facetSection(ctx, v, e, labelOf(e, part))
   );
   recount();
+  const pointer = titlePointer(ctx, part);
   const ornaments = ornamentType(part.id)
     ? ornamentsBlock(ctx, v, ornamentType(part.id)!)
     : null;
   return [
+    ...(pointer ? [pointer] : []),
     ...sections.map((s) => s.el),
     ...(ornaments ? [ornaments.el] : []),
     footer(count, () => {
@@ -190,6 +191,16 @@ function detail(ctx: PanelContext, part: BookPart): Node[] {
       ctx.go({ tab: "parts", part: part.id });
     }),
   ];
+}
+
+// Contents and the appendix take the book's Section titles; a link says so
+// until the book gives one its own title (§4.5).
+function titlePointer(ctx: PanelContext, part: BookPart): Node | null {
+  const type = { contents: "toc", appendix: "appendix" }[part.id];
+  if (!type || part.keys.includes(`${type}.title`)) return null;
+  const go = el("button", "where", "Change");
+  go.onclick = () => ctx.go({ tab: "parts", part: "titles" });
+  return row("Title", el("span", "ctl", el("span", "", "Section titles"), go));
 }
 
 // ---- facets ----

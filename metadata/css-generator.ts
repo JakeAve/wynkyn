@@ -66,6 +66,8 @@ export function selectorFor(key: string): string {
   return `.${key}`;
 }
 
+export const SHARED_TITLE = ".matter-titled .title";
+
 // A sub-element under each alternative of `parent`. `sub` is a selector part
 // (".title", "em"). Directly under a part or a chapter it is a child: a part
 // holds its chapters and a chapter its verses, so `.part .title` would style
@@ -199,10 +201,22 @@ export function domRules(metadata: Metadata): DomRule[] {
 
 function walkRules(metadata: Metadata, paint: boolean): DomRule[] {
   const out: DomRule[] = [];
+  // The shared title goes first, so a section's own title wins the tie. It
+  // reaches every titled section, not only the key's three prose types.
+  const shared = metadata.elements?.["prose-matter"]?.title;
+  if (shared && typeof shared === "object") {
+    emitStyle(SHARED_TITLE, shared, metadata, out, paint);
+  }
   for (const [key, style] of Object.entries(metadata.elements ?? {})) {
-    if (KEY_RE.test(key)) {
-      emitStyle(selectorFor(key), style, metadata, out, paint);
+    if (!KEY_RE.test(key)) continue;
+    let rest = style;
+    if (
+      key === "prose-matter" && style.title && typeof style.title === "object"
+    ) {
+      const { title: _emitted, ...others } = style;
+      rest = others;
     }
+    emitStyle(selectorFor(key), rest, metadata, out, paint);
   }
   for (const [cls, props] of Object.entries(metadata.is ?? {})) {
     if (CLASS_NAME_RE.test(cls)) {

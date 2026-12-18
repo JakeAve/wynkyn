@@ -515,7 +515,11 @@ function renderMatter(
   const onePage = opts.onePage?.[m.type] ?? display;
   const open = `<section class="matter matter-${escapeHtml(m.type)}${
     display ? " matter-display" : ""
-  }${zoneClass(zone)}" id="${id}"${dl(m)}${onePage ? " data-one-page" : ""}>`;
+  }${
+    // Takes the shared title style (§4.5).
+    !display ? " matter-titled" : ""}${zoneClass(zone)}" id="${id}"${dl(m)}${
+    onePage ? " data-one-page" : ""
+  }>`;
   if (m.type === "toc") {
     const onlyTitles = m.children.every((c) =>
       isShortTitle(c) || c.kind === "component" && c.name === "title"

@@ -7,9 +7,10 @@ import type { TreeNode } from "./tree-data.ts";
 import {
   folioAreas,
   selectorFor,
+  SHARED_TITLE,
   subSelector,
 } from "../../metadata/css-generator.ts";
-import { CLASS_NAME_RE } from "../../parser/types.ts";
+import { CLASS_NAME_RE, MATTER_TYPES } from "../../parser/types.ts";
 import type { FacetId, Kind } from "./facets.ts";
 import type {
   CssProps,
@@ -107,6 +108,8 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ["Copyright", "copyright", []], // the page: position, shared type
   ["Copyright", "copyright", ["copyright-line", "rights", "isbn", "edition"]],
   ["Dedication", "dedication", []],
+  // Before Contents: a book's own `toc.title` must win the click.
+  ["Section", "prose-matter", ["title"]],
   // Outside in: the heading, the row box, the per-level rows that override
   // it, then the spans inside a row in reading order. Per-level spans are
   // appended by TOC_NESTED.
@@ -124,7 +127,6 @@ const ELEMENTS: Array<[string, string, string[]]> = [
     "leader",
     "page",
   ]],
-  ["Foreword / preface / introduction", "prose-matter", ["title"]],
   // Openers read as on the page: the page box, then top to bottom.
   ["Part", "part", []],
   ["Part", "part", ["number", "title"]],
@@ -144,7 +146,6 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ["Illustration", "illustration", []],
   ["Illustration", "illustration", ["caption"]],
   ["Colophon", "colophon", []],
-  ["Appendix", "appendix", ["title"]],
 ];
 
 function titleCase(s: string): string {
@@ -183,7 +184,9 @@ const STATIC_CATALOG: StyleEntry[] = ELEMENTS.flatMap(([group, type, subs]) =>
       label: labelFor(sub),
       path: ["elements", type, sub],
       section: "elements" as const,
-      selector: subSelector(selectorFor(type), `.${sub}`),
+      selector: type === "prose-matter"
+        ? SHARED_TITLE
+        : subSelector(selectorFor(type), `.${sub}`),
       ...facetsOf(`${type}.${sub}`),
     }))
     : [{
@@ -283,6 +286,37 @@ const TOC_NESTED: StyleEntry[] = (["toc-part", "toc-chapter"] as const).flatMap(
     })),
 );
 
+// The appendix, bibliography, index and custom sections take the Section
+// titles; one that sets its own gets an entry, or a click would edit the shared
+// title to no effect (§4.5).
+function ownTitleEntries(metadata: Metadata): StyleEntry[] {
+  return Object.keys(metadata.elements ?? {}).filter((key) => {
+    const custom = key.startsWith("matter-") && CLASS_NAME_RE.test(key) &&
+      !Object.hasOwn(MATTER_TYPES, key.slice(7));
+    if (!custom && !["appendix", "bibliography", "index"].includes(key)) {
+      return false;
+    }
+    const path = ["elements", key, "title"];
+    return Object.keys(getProps(metadata, { path })).length > 0;
+  }).map((key) => ({
+    key: `${key}.title`,
+    group: titleCase(key.replace(/^matter-/, "")),
+    label: "Title",
+    path: ["elements", key, "title"],
+    section: "elements",
+    selector: subSelector(selectorFor(key), ".title"),
+    kind: "block",
+  }));
+}
+
+// Where the panel scrolls for an entry: chapter.number → "number", a flat type
+// → itself. A section's own title would collide with the shared "title".
+export function focusOf(key: string): string {
+  const type = typeOf(key);
+  if (type.startsWith("matter-")) return key;
+  return key.slice(type.length + 1) || type;
+}
+
 // Give each `{is: name}` the manuscript uses an entry, empty if unstyled, so
 // it can be picked and styled before it has any CSS. An empty entry whose name
 // left the manuscript goes (the half-typed `{is: fo}` on the way to `foo`).
@@ -310,11 +344,18 @@ export function catalogFor(metadata: Metadata): StyleEntry[] {
     selector: `.is-${name}`,
     kind: "block",
   }));
-  const i = STATIC_CATALOG.findLastIndex((e) => e.key.startsWith("toc.")) + 1;
+  // Contents takes the shared title; its own is offered only to a book that
+  // still sets one (§4.5).
+  const own = getProps(metadata, { path: ["elements", "toc", "title"] });
+  const fixed = Object.keys(own).length
+    ? STATIC_CATALOG
+    : STATIC_CATALOG.filter((e) => e.key !== "toc.title");
+  const i = fixed.findLastIndex((e) => e.key.startsWith("toc.")) + 1;
   return [
-    ...STATIC_CATALOG.slice(0, i),
+    ...fixed.slice(0, i),
     ...TOC_NESTED,
-    ...STATIC_CATALOG.slice(i),
+    ...fixed.slice(i),
+    ...ownTitleEntries(metadata),
     PARAGRAPH,
     ...pageNumberEntries(metadata),
     ...runningEntries(metadata),
@@ -438,7 +479,7 @@ export interface EpubResult {
 export interface BookPart {
   id: string;
   name: string;
-  group: "furniture" | "front" | "body" | "back" | "custom";
+  group: "book" | "furniture" | "front" | "body" | "back" | "custom";
   keys: string[]; // catalog entry keys, in display order
 }
 
@@ -451,7 +492,11 @@ const PARTS: Array<[string, string, BookPart["group"], string[]]> = [
   ["copyright", "Copyright", "front", ["copyright"]],
   ["dedication", "Dedication", "front", ["dedication"]],
   ["contents", "Contents", "front", ["toc"]],
-  ["prose", "Foreword, preface, introduction", "front", ["prose-matter"]],
+  ["titles", "Section titles", "book", [
+    "prose-matter",
+    "bibliography",
+    "index",
+  ]],
   ["body", "Body text", "body", ["body", "paragraph", "em", "zone-body"]],
   ["part", "Part opener", "body", ["part"]],
   ["chapter", "Chapter opener", "body", ["chapter"]],
@@ -480,7 +525,10 @@ export function bookParts(metadata: Metadata): BookPart[] {
     id,
     name,
     group,
-    keys: types.flatMap((t) => keys.filter((k) => typeOf(k) === t)),
+    keys: [
+      ...types.flatMap((t) => keys.filter((k) => typeOf(k) === t)),
+      ...id === "titles" ? keys.filter((k) => k.startsWith("matter-")) : [],
+    ],
   }));
   for (const name of Object.keys(metadata.is ?? {})) {
     parts.push({
@@ -501,12 +549,7 @@ export function routeFor(key: string, metadata: Metadata): Route {
   const part = bookParts(metadata).find((p) => p.keys.includes(key));
   if (!part) return { tab: "parts" };
   if (part.group === "custom") return { tab: "parts", part: part.id };
-  // chapter.number → "number"; a flat type (heading, quote) is its own block.
-  return {
-    tab: "parts",
-    part: part.id,
-    focus: key.slice(type.length + 1) || type,
-  };
+  return { tab: "parts", part: part.id, focus: focusOf(key) };
 }
 
 // The alias an entry's text is set in: its own font-family, else the nearest

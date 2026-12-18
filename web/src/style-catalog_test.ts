@@ -18,6 +18,7 @@ import {
 } from "./style-catalog.ts";
 
 const catalog = catalogFor({
+  elements: { toc: { title: { "font-size": "20pt" } } },
   is: { telegram: { "font-family": "monospace" } },
 });
 
@@ -110,7 +111,7 @@ Deno.test("every catalog entry belongs to exactly one part", () => {
     "Copyright",
     "Dedication",
     "Contents",
-    "Foreword, preface, introduction",
+    "Section titles",
     "Body text",
     "Part opener",
     "Chapter opener",
@@ -245,7 +246,9 @@ Deno.test("nested matter sub-elements use the matter type", () => {
     "title-page.title",
   );
   assertEquals(
-    matchKey([["title"], ["matter", "matter-preface"], ["bml"]], catalog),
+    matchKey([["title"], ["matter", "matter-preface", "matter-titled"], [
+      "bml",
+    ]], catalog),
     "prose-matter.title",
   );
 });
@@ -283,8 +286,17 @@ Deno.test("part and chapter sub-entries match their own children only", () => {
   assertEquals(sel("chapter.number"), ".chapter > .number");
   assertEquals(
     sel("prose-matter.title"),
-    ".matter-foreword .title, .matter-preface .title, .matter-introduction .title",
+    ".matter-titled .title",
   );
+  // A custom section's title is the shared one; a book's own Contents title
+  // still opens itself.
+  const titled = (type: string) =>
+    matchKey(
+      [["title"], ["matter", `matter-${type}`, "matter-titled"], bml],
+      catalog,
+    );
+  assertEquals(titled("witnesses"), "prose-matter.title");
+  assertEquals(titled("toc"), "toc.title");
 });
 
 Deno.test("a classed <p> goes to its own entry, not Paragraph", () => {
@@ -463,7 +475,7 @@ Deno.test("inheritedFont names what an unset font actually resolves to", () => {
     fonts: { body: "Crimson Pro", display: "Cormorant Garamond" },
     elements: {
       body: { "font-family": "body" },
-      toc: { title: {}, "toc-part": { number: {} } },
+      toc: { title: { "font-size": "16pt" }, "toc-part": { number: {} } },
       chapter: { "font-family": "display", title: {} },
     },
   };
@@ -631,4 +643,32 @@ Deno.test("book colors: what a part inherits, and who uses each (§4.15)", () =>
   assertEquals(users.includes("Running heads"), true);
   // Fonts are unchanged by the color form.
   assertEquals(usedBy(meta, "rubric").length, 0);
+});
+
+Deno.test("a section gets a title entry of its own only while the book sets one", () => {
+  const plain = catalogFor({}).map((e) => e.key);
+  assertEquals(plain.includes("toc.title"), false);
+  const meta = {
+    elements: { "matter-witnesses": { title: { "font-size": "9pt" } } },
+  };
+  const chain = [["title"], ["matter", "matter-witnesses", "matter-titled"]];
+  assertEquals(
+    matchKey(chain, catalogFor(meta)),
+    "matter-witnesses.title",
+  );
+  assertEquals(matchKey(chain, catalogFor({})), "prose-matter.title");
+});
+
+Deno.test("an appendix title is the section title unless the book sets its own", () => {
+  const chain = [["title"], ["matter", "matter-appendix", "matter-titled"]];
+  assertEquals(matchKey(chain, catalogFor({})), "prose-matter.title");
+  assertEquals(
+    matchKey(
+      chain,
+      catalogFor({
+        elements: { appendix: { title: { "font-size": "9pt" } } },
+      }),
+    ),
+    "appendix.title",
+  );
 });

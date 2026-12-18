@@ -27,6 +27,7 @@ export interface ItemSources {
 }
 
 const PART_GROUP: Record<BookPart["group"], string> = {
+  book: "Book",
   furniture: "Page furniture",
   front: "Front matter",
   body: "Body",
