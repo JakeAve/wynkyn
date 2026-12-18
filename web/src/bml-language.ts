@@ -234,9 +234,7 @@ const PAGE_FIELDS = new Set([
 
 // Sections sharing the front matter title are styled as `prose-matter`.
 function matterStruct(type: string): string {
-  return type === "toc" || type === "appendix" || matterType(type).display
-    ? type
-    : "prose-matter";
+  return type === "toc" || matterType(type).display ? type : "prose-matter";
 }
 
 function ownTitleKey(type: string): string {

@@ -111,7 +111,7 @@ Deno.test("every catalog entry belongs to exactly one part", () => {
     "Copyright",
     "Dedication",
     "Contents",
-    "Front matter titles",
+    "Section titles",
     "Body text",
     "Part opener",
     "Chapter opener",
@@ -657,4 +657,18 @@ Deno.test("a section gets a title entry of its own only while the book sets one"
     "matter-witnesses.title",
   );
   assertEquals(matchKey(chain, catalogFor({})), "prose-matter.title");
+});
+
+Deno.test("an appendix title is the section title unless the book sets its own", () => {
+  const chain = [["title"], ["matter", "matter-appendix", "matter-titled"]];
+  assertEquals(matchKey(chain, catalogFor({})), "prose-matter.title");
+  assertEquals(
+    matchKey(
+      chain,
+      catalogFor({
+        elements: { appendix: { title: { "font-size": "9pt" } } },
+      }),
+    ),
+    "appendix.title",
+  );
 });

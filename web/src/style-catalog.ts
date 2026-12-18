@@ -109,7 +109,7 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ["Copyright", "copyright", ["copyright-line", "rights", "isbn", "edition"]],
   ["Dedication", "dedication", []],
   // Before Contents: a book's own `toc.title` must win the click.
-  ["Front matter", "prose-matter", ["title"]],
+  ["Section", "prose-matter", ["title"]],
   // Outside in: the heading, the row box, the per-level rows that override
   // it, then the spans inside a row in reading order. Per-level spans are
   // appended by TOC_NESTED.
@@ -146,7 +146,6 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ["Illustration", "illustration", []],
   ["Illustration", "illustration", ["caption"]],
   ["Colophon", "colophon", []],
-  ["Appendix", "appendix", ["title"]],
 ];
 
 function titleCase(s: string): string {
@@ -294,7 +293,9 @@ function ownTitleEntries(metadata: Metadata): StyleEntry[] {
   return Object.keys(metadata.elements ?? {}).filter((key) => {
     const custom = key.startsWith("matter-") && CLASS_NAME_RE.test(key) &&
       !Object.hasOwn(MATTER_TYPES, key.slice(7));
-    if (!custom && key !== "bibliography" && key !== "index") return false;
+    if (!custom && !["appendix", "bibliography", "index"].includes(key)) {
+      return false;
+    }
     const path = ["elements", key, "title"];
     return Object.keys(getProps(metadata, { path })).length > 0;
   }).map((key) => ({
@@ -478,7 +479,7 @@ export interface EpubResult {
 export interface BookPart {
   id: string;
   name: string;
-  group: "furniture" | "front" | "body" | "back" | "custom";
+  group: "book" | "furniture" | "front" | "body" | "back" | "custom";
   keys: string[]; // catalog entry keys, in display order
 }
 
@@ -491,7 +492,7 @@ const PARTS: Array<[string, string, BookPart["group"], string[]]> = [
   ["copyright", "Copyright", "front", ["copyright"]],
   ["dedication", "Dedication", "front", ["dedication"]],
   ["contents", "Contents", "front", ["toc"]],
-  ["prose", "Front matter titles", "front", [
+  ["titles", "Section titles", "book", [
     "prose-matter",
     "bibliography",
     "index",
@@ -526,7 +527,7 @@ export function bookParts(metadata: Metadata): BookPart[] {
     group,
     keys: [
       ...types.flatMap((t) => keys.filter((k) => typeOf(k) === t)),
-      ...id === "prose" ? keys.filter((k) => k.startsWith("matter-")) : [],
+      ...id === "titles" ? keys.filter((k) => k.startsWith("matter-")) : [],
     ],
   }));
   for (const name of Object.keys(metadata.is ?? {})) {

@@ -107,6 +107,7 @@ function styleNav(meta: Metadata): Array<[string, NavRow[]]> {
     route: { tab: "parts", part: p.id },
   });
   const body = parts.find((p) => p.id === "body")!;
+  const titles = parts.find((p) => p.id === "titles")!;
   const out: Array<[string, NavRow[]]> = [[
     "Book",
     [
@@ -115,6 +116,7 @@ function styleNav(meta: Metadata): Array<[string, NavRow[]]> {
       { id: "fonts", label: "Fonts", route: { tab: "fonts" } },
       { id: "colors", label: "Colors", route: { tab: "colors" } },
       row(body),
+      row(titles),
     ],
   ]];
   for (const [group, title] of GROUPS) {

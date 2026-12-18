@@ -1462,11 +1462,7 @@ key (`title-page → author → text-indent`) still overrides the section.
   },
 
   "footnote": { "font-size": "8.5pt" },
-  "colophon": { "font-size": "9pt", "text-align": "center" },
-
-  "appendix": {
-    "title": { "font-family": "display", "font-size": "15pt", "text-align": "center" }
-  }
+  "colophon": { "font-size": "9pt", "text-align": "center" }
 }
 ```
 
@@ -1506,10 +1502,11 @@ Notes on specific keys:
 - `prose-matter` applies to the prose matter types — foreword, preface, and
   introduction.
 - `prose-matter.title` reaches further: it is the one title style for every
-  matter section that is not a display page and not an appendix, so Contents,
-  the prose types, bibliography, index and custom types. A title set on a
-  section's own key (`toc.title`, `matter-<type>.title`) wins over it. The panel
-  offers such a title only while the book sets one.
+  matter section that is not a display page, so Contents, the prose types, the
+  appendix, bibliography, index and custom types. The panel calls it Section
+  titles. A title set on a section's own key (`toc.title`, `appendix.title`,
+  `matter-<type>.title`) wins over it, and the panel offers such a title only
+  while the book sets one.
 - `break` styles every `{break}` sentinel type-wide. Per-kind treatment for
   slugged breaks (`{break: passage-of-years}`) is addressed by slug, via the
   per-slug override mechanism added in Plan 4 (§7.4, §9) — the same way any
