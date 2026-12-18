@@ -861,3 +861,8 @@ Deno.test("isPaint: colors, opacity and shadows; never a custom property", () =>
     assert(!isPaint(p), p);
   }
 });
+
+Deno.test("a null shared title is skipped, not thrown on", () => {
+  const meta = { elements: { "prose-matter": { title: null } } };
+  generateDomCSS(meta as unknown as Parameters<typeof generateDomCSS>[0]);
+});

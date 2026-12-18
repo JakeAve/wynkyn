@@ -286,8 +286,8 @@ const TOC_NESTED: StyleEntry[] = (["toc-part", "toc-chapter"] as const).flatMap(
     })),
 );
 
-// A custom section, the bibliography or the index takes the front matter
-// title; one that sets its own gets an entry, or a click would edit the shared
+// The appendix, bibliography, index and custom sections take the Section
+// titles; one that sets its own gets an entry, or a click would edit the shared
 // title to no effect (§4.5).
 function ownTitleEntries(metadata: Metadata): StyleEntry[] {
   return Object.keys(metadata.elements ?? {}).filter((key) => {

@@ -204,13 +204,15 @@ function walkRules(metadata: Metadata, paint: boolean): DomRule[] {
   // The shared title goes first, so a section's own title wins the tie. It
   // reaches every titled section, not only the key's three prose types.
   const shared = metadata.elements?.["prose-matter"]?.title;
-  if (typeof shared === "object") {
+  if (shared && typeof shared === "object") {
     emitStyle(SHARED_TITLE, shared, metadata, out, paint);
   }
   for (const [key, style] of Object.entries(metadata.elements ?? {})) {
     if (!KEY_RE.test(key)) continue;
     let rest = style;
-    if (key === "prose-matter" && typeof style.title === "object") {
+    if (
+      key === "prose-matter" && style.title && typeof style.title === "object"
+    ) {
       const { title: _emitted, ...others } = style;
       rest = others;
     }

@@ -160,7 +160,6 @@ function labelOf(entry: StyleEntry, part: BookPart): string {
   return entry.label === "Everything" ? cap(entry.key) : entry.label;
 }
 
-// The section's data-focus: the sub-element ("number"), or a flat type itself.
 function detail(ctx: PanelContext, part: BookPart): Node[] {
   const { meta } = ctx;
   const catalog = new Map(catalogFor(meta).map((e) => [e.key, e]));
