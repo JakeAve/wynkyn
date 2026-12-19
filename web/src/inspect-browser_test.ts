@@ -42,31 +42,30 @@ const why = async (page: Page) =>
   );
 
 appTest({
-  name: "inspect: at 200% the pin ring lands on the paragraph",
+  name: "inspect: at 130% the pin ring lands on the paragraph",
   fn: () =>
     withBook(async (page) => {
-      for (let i = 0; i < 10; i++) {
+      const zoom = page.locator('#zoom [data-zoom="menu"]');
+      while (await zoom.innerText() !== "130%") {
         await page.getByRole("button", { name: "Zoom in" }).click();
       }
-      assertEquals(
-        await page.locator('#zoom [data-zoom="menu"]').innerText(),
-        "200%",
-      );
       await page.locator("#inspect").click();
       const para = page.locator(LIVE).nth(3).locator(LONG);
-      await para.click();
+      // Scrolling to the click can change the mounted pages, and so which is nth(3).
+      const clicked = (await para.elementHandle())!;
+      await clicked.click();
       await page.locator("#inspect-overlay .ring.pin").waitFor();
       await frames(page);
-      const [ring, target] = await page.evaluate((sel) => {
+      const [ring, target] = await page.evaluate((el) => {
         const box = (el: Element | null) => {
           const r = el!.getBoundingClientRect();
           return [r.left, r.top, r.width, r.height];
         };
         return [
           box(document.querySelector("#inspect-overlay .ring.pin")),
-          box(document.querySelectorAll(sel.live)[3]!.querySelector(sel.p)),
+          box(el as Element),
         ];
-      }, { live: LIVE, p: LONG });
+      }, clicked);
       // The ring is an outline, drawn outside the mark's box: none to undo.
       ring.forEach((v, i) =>
         assert(Math.abs(v - target[i]!) <= 1, `ring ${ring} on ${target}`)

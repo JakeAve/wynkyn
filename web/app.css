@@ -750,12 +750,6 @@ kbd {
 .menu button[aria-checked="true"] svg {
   visibility: visible;
 }
-.menu .d {
-  margin-left: auto;
-  padding-left: var(--s-5);
-  font-size: var(--fs-sm);
-  color: var(--muted);
-}
 /* Pane header (§6.11): the pane's own controls at left, expand at right. */
 .pane-head {
   display: flex;
@@ -1732,8 +1726,8 @@ body.typing #editor .pane-head {
   padding: var(--s-6);
   position: relative;
   /* --preview-fit: fitPreview(), a spread across the pane; --preview-user:
-     the reader's zoom (preview-zoom.ts), 1 at fit */
-  --preview-zoom: calc(var(--preview-fit, 1) * var(--preview-user, 1));
+     the reader's own scale (preview-zoom.ts), unset while fitting */
+  --preview-zoom: var(--preview-user, var(--preview-fit, 1));
 }
 /* macOS overlay scrollbars hide when idle and take the theme's thumb, which
    vanishes over paper when zoomed in; only ::-webkit-scrollbar makes Chrome
@@ -1831,7 +1825,7 @@ body.typing #editor .pane-head {
   visibility: hidden;
 }
 /* Spread layout (spec §7.6): two book pages per row, page 1 recto-alone.
-   --preview-zoom is fit × the reader's zoom, so at 100% a spread fits the pane.
+   --preview-zoom is the reader's scale, or else the spread fit.
    The box is one spread wide and centred, so zoomed past the pane it scrolls
    sideways instead of wrapping to a page per row; a last verso sits left. */
 .pagedjs_pages {

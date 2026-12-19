@@ -281,11 +281,11 @@ appTest({
       await at(1);
 
       const pct = page.locator('#zoom [data-zoom="menu"]');
-      assertEquals(await pct.textContent(), "100%");
+      assertEquals(await pct.textContent(), "Fit");
       await page.keyboard.press("Control+Equal");
-      assert(parseInt((await pct.textContent()) ?? "") > 100, "zoomed in");
+      assert(parseInt((await pct.textContent()) ?? "") > 0, "zoomed in");
       await page.keyboard.press("Control+0");
-      assertEquals(await pct.textContent(), "100%");
+      assertEquals(await pct.textContent(), "Fit");
 
       await page.keyboard.press("Control+2");
       await page.keyboard.press("Control+Shift+1");

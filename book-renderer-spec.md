@@ -2641,17 +2641,20 @@ The right column in Write and Style (§7.1): the live, print-accurate spread
 view, under the pages pane's header, whose corner button expands it to the whole
 width (§7.1).
 
-**Zoom.** At 100% a spread fits the pane's width (never larger than 1:1). The
-header's `−` `100%` `+`, just before the expand button, steps by 10% from 50% to
-400%; the percentage opens a menu with Fit spread (100%) and Fit page (one whole
-page fits the pane, centred); Mod+= and Mod+− step, Mod+0 fits the spread, while
+**Zoom.** The pages open at Fit spread: a spread fits the pane's width (never
+larger than 1:1) and follows it as the pane resizes, and the header reads `Fit`.
+A percentage is a scale of the page's true size (100% is 1:1) and holds whatever
+the pane's width. The header's `−` `Fit` `+`, just before the expand button,
+steps by 10% from 20% to 400%, starting from the size on screen; the middle
+button opens a menu with Fit spread and Fit page (one whole page fits the pane,
+centred, as a percentage); Mod+= and Mod+− step, Mod+0 fits the spread, while
 the pages are shown (otherwise the browser zooms). Mod-scroll or a trackpad
-pinch over the pages zooms continuously between 50% and 400% around the pointer;
-the buttons and menu zoom around the pane's centre. Past 100% the spread stays
-side by side and the pane scrolls sideways. Zoom is the reader's own (remembered
-in the browser, `preview-zoom`), not the book's: it is CSS zoom over a layout
-made at 1:1, so it never re-renders and never reaches paper. The sheet view in
-Publish has no zoom.
+pinch over the pages zooms continuously between 20% and 400% around the pointer;
+the buttons and menu zoom around the pane's centre. Wider than the pane, the
+spread stays side by side and the pane scrolls sideways. Zoom is the reader's
+own (remembered in the browser, `preview-scale`), not the book's: it is CSS zoom
+over a layout made at 1:1, so it never re-renders and never reaches paper. The
+sheet view in Publish has no zoom.
 
 **Turning pages.** Alt+] and Alt+[ move to the next or previous page, the next
 spread when pages sit side by side; Alt+Shift+] and Alt+Shift+[ to the next or

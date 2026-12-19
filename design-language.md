@@ -712,11 +712,11 @@ control's tooltip and `kbd` show its key as the platform writes it
   .expand`) pinned to the top-right corner even when the
   controls wrap. A hairline below; the pages pane's header sits on `--desk` with
   none. The pages pane's controls sit at the right instead, beside expand: zoom
-  (`#zoom`), `−` and `+` as small icon buttons around the percentage (Mod+−,
-  Mod+=; Mod+0 fits the spread), a small ghost in tabular figures that opens the
-  zoom menu (§6.9); then Inspect (`#inspect`, Mod+'), a small icon toggle
-  (DevTools' picker arrow) that takes the red wash while on. Both hidden in
-  Publish, where the zoom keys stay the browser's.
+  (`#zoom`), `−` and `+` as small icon buttons around the percentage, or `Fit`
+  (Mod+−, Mod+=; Mod+0 fits the spread), a small ghost in tabular figures that
+  opens the zoom menu (§6.9); then Inspect (`#inspect`, Mod+'), a small icon
+  toggle (DevTools' picker arrow) that takes the red wash while on. Both hidden
+  in Publish, where the zoom keys stay the browser's.
 - **Keys without a control of their own:** Alt+] and Alt+[ step the pages to the
   next or previous spread, Alt+Shift+] and Alt+Shift+[ to the next or previous
   chapter or part opening (⌃ in place of Alt on a Mac, where ⌥] and ⌥[ type ’
@@ -857,7 +857,7 @@ changing, right is the result.
 
 - **Pane headers.** Write pane: Prose | Source (a small seg), Aa and Spelling
   (small ghost buttons opening §6.9 popovers) at left; expand at right. Pages
-  pane: zoom (`−` `100%` `+`), Inspect, then expand, at right. Publish shows the
+  pane: zoom (`−` `Fit` `+`), Inspect, then expand, at right. Publish shows the
   sheets, which don't zoom: a small seg at left picks Layout (the page numbers
   on each sheet) or the sides as they print, Print for a duplex run or Fronts |
   Backs by hand; expand at right. The style panel keeps its view heading inside.
