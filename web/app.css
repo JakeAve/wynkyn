@@ -673,7 +673,7 @@ kbd {
   justify-content: flex-end;
   border-bottom-color: transparent;
 }
-/* Zoom (§6.11, preview-zoom.ts): − 100% + just left of expand; Publish shows
+/* Zoom (§6.11, preview-zoom.ts): − Fit + just left of expand; Publish shows
    the sheets, which don't zoom. */
 #pages .zoom {
   display: flex;
