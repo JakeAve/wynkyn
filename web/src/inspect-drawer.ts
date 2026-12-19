@@ -31,7 +31,7 @@ import {
 
 type Rect = { top: number; bottom: number; left: number; right: number };
 
-/** On-screen px per unzoomed CSS px on this page: fit × the reader's zoom. */
+/** On-screen px per unzoomed CSS px on this page: the reader's zoom, or the fit. */
 export function zoomOf(page: Element): number {
   return page.getBoundingClientRect().width /
     (parseFloat(getComputedStyle(page).width) || 1);
