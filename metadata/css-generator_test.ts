@@ -281,6 +281,32 @@ Deno.test("chapter-range: a variable per entry, labels parsed for the page map, 
   ]);
 });
 
+Deno.test("custom head: its label for the page map, {author} set as text (§4.8)", () => {
+  const running: Running = {
+    odd: [{
+      content: "custom",
+      area: "top-right",
+      label: "{author}: {number}",
+    }],
+  };
+  assertStringIncludes(
+    generatePagedCSS({ running }),
+    "content: var(--running-off, var(--chapter-head-odd-0));",
+  );
+  assertEquals(
+    pageNumberingConfig({ running, language: "nope!" }, ["A", "B"]).ranges,
+    [{
+      name: "--chapter-head-odd-0",
+      one: [
+        { kind: "text", text: "A and B" },
+        { kind: "text", text: ": " },
+        { kind: "token", id: "number" },
+      ],
+      many: null,
+    }],
+  );
+});
+
 Deno.test("running header entries: odd→body:right, even→body:left, page-map variables (§4.8)", () => {
   const css = generatePagedCSS(
     {

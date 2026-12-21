@@ -381,6 +381,8 @@ Deno.test("rangeValue fills the one or the many template as CSS", () => {
   assertEquals(fill(one, head("{part}")), '"Part"');
   assertEquals(fill(one, head("")), '""');
   assertEquals(fill(none, label), '""');
+  assertEquals(fill(two, head("Chapter {number}")), '"Chapter " "III"');
+  assertEquals(fill(none, head("{book}")), "var(--book-title)");
 });
 
 Deno.test("numbering.pages.show: unset is Chicago, a switch or exception sets a folio, never its number (§4.7)", () => {

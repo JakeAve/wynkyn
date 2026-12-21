@@ -107,12 +107,13 @@ export interface Numbering {
   };
 }
 
-// content: "book-title" | "chapter-title" | "part-title" | "page-number" | "none" | literal.
+// content: "book-title" | "chapter-title" | "part-title" | "page-number" | "chapter-range" | "custom" | "none" | literal.
 // area: one of the 16 CSS margin boxes (§4.8). All other keys are CSS props for that box.
 export interface RunningEntry {
   content: string;
   area: string;
-  // chapter-range templates (§4.8); never CSS.
+  // chapter-range and custom templates (§4.8); never CSS.
+  label?: string;
   "range-label"?: string;
   "range-label-many"?: string;
   "range-custom"?: string;

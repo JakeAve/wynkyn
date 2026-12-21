@@ -250,8 +250,8 @@ export interface PageNumberingConfig {
   ranges?: RangeHead[];
 }
 
-// A chapter-range entry's templates; the page map writes the filled one to
-// `name` on each page (§4.8).
+// A chapter-range or custom entry's templates; the page map writes the filled
+// one to `name` on each page (§4.8).
 export interface RangeHead {
   name: string;
   one: TemplatePart[];
@@ -266,6 +266,7 @@ const rangeVar = (side: "odd" | "even", i: number) =>
 const RUNNING_KEYS = new Set([
   "content",
   "area",
+  "label",
   "range-label",
   "range-label-many",
   "range-custom",
@@ -318,13 +319,18 @@ const ZONE_KEYS: ReadonlyArray<
 > = [["front", "front-matter"], ["body", "body"], ["back", "back-matter"]];
 
 // What the page map (renderer/folios.js) formats folios from, per zone (§4.7).
-export function pageNumberingConfig(metadata: Metadata): PageNumberingConfig {
+// `authors`: the title page's {author} lines, which `{author}` prints (§4.8).
+export function pageNumberingConfig(
+  metadata: Metadata,
+  authors: string[] = [],
+): PageNumberingConfig {
   const pages = metadata.numbering?.pages;
   const zones = Object.fromEntries(ZONE_KEYS.map(([zone, key]) => [zone, {
     style: pages?.[key]?.style ?? "arabic",
     show: pages?.[key]?.show ?? true,
   }])) as Record<"front" | "body" | "back", ZoneNumbering>;
   const at = folioAreas(pages?.position)[0]![1];
+  const author = listFormat(metadata.language).format(authors);
   const openerAt = pages?.openers?.position;
   return {
     ...zones,
@@ -337,6 +343,13 @@ export function pageNumberingConfig(metadata: Metadata): PageNumberingConfig {
     heads: headSwitches(metadata),
     ranges: (["odd", "even"] as const).flatMap((side) =>
       (metadata.running?.[side] ?? []).flatMap((e, i) => {
+        if (e.content === "custom") {
+          return [{
+            name: rangeVar(side, i),
+            one: withAuthor(parseTemplate(e.label ?? ""), author),
+            many: null,
+          }];
+        }
         if (e.content !== "chapter-range") return [];
         const many = e["range-label-many"];
         return [{
@@ -349,12 +362,29 @@ export function pageNumberingConfig(metadata: Metadata): PageNumberingConfig {
   };
 }
 
+// `language` is any tag the author typed; a malformed one throws.
+function listFormat(language: string | undefined): Intl.ListFormat {
+  try {
+    return new Intl.ListFormat(language);
+  } catch {
+    return new Intl.ListFormat("en");
+  }
+}
+
+// The author is the book's, not the page's: set as text here, so the page map
+// fills only what changes page to page.
+const withAuthor = (parts: TemplatePart[], author: string): TemplatePart[] =>
+  parts.map((p) =>
+    p.kind === "token" && p.id === "author" ? { kind: "text", text: author } : p
+  );
+
 // Strings read through --running-off, which the page map sets on pages that
 // carry no running head (§4.8).
 function runningContent(value: string, rangeName: string): string {
   const off = (s: string) => `var(--running-off, ${JSON.stringify(s)})`;
   switch (value) {
     case "chapter-range":
+    case "custom":
       return `var(--running-off, var(${rangeName}))`;
     case "book-title":
       return "var(--running-off, var(--book-title))";

@@ -294,25 +294,40 @@
     return entry;
   }
 
+  const CHAPTER_TOKENS = new Set([
+    "chapter",
+    "number",
+    "range",
+    "first",
+    "last",
+  ]);
+
   /**
-   * A chapter-range head's CSS value on this page (§4.8): `{book}` reads the
-   * root's --book-title; "" on a page with no chapter, so no label prints bare.
+   * A chapter-range or custom head's CSS value on this page (§4.8): `{book}`
+   * reads the root's --book-title; "" when it names a chapter and the page has
+   * none, so no label prints bare.
    * @param {PageEntry} entry @param {RangeHead} range
    * @returns {string}
    */
   function rangeValue(entry, range) {
     const first = entry.chapterFirst;
     const last = entry.chapterLast;
-    if (!first) return '""';
     const one = first === last;
+    const template = one ? range.one : range.many ?? range.one;
+    if (
+      !first &&
+      template.some((p) => p.kind === "token" && CHAPTER_TOKENS.has(p.id))
+    ) return '""';
     /** @type {Record<string, string>} */
     const values = {
       range: one ? first : `${first}\u2013${last}`,
       first,
       last,
+      number: first,
+      chapter: entry.chapterTitle,
       part: entry.partTitle,
     };
-    const parts = (one ? range.one : range.many ?? range.one).map((p) =>
+    const parts = template.map((p) =>
       p.kind === "text"
         ? JSON.stringify(p.text)
         : p.id === "book"

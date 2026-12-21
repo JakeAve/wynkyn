@@ -64,8 +64,9 @@ import {
   type PanelContext,
 } from "./style-catalog.ts";
 import type { TreeNode } from "./tree-data.ts";
-import { type TokenDef, variantFields } from "./token-field.ts";
+import { type TokenDef, tokenField, variantFields } from "./token-field.ts";
 import { chapterNumber } from "../../renderer/render.ts";
+import { serializeTemplate } from "../../metadata/template.ts";
 
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -454,8 +455,78 @@ const HEADS = [
   { label: "Chapter range", value: "chapter-range" },
   { label: "Book title", value: "book-title" },
   { label: "Part title", value: "part-title" },
+  { label: "Custom text…", value: "custom" },
   { label: "Nothing", value: "none" },
 ];
+
+const CUSTOM_HEAD = "Chapter {number}";
+// What a custom head starts as, from the content it replaces (§7.5).
+function customSeed(content: string | undefined): string {
+  const as: Record<string, string> = {
+    "chapter-title": "{chapter}",
+    "book-title": "{book}",
+    "part-title": "{part}",
+  };
+  if (content && as[content]) return as[content];
+  if (
+    !content ||
+    (RUNNING_CONTENT_CHOICES as readonly string[]).includes(content)
+  ) return CUSTOM_HEAD;
+  return serializeTemplate([{ kind: "text", text: content }]);
+}
+
+// A custom head's wording (§4.8, §7.5).
+function customRow(
+  ctx: PanelContext,
+  e: RunningEntry,
+  side: "odd" | "even",
+  changed: () => void,
+): HTMLElement {
+  const parts = ctx.sections().filter((n) => n.kind === "part");
+  const first = ctx.sections().flatMap((n) =>
+    n.kind === "part" ? n.children : [n]
+  ).find((c) => c.kind === "chapter");
+  const tokens: TokenDef[] = [
+    {
+      id: "chapter",
+      label: "Chapter title",
+      example: first?.label ?? "Chapter title",
+    },
+    {
+      id: "number",
+      label: "Chapter number",
+      example: chapterNumber(1, ctx.meta.numbering?.chapters),
+    },
+    {
+      id: "part",
+      label: "Part title",
+      example: parts[0]?.label ?? "",
+      unavailable: parts.length ? undefined : "This book has no parts",
+    },
+    { id: "book", label: "Book title", example: bookTitle() },
+    { id: "author", label: "Author", example: "Author" },
+  ];
+  return row(
+    "Wording",
+    tokenField({
+      value: e.label ?? "",
+      tokens,
+      initial: CUSTOM_HEAD,
+      label: `${side === "odd" ? "Right" : "Left"} page running head wording`,
+      onChange(v) {
+        e.label = v;
+        changed();
+      },
+    }),
+  );
+}
+
+const bookTitle = () =>
+  JSON.parse(
+    getComputedStyle(document.documentElement).getPropertyValue(
+      "--book-title",
+    ) || '""',
+  ) || "Book title";
 
 const CUSTOM = "__custom";
 const CUSTOM_LABEL = "Chapter {range}";
@@ -481,11 +552,6 @@ function rangeRows(
   const nodes = ctx.sections();
   const parts = nodes.filter((n) => n.kind === "part");
   const n = (i: number) => chapterNumber(i, ctx.meta.numbering?.chapters);
-  const bookTitle = JSON.parse(
-    getComputedStyle(document.documentElement).getPropertyValue(
-      "--book-title",
-    ) || '""',
-  ) || "Book title";
   const vocab = (one: boolean): TokenDef[] => [
     { id: "range", label: "Range", example: one ? n(1) : `${n(1)}–${n(2)}` },
     { id: "first", label: "First", example: n(1) },
@@ -496,7 +562,7 @@ function rangeRows(
       example: parts[0]?.label ?? "",
       unavailable: parts.length ? undefined : "This book has no parts",
     },
-    { id: "book", label: "Book title", example: bookTitle },
+    { id: "book", label: "Book title", example: bookTitle() },
   ];
   const draw = () => {
     const cur = e["range-label"] ?? "{range}";
@@ -682,6 +748,8 @@ function runningHeads(ctx: PanelContext, view: View): HTMLElement[] {
       below.replaceChildren(
         ...v === "chapter-range" && e
           ? [rangeRows(ctx, e, side, changed)]
+          : v === "custom" && e
+          ? [customRow(ctx, e, side, changed)]
           : v === "chapter-title" && untitled
           ? [h(
             "p",
@@ -700,8 +768,12 @@ function runningHeads(ctx: PanelContext, view: View): HTMLElement[] {
           label,
           select(options, current, (v) => {
             const entries = running[side] ??= [];
-            if (entries[0]) entries[0].content = v;
-            else {
+            const e = entries[0];
+            if (e) {
+              if (v === "custom") e.label = customSeed(e.content);
+              else delete e.label;
+              e.content = v;
+            } else {
               // First head on this side: mirror the other side's styling and
               // position.
               const other = running[side === "odd" ? "even" : "odd"]?.[0];
@@ -710,6 +782,9 @@ function runningHeads(ctx: PanelContext, view: View): HTMLElement[] {
                 ...other,
                 content: v,
                 area: side === "odd" ? at[0] : at[1],
+                label: v === "custom"
+                  ? other?.label ?? customSeed(other?.content)
+                  : undefined,
               });
             }
             // A page of several chapters always holds a chapter start.

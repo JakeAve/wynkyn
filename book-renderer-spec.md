@@ -1678,7 +1678,7 @@ independent margin box.
 `left-middle`, `left-top`
 
 **`content`** — `"book-title"`, `"chapter-title"`, `"part-title"`,
-`"page-number"`, `"chapter-range"`, `"none"`, or a literal string.
+`"page-number"`, `"chapter-range"`, `"custom"`, `"none"`, or a literal string.
 (`"page-number"` remains a legal value for a running entry, e.g. if a user wants
 the page number paired in the same margin box as a title, but the common case —
 a plain page number in its own box — is handled automatically by
@@ -1706,6 +1706,17 @@ or suffix; a book whose chapter numbers are hidden (style `none` or
 that side's array, rather than one `--chapter-head`, since the odd and even
 entries can hold different templates; the page map writes the filled template
 there, through `--running-off` like the other heads.
+
+**`custom`** prints a template of the entry's own, `label`, not CSS (unset
+prints nothing): "Chapter {number}", "{part} · {chapter}", "{author}". It takes
+the tokens of a chapter range and four more: `{chapter}` the page's chapter
+title (what `chapter-title` prints), `{number}` that chapter's number, set like
+`{first}` (so a book whose chapters are numbered in upper roman gets "Chapter V"
+with no title written in the manuscript), and `{author}` the title page's
+`{author}` lines, joined as a list in the book's `language` ("A and B"). Like a
+range, a template with a chapter token (`{chapter}`, `{number}`, `{range}`,
+`{first}`, `{last}`) prints nothing on a page with no chapter, and the page map
+writes the filled template to the entry's `--chapter-head-*` variable.
 
 All other properties in an entry are CSS and apply to that margin box.
 `font-family` accepts a font alias and is resolved like §4.5. A margin box is
@@ -2581,6 +2592,11 @@ Includes:
   template to `range-custom` and Custom brings it back. A hint gives the range
   it prints and links to the Chapter openers switch. Chapter title on a book
   whose chapters have no titles warns that the head is empty.
+- A running head's Content also offers Custom text…, a token field
+  (`design-language.md` §6.15) writing `label` (§4.8), with Chapter title,
+  Chapter number, Part title, Book title and Author chips. Chosen from another
+  Content it starts as that content's template (Chapter title → `{chapter}`, a
+  literal → its text), from Nothing or Chapter range as `Chapter {number}`.
 - Which pages also carry the running head (`running.show`, §4.8): "Also show on"
   lists the book's sections in groups, Chapter openers, Part openers, Front
   matter and Back matter (a group only when the book has one), each folded under
