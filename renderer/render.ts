@@ -146,13 +146,17 @@ function dropcapHtml(
   prefix = "",
 ): string {
   const src = node.image ? opts.images?.[node.image] : undefined;
-  // §3.5.4: the initial stands for the paragraph's first letter, image or not.
-  const { head, rest } = splitFirstChar(node.inlines);
+  // §3.5.4: the initial stands for the paragraph's first letter, image or not;
+  // opening punctuation before it hangs in the margin at text size.
+  const { lead, head, rest } = splitFirstChar(node.inlines);
+  const hang = lead
+    ? `<span class="dropcap-lead">${escapeHtml(lead)}</span>`
+    : "";
   const initial = src
-    ? `<img class="dropcap" src="${escapeHtml(src)}" alt="${
+    ? `${hang}<img class="dropcap" src="${escapeHtml(src)}" alt="${
       escapeHtml(head)
     }">${renderInlines(rest, ctx)}`
-    : `<span class="dropcap">${escapeHtml(head)}</span>${
+    : `${hang}<span class="dropcap">${escapeHtml(head)}</span>${
       renderInlines(rest, ctx)
     }`;
   return `<p class="has-dropcap${extraClass}"${
@@ -160,30 +164,37 @@ function dropcapHtml(
   }>${prefix}${initial}</p>`;
 }
 
-function splitFirstChar(inlines: Inline[]): { head: string; rest: Inline[] } {
-  if (!inlines.length) return { head: "", rest: inlines };
+// Quotes, brackets, dashes and ellipsis dots that open a paragraph before its
+// first letter; `&` and digits stay the initial.
+const OPENING = /^[“‘"'«„‚¿¡(\[.…—–]+\s*/;
+
+function splitFirstChar(
+  inlines: Inline[],
+): { lead: string; head: string; rest: Inline[] } {
+  if (!inlines.length) return { lead: "", head: "", rest: inlines };
   const first = inlines[0]!;
   const others = inlines.slice(1);
   if (first.kind === "text") {
-    if (!first.text.length) {
-      return splitFirstChar(others);
+    const lead = first.text.match(OPENING)?.[0] ?? "";
+    const text = first.text.slice(lead.length);
+    if (!text.length) {
+      const sub = splitFirstChar(others);
+      return { ...sub, lead: lead + sub.lead };
     }
-    const head = first.text.charAt(0);
-    const restText = first.text.slice(1);
-    const rest: Inline[] = restText
-      ? [{ kind: "text", text: restText }, ...others]
+    const rest: Inline[] = text.length > 1
+      ? [{ kind: "text", text: text.slice(1) }, ...others]
       : others;
-    return { head, rest };
+    return { lead, head: text.charAt(0), rest };
   }
   if (first.kind === "em") {
     const sub = splitFirstChar(first.children);
     const rest: Inline[] = sub.rest.length
       ? [{ kind: "em", children: sub.rest }, ...others]
       : others;
-    return { head: sub.head, rest };
+    return { ...sub, rest };
   }
   // linebreak/footnote/ref as the very first inline: no text to split off.
-  return { head: "", rest: inlines };
+  return { lead: "", head: "", rest: inlines };
 }
 
 function titleOf(children: (ContentNode | Chapter)[]): string | null {

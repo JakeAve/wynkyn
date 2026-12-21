@@ -148,6 +148,20 @@ Deno.test("dropcap correctly splits when the first inline is emphasized", () => 
   );
 });
 
+Deno.test("opening punctuation hangs beside the dropcap instead of becoming it", () => {
+  const html = render(
+    parse("{chapter: a}\n{dropcap}\n“{em}Ha{/em}!” he said."),
+  );
+  assertStringIncludes(
+    html,
+    '<span class="dropcap-lead">“</span><span class="dropcap">H</span><em>a</em>!” he said.',
+  );
+  assertStringIncludes(
+    render(parse("{chapter: a}\n{dropcap}\n... Somewhere a clock.")),
+    '<span class="dropcap-lead">... </span><span class="dropcap">S</span>omewhere',
+  );
+});
+
 Deno.test("dropcap correctly escapes a first character that needs HTML escaping", () => {
   const html = render(parse("{chapter: a}\n{dropcap}\n& so it began."));
   assertStringIncludes(
