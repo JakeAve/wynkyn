@@ -22,6 +22,7 @@ const page = (over: Partial<PageEntry> = {}): PageEntry => ({
   refText: "5",
   chapterTitle: "The Bell",
   partTitle: "",
+  partNumber: "",
   chapterFirst: "",
   chapterLast: "",
   anchors: [],

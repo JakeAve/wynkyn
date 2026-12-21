@@ -314,5 +314,32 @@ appTest({
       (await running()).even[0]["range-label-many"],
       "Many {range} {first}",
     );
+
+    // Custom text starts as the content it replaces, and fills every page.
+    const right = page.getByLabel("Right page running head");
+    const was = (await running()).odd[0].content;
+    await right.selectOption("custom");
+    await eventually(async () =>
+      assertEquals(
+        (await running()).odd[0].label,
+        was === "book-title" ? "{book}" : "{chapter}",
+      )
+    );
+    await page.getByRole("button", { name: "Chapter number", exact: true })
+      .click();
+    await eventually(async () =>
+      assertEquals(
+        await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>(
+            "#preview > :not(.preview-stage) .pagedjs_page",
+          )].some((p) =>
+            /" " "\w+"$/.test(
+              p.style.getPropertyValue("--chapter-head-odd-0"),
+            )
+          )
+        ),
+        true,
+      )
+    );
   },
 });

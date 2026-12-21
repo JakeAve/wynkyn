@@ -96,6 +96,7 @@ export const RUNNING_CONTENT_CHOICES = [
   "part-title",
   "page-number",
   "chapter-range",
+  "custom",
   "none",
 ] as const;
 
@@ -121,7 +122,12 @@ export function formatCssLines(props: CssProps): string {
     .join("\n");
 }
 
-const RANGE_KEYS = ["range-label", "range-label-many", "range-custom"] as const;
+const RANGE_KEYS = [
+  "label",
+  "range-label",
+  "range-label-many",
+  "range-custom",
+] as const;
 type RangeLabels = Pick<RunningEntry, (typeof RANGE_KEYS)[number]>;
 
 export interface RunningEntryForm {

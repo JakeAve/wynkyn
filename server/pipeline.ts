@@ -117,6 +117,17 @@ export function extractBookTitle(doc: BmlDocument, fallback: string): string {
   return fallback;
 }
 
+/** The title page's `{author}` lines, for a running head's `{author}` (§4.8). */
+export function extractAuthors(doc: BmlDocument): string[] {
+  return doc.frontMatter.filter((m) => m.type === "title-page").flatMap((m) =>
+    m.children.flatMap((c) =>
+      c.kind === "component" && c.name === "author"
+        ? [c.inlines.map((i) => (i.kind === "text" ? i.text : "")).join("")]
+        : []
+    )
+  );
+}
+
 /** slug → the file name that serves it, from the book's images/ folder. */
 export async function imageFiles(
   store: BookStore,
@@ -285,7 +296,7 @@ export function buildText(source: string, inputs: BuildInputs): BuildResult {
     domRules: rules,
     pagedCss: generatePagedCSS(m),
     paintCss: generatePaintCSS(m),
-    pageNumbering: pageNumberingConfig(m),
+    pageNumbering: pageNumberingConfig(m, extractAuthors(doc)),
     pageOrnaments: pageOrnaments(m.ornaments, inputs.imageFiles),
     fontLinks: generateFontLinks(m),
     diagnostics: [
