@@ -85,9 +85,19 @@ section.matter-colophon p,
 }
 /* Zero own-specificity, here and below, wherever a book's flat key (`.dropcap`,
    `.heading`, `.columns`, `.verses .number`) must win on order. */
+/* A quote before the initial hangs in the margin at text size (Bringhurst
+   4.1.5: keep the mark, don't let it indent the line). */
 :where(.bml .dropcap) {
   float: left;
   padding-right: 0.05em;
+}
+.bml p.has-dropcap {
+  position: relative;
+}
+.bml .dropcap-lead {
+  position: absolute;
+  right: 100%;
+  white-space: pre;
 }
 /* These name the zone pages (spec §4.7); the class sits on each top-level
    block, not a wrapper. Display matter's `page: display` below wins because it
