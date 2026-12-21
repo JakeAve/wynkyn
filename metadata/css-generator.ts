@@ -362,10 +362,11 @@ export function pageNumberingConfig(
   };
 }
 
-// `language` is any tag the author typed; a malformed one throws.
+// `language` is any tag the author typed; a malformed one throws. Unset, the
+// runtime's own locale would differ between the preview and `bml export`.
 function listFormat(language: string | undefined): Intl.ListFormat {
   try {
-    return new Intl.ListFormat(language);
+    return new Intl.ListFormat(language ?? "en");
   } catch {
     return new Intl.ListFormat("en");
   }
