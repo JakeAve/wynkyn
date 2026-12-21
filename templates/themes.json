@@ -262,8 +262,7 @@
           "font-weight": "400"
         }
       },
-      "toc": {
-      },
+      "toc": {},
       "prose-matter": {
         "title": {
           "font-size": "11pt",
@@ -345,8 +344,7 @@
           "font-weight": "400"
         }
       },
-      "toc": {
-      },
+      "toc": {},
       "prose-matter": {
         "title": {
           "font-weight": "400"
@@ -680,8 +678,7 @@
           "font-weight": "400"
         }
       },
-      "toc": {
-      },
+      "toc": {},
       "prose-matter": {
         "title": {
           "font-weight": "400"
@@ -751,8 +748,7 @@
           "font-weight": "400"
         }
       },
-      "toc": {
-      },
+      "toc": {},
       "prose-matter": {
         "title": {
           "font-size": "13pt",
@@ -924,6 +920,935 @@
           "area": "top-center",
           "font-size": "9.5pt",
           "text-transform": "uppercase"
+        }
+      ]
+    }
+  },
+  {
+    "slug": "bembo",
+    "name": "Bembo",
+    "description": "Cardo with spaced capital heads and italic Roman numerals, after the Oxford and Penguin book faces.",
+    "fonts": {
+      "body": "Cardo",
+      "display": "Cardo"
+    },
+    "elements": {
+      "body": {
+        "font-size": "11pt",
+        "line-height": "1.45"
+      },
+      "chapter": {
+        "padding-top": "84pt",
+        "title": {
+          "margin-top": "-28pt",
+          "margin-bottom": "40pt",
+          "font-size": "12.5pt",
+          "text-transform": "uppercase",
+          "letter-spacing": "0.2em",
+          "font-weight": "400"
+        },
+        "number": {
+          "margin-top": "0",
+          "margin-bottom": "40pt",
+          "font-size": "10pt",
+          "font-style": "italic",
+          "text-transform": "none",
+          "letter-spacing": "0.04em"
+        }
+      },
+      "title-page": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "half-title": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "prose-matter": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "heading": {
+        "font-weight": "400",
+        "text-transform": "uppercase",
+        "font-size": "9.5pt",
+        "letter-spacing": "0.18em"
+      },
+      "dropcap": {
+        "font-size": "3.4em"
+      },
+      "break": {
+        "content": "• • •",
+        "font-size": "8pt"
+      }
+    },
+    "running": {
+      "odd": [
+        {
+          "content": "chapter-title",
+          "area": "top-center",
+          "font-size": "8.5pt",
+          "font-style": "italic"
+        }
+      ],
+      "even": [
+        {
+          "content": "book-title",
+          "area": "top-center",
+          "font-size": "8.5pt",
+          "font-style": "italic"
+        }
+      ]
+    }
+  },
+  {
+    "slug": "literary",
+    "name": "Literary",
+    "description": "Literata set for long reading: flush-left heads, a spelled-out chapter label, running heads out at the edge.",
+    "fonts": {
+      "body": "Literata",
+      "display": "Literata"
+    },
+    "elements": {
+      "body": {
+        "font-size": "10.5pt",
+        "line-height": "1.55"
+      },
+      "chapter": {
+        "padding-top": "84pt",
+        "title": {
+          "margin-top": "-28pt",
+          "margin-bottom": "40pt",
+          "font-size": "20pt",
+          "font-weight": "600",
+          "text-align": "left"
+        },
+        "number": {
+          "margin-top": "0",
+          "margin-bottom": "40pt",
+          "font-size": "8.5pt",
+          "text-align": "left",
+          "letter-spacing": "0.2em",
+          "font-weight": "400"
+        }
+      },
+      "title-page": {
+        "title": {
+          "font-weight": "600"
+        }
+      },
+      "half-title": {
+        "title": {
+          "font-weight": "600"
+        }
+      },
+      "prose-matter": {
+        "title": {
+          "font-weight": "600"
+        }
+      },
+      "heading": {
+        "font-size": "11pt",
+        "font-weight": "600",
+        "text-transform": "none",
+        "letter-spacing": "0",
+        "text-align": "left"
+      },
+      "dropcap": {
+        "font-family": "body",
+        "font-size": "3.2em",
+        "font-weight": "600"
+      },
+      "break": {
+        "content": "—"
+      }
+    },
+    "running": {
+      "odd": [
+        {
+          "content": "chapter-title",
+          "area": "top-right",
+          "font-size": "7pt",
+          "text-transform": "uppercase",
+          "letter-spacing": "0.14em"
+        }
+      ],
+      "even": [
+        {
+          "content": "book-title",
+          "area": "top-left",
+          "font-size": "7pt",
+          "text-transform": "uppercase",
+          "letter-spacing": "0.14em"
+        }
+      ]
+    },
+    "numbering": {
+      "chapters": {
+        "style": "words",
+        "prefix": "Chapter ",
+        "suffix": ""
+      }
+    }
+  },
+  {
+    "slug": "newsreader",
+    "name": "Newsreader",
+    "description": "Newsreader roman with italic chapter titles over plain numerals: warm, current and unfussy.",
+    "fonts": {
+      "body": "Newsreader",
+      "display": "Newsreader"
+    },
+    "elements": {
+      "body": {
+        "font-size": "11pt",
+        "line-height": "1.5"
+      },
+      "chapter": {
+        "padding-top": "84pt",
+        "title": {
+          "margin-top": "-28pt",
+          "margin-bottom": "40pt",
+          "font-size": "22pt",
+          "font-style": "italic",
+          "font-weight": "400"
+        },
+        "number": {
+          "margin-top": "0",
+          "margin-bottom": "40pt",
+          "font-size": "11pt",
+          "text-transform": "none",
+          "letter-spacing": "0.1em"
+        }
+      },
+      "title-page": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "half-title": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "prose-matter": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "heading": {
+        "font-weight": "400",
+        "font-style": "italic",
+        "text-transform": "none",
+        "letter-spacing": "0",
+        "font-size": "12pt"
+      },
+      "dropcap": {
+        "font-size": "3.5em"
+      },
+      "break": {
+        "content": "◆",
+        "font-size": "6pt"
+      }
+    },
+    "running": {
+      "odd": [
+        {
+          "content": "chapter-title",
+          "area": "top-center",
+          "font-size": "8.5pt",
+          "font-style": "italic"
+        }
+      ],
+      "even": [
+        {
+          "content": "book-title",
+          "area": "top-center",
+          "font-size": "8.5pt",
+          "font-style": "italic"
+        }
+      ]
+    },
+    "numbering": {
+      "chapters": {
+        "style": "arabic",
+        "prefix": "",
+        "suffix": ""
+      }
+    }
+  },
+  {
+    "slug": "spectral",
+    "name": "Spectral",
+    "description": "Spectral under Spectral small capitals, with an italic drop capital: light on the page and quietly elegant.",
+    "fonts": {
+      "body": "Spectral",
+      "display": "Spectral SC"
+    },
+    "elements": {
+      "body": {
+        "font-size": "10.5pt",
+        "line-height": "1.5"
+      },
+      "chapter": {
+        "padding-top": "84pt",
+        "title": {
+          "margin-top": "-28pt",
+          "margin-bottom": "40pt",
+          "font-size": "15pt",
+          "letter-spacing": "0.1em",
+          "font-weight": "400"
+        },
+        "number": {
+          "margin-top": "0",
+          "margin-bottom": "40pt",
+          "font-size": "10pt",
+          "letter-spacing": "0.14em",
+          "text-transform": "none"
+        }
+      },
+      "title-page": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "half-title": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "prose-matter": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "heading": {
+        "font-family": "display",
+        "text-transform": "none",
+        "font-weight": "400",
+        "letter-spacing": "0.08em"
+      },
+      "dropcap": {
+        "font-family": "body",
+        "font-style": "italic",
+        "font-size": "3.4em"
+      },
+      "break": {
+        "content": "❦"
+      }
+    },
+    "running": {
+      "odd": [
+        {
+          "content": "chapter-title",
+          "area": "top-center",
+          "font-size": "8.5pt",
+          "font-family": "display",
+          "letter-spacing": "0.1em"
+        }
+      ],
+      "even": [
+        {
+          "content": "book-title",
+          "area": "top-center",
+          "font-size": "8.5pt",
+          "font-family": "display",
+          "letter-spacing": "0.1em"
+        }
+      ]
+    }
+  },
+  {
+    "slug": "goudy",
+    "name": "Goudy",
+    "description": "Goudy Old Style warmth: Cormorant capitals, a red drop capital and fleuron, a gentler cousin of the private presses.",
+    "fonts": {
+      "body": "Sorts Mill Goudy",
+      "display": "Cormorant SC"
+    },
+    "elements": {
+      "body": {
+        "font-size": "11pt",
+        "line-height": "1.45"
+      },
+      "chapter": {
+        "padding-top": "84pt",
+        "title": {
+          "margin-top": "-28pt",
+          "margin-bottom": "40pt",
+          "font-size": "17pt",
+          "font-weight": "600",
+          "letter-spacing": "0.08em"
+        },
+        "number": {
+          "margin-top": "0",
+          "margin-bottom": "40pt",
+          "font-size": "11pt",
+          "color": "#8a2a1c",
+          "text-transform": "none",
+          "letter-spacing": "0.14em"
+        }
+      },
+      "title-page": {
+        "title": {
+          "font-weight": "600"
+        }
+      },
+      "half-title": {
+        "title": {
+          "font-weight": "600"
+        }
+      },
+      "prose-matter": {
+        "title": {
+          "font-weight": "600"
+        }
+      },
+      "heading": {
+        "font-family": "display",
+        "text-transform": "none",
+        "font-weight": "600",
+        "letter-spacing": "0.08em",
+        "font-size": "12pt"
+      },
+      "dropcap": {
+        "font-size": "3.6em",
+        "color": "#8a2a1c"
+      },
+      "break": {
+        "content": "❦",
+        "color": "#8a2a1c",
+        "font-size": "12pt"
+      }
+    },
+    "running": {
+      "odd": [
+        {
+          "content": "chapter-title",
+          "area": "top-center",
+          "font-size": "9pt",
+          "font-family": "display",
+          "letter-spacing": "0.1em"
+        }
+      ],
+      "even": [
+        {
+          "content": "book-title",
+          "area": "top-center",
+          "font-size": "9pt",
+          "font-family": "display",
+          "letter-spacing": "0.1em"
+        }
+      ]
+    }
+  },
+  {
+    "slug": "gothic-revival",
+    "name": "Gothic Revival",
+    "description": "UnifrakturCook headings and a red blackletter drop capital over Crimson Pro: Victorian, after the Bible and Tolkien.",
+    "fonts": {
+      "body": "Crimson Pro",
+      "display": "UnifrakturCook"
+    },
+    "elements": {
+      "body": {
+        "font-size": "11.5pt",
+        "line-height": "1.45"
+      },
+      "chapter": {
+        "padding-top": "84pt",
+        "title": {
+          "margin-top": "-28pt",
+          "margin-bottom": "40pt",
+          "font-size": "24pt",
+          "font-weight": "700"
+        },
+        "number": {
+          "margin-top": "0",
+          "margin-bottom": "40pt",
+          "font-family": "body",
+          "font-size": "11pt",
+          "font-style": "italic",
+          "text-transform": "none",
+          "letter-spacing": "0.04em"
+        }
+      },
+      "title-page": {
+        "title": {
+          "font-weight": "700"
+        }
+      },
+      "half-title": {
+        "title": {
+          "font-weight": "700"
+        }
+      },
+      "prose-matter": {
+        "title": {
+          "font-weight": "700"
+        }
+      },
+      "heading": {
+        "font-family": "body",
+        "font-variant-caps": "all-small-caps",
+        "text-transform": "none",
+        "letter-spacing": "0.1em",
+        "font-weight": "400",
+        "font-size": "12pt"
+      },
+      "dropcap": {
+        "font-size": "4em",
+        "color": "#7a1f1f",
+        "line-height": "0.75",
+        "font-weight": "700"
+      },
+      "break": {
+        "content": "❦",
+        "color": "#7a1f1f",
+        "font-size": "12pt"
+      }
+    },
+    "running": {
+      "odd": [
+        {
+          "content": "chapter-title",
+          "area": "top-center",
+          "font-size": "9pt",
+          "font-family": "body",
+          "font-style": "italic"
+        }
+      ],
+      "even": [
+        {
+          "content": "book-title",
+          "area": "top-center",
+          "font-size": "9pt",
+          "font-family": "body",
+          "font-style": "italic"
+        }
+      ]
+    }
+  },
+  {
+    "slug": "plain-sans",
+    "name": "Plain Sans",
+    "description": "Atkinson Hyperlegible, flush left with open leading and no drop capitals: built to be read easily by anyone.",
+    "fonts": {
+      "body": "Atkinson Hyperlegible",
+      "display": "Atkinson Hyperlegible"
+    },
+    "elements": {
+      "body": {
+        "font-size": "11pt",
+        "line-height": "1.65",
+        "text-align": "left"
+      },
+      "chapter": {
+        "padding-top": "84pt",
+        "title": {
+          "margin-top": "-28pt",
+          "margin-bottom": "40pt",
+          "font-size": "20pt",
+          "font-weight": "700",
+          "text-align": "left"
+        },
+        "number": {
+          "margin-top": "0",
+          "margin-bottom": "40pt",
+          "font-size": "9.5pt",
+          "font-weight": "700",
+          "text-align": "left",
+          "letter-spacing": "0.12em"
+        }
+      },
+      "title-page": {
+        "title": {
+          "font-weight": "700"
+        }
+      },
+      "half-title": {
+        "title": {
+          "font-weight": "700"
+        }
+      },
+      "prose-matter": {
+        "title": {
+          "font-weight": "700"
+        }
+      },
+      "heading": {
+        "font-size": "11pt",
+        "font-weight": "700",
+        "text-transform": "none",
+        "letter-spacing": "0",
+        "text-align": "left"
+      },
+      "dropcap": {
+        "font-family": "body",
+        "font-size": "1em",
+        "line-height": "inherit",
+        "float": "none"
+      },
+      "break": {
+        "content": "• • •",
+        "font-size": "8pt"
+      }
+    },
+    "running": {
+      "odd": [
+        {
+          "content": "chapter-title",
+          "area": "top-right",
+          "font-size": "7pt",
+          "text-transform": "uppercase",
+          "letter-spacing": "0.12em"
+        }
+      ],
+      "even": [
+        {
+          "content": "book-title",
+          "area": "top-left",
+          "font-size": "7pt",
+          "text-transform": "uppercase",
+          "letter-spacing": "0.12em"
+        }
+      ]
+    },
+    "numbering": {
+      "chapters": {
+        "style": "arabic",
+        "prefix": "Chapter ",
+        "suffix": ""
+      }
+    }
+  },
+  {
+    "slug": "janson",
+    "name": "Janson",
+    "description": "Libre Caslon set dense and dark with spaced capital heads, in the Dutch Baroque manner.",
+    "fonts": {
+      "body": "Libre Caslon Text",
+      "display": "Libre Caslon Text"
+    },
+    "elements": {
+      "body": {
+        "font-size": "10pt",
+        "line-height": "1.4"
+      },
+      "chapter": {
+        "padding-top": "84pt",
+        "title": {
+          "margin-top": "-28pt",
+          "margin-bottom": "40pt",
+          "font-size": "12pt",
+          "text-transform": "uppercase",
+          "letter-spacing": "0.18em",
+          "font-weight": "400"
+        },
+        "number": {
+          "margin-top": "0",
+          "margin-bottom": "40pt",
+          "font-size": "10pt",
+          "font-style": "italic",
+          "text-transform": "none",
+          "letter-spacing": "0.04em"
+        }
+      },
+      "title-page": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "half-title": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "prose-matter": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "heading": {
+        "font-weight": "400",
+        "text-transform": "uppercase",
+        "font-size": "9pt",
+        "letter-spacing": "0.16em"
+      },
+      "dropcap": {
+        "font-size": "3.4em"
+      },
+      "break": {
+        "content": "• • •",
+        "font-size": "8pt"
+      }
+    },
+    "running": {
+      "odd": [
+        {
+          "content": "chapter-title",
+          "area": "top-center",
+          "font-size": "8pt",
+          "font-style": "italic"
+        }
+      ],
+      "even": [
+        {
+          "content": "book-title",
+          "area": "top-center",
+          "font-size": "8pt",
+          "font-style": "italic"
+        }
+      ]
+    }
+  },
+  {
+    "slug": "fournier",
+    "name": "Fournier",
+    "description": "Cormorant under Playfair italic titles and a fleuron: light, French and 18th-century.",
+    "fonts": {
+      "body": "Cormorant",
+      "display": "Playfair Display"
+    },
+    "elements": {
+      "body": {
+        "font-size": "12pt",
+        "line-height": "1.45"
+      },
+      "chapter": {
+        "padding-top": "84pt",
+        "title": {
+          "margin-top": "-28pt",
+          "margin-bottom": "40pt",
+          "font-size": "20pt",
+          "font-style": "italic",
+          "font-weight": "400"
+        },
+        "number": {
+          "margin-top": "0",
+          "margin-bottom": "40pt",
+          "font-size": "9.5pt",
+          "letter-spacing": "0.2em",
+          "text-transform": "uppercase"
+        }
+      },
+      "title-page": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "half-title": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "prose-matter": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "heading": {
+        "font-style": "italic",
+        "text-transform": "none",
+        "letter-spacing": "0",
+        "font-weight": "400",
+        "font-size": "13pt"
+      },
+      "dropcap": {
+        "font-size": "3.4em"
+      },
+      "break": {
+        "content": "❦",
+        "font-size": "11pt"
+      }
+    },
+    "running": {
+      "odd": [
+        {
+          "content": "chapter-title",
+          "area": "top-center",
+          "font-size": "9pt",
+          "font-style": "italic"
+        }
+      ],
+      "even": [
+        {
+          "content": "book-title",
+          "area": "top-center",
+          "font-size": "9pt",
+          "font-style": "italic"
+        }
+      ]
+    }
+  },
+  {
+    "slug": "charter",
+    "name": "Charter",
+    "description": "Merriweather, sturdy and wide: a workmanlike page that holds up on cheap paper and small screens.",
+    "fonts": {
+      "body": "Merriweather",
+      "display": "Merriweather"
+    },
+    "elements": {
+      "body": {
+        "font-size": "9.5pt",
+        "line-height": "1.6"
+      },
+      "chapter": {
+        "padding-top": "84pt",
+        "title": {
+          "margin-top": "-28pt",
+          "margin-bottom": "40pt",
+          "font-size": "16pt",
+          "font-weight": "700"
+        },
+        "number": {
+          "margin-top": "0",
+          "margin-bottom": "40pt",
+          "font-size": "9pt",
+          "letter-spacing": "0.14em",
+          "font-weight": "400"
+        }
+      },
+      "title-page": {
+        "title": {
+          "font-weight": "700"
+        }
+      },
+      "half-title": {
+        "title": {
+          "font-weight": "700"
+        }
+      },
+      "prose-matter": {
+        "title": {
+          "font-weight": "700"
+        }
+      },
+      "heading": {
+        "font-weight": "700",
+        "text-transform": "none",
+        "letter-spacing": "0",
+        "font-size": "10.5pt"
+      },
+      "dropcap": {
+        "font-family": "body",
+        "font-size": "3em",
+        "font-weight": "700"
+      },
+      "break": {
+        "content": "■",
+        "font-size": "5pt"
+      }
+    },
+    "running": {
+      "odd": [
+        {
+          "content": "chapter-title",
+          "area": "top-center",
+          "font-size": "7.5pt",
+          "text-transform": "uppercase",
+          "letter-spacing": "0.12em"
+        }
+      ],
+      "even": [
+        {
+          "content": "book-title",
+          "area": "top-center",
+          "font-size": "7.5pt",
+          "text-transform": "uppercase",
+          "letter-spacing": "0.12em"
+        }
+      ]
+    }
+  },
+  {
+    "slug": "art-nouveau",
+    "name": "Art Nouveau",
+    "description": "Lora under Cinzel Decorative, with a green drop capital and fleuron: ornamental, after the 1900s.",
+    "fonts": {
+      "body": "Lora",
+      "display": "Cinzel Decorative"
+    },
+    "elements": {
+      "body": {
+        "font-size": "10.5pt",
+        "line-height": "1.5"
+      },
+      "chapter": {
+        "padding-top": "84pt",
+        "title": {
+          "margin-top": "-28pt",
+          "margin-bottom": "40pt",
+          "font-size": "14pt",
+          "letter-spacing": "0.06em",
+          "font-weight": "400"
+        },
+        "number": {
+          "margin-top": "0",
+          "margin-bottom": "40pt",
+          "font-family": "body",
+          "font-size": "11pt",
+          "font-style": "italic",
+          "text-transform": "none",
+          "letter-spacing": "0.04em",
+          "color": "#2f5d4a"
+        }
+      },
+      "title-page": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "half-title": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "prose-matter": {
+        "title": {
+          "font-weight": "400"
+        }
+      },
+      "heading": {
+        "font-family": "body",
+        "font-style": "italic",
+        "text-transform": "none",
+        "letter-spacing": "0",
+        "font-weight": "400",
+        "font-size": "12pt"
+      },
+      "dropcap": {
+        "font-size": "3.4em",
+        "color": "#2f5d4a",
+        "font-weight": "700"
+      },
+      "break": {
+        "content": "❦",
+        "color": "#2f5d4a",
+        "font-size": "12pt"
+      }
+    },
+    "running": {
+      "odd": [
+        {
+          "content": "chapter-title",
+          "area": "top-center",
+          "font-size": "8.5pt",
+          "font-family": "body",
+          "font-style": "italic"
+        }
+      ],
+      "even": [
+        {
+          "content": "book-title",
+          "area": "top-center",
+          "font-size": "8.5pt",
+          "font-family": "body",
+          "font-style": "italic"
         }
       ]
     }
