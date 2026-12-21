@@ -51,6 +51,7 @@ Deno.test("furniturePages: a margin box shows on the sides its heads and folios 
     refText: String(index + 1),
     chapterTitle: "",
     partTitle: "",
+    partNumber: "",
     chapterFirst: "",
     chapterLast: "",
     anchors: [],

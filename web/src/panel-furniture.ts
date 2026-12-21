@@ -503,6 +503,12 @@ function customRow(
       example: parts[0]?.label ?? "",
       unavailable: parts.length ? undefined : "This book has no parts",
     },
+    {
+      id: "part-number",
+      label: "Part number",
+      example: chapterNumber(1, ctx.meta.numbering?.parts),
+      unavailable: parts.length ? undefined : "This book has no parts",
+    },
     { id: "book", label: "Book title", example: bookTitle() },
     { id: "author", label: "Author", example: "Author" },
   ];

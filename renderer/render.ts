@@ -433,7 +433,8 @@ function numberText(
   return `${cfg.prefix ?? ""}${formatNumber(n, cfg.style)}${cfg.suffix ?? ""}`;
 }
 
-// For a chapter-range head (§4.8): bare, and arabic when numbers are hidden.
+// For a running head's chapter or part number (§4.8): bare, and arabic when
+// numbers are hidden.
 export function chapterNumber(n: number, cfg: StructureNumbering | undefined) {
   const style = cfg?.show === false || cfg?.style === "none"
     ? "arabic"
@@ -647,7 +648,9 @@ function partOpener(
   );
   return `<section class="part${zoneClass(zone)}${
     start ? " body-start" : ""
-  }" id="${escapeHtml(part.slug)}"${shortTitleAttr(contentKids)}${dl(part)}>${
+  }" id="${escapeHtml(part.slug)}" data-number="${
+    escapeHtml(chapterNumber(partNo, opts.numbering?.parts))
+  }"${shortTitleAttr(contentKids)}${dl(part)}>${
     numberDiv(partNo, opts.numbering?.parts)
   }${head}`;
 }

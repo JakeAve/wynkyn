@@ -30,6 +30,7 @@ type PageFacts = {
   chapterTitles: string[];
   partTitles: string[];
   chapterNumbers: string[];
+  partNumbers: string[];
   anchors: string[];
 };
 type PageEntry =
@@ -39,6 +40,7 @@ type PageEntry =
     | "chapterTitles"
     | "partTitles"
     | "chapterNumbers"
+    | "partNumbers"
     | "chapterStarts"
     | "partStarts"
     | "matter"
@@ -53,6 +55,7 @@ type PageEntry =
     refText: string;
     chapterTitle: string;
     partTitle: string;
+    partNumber: string;
     chapterFirst: string;
     chapterLast: string;
   };
@@ -133,6 +136,7 @@ const page = (p: Partial<PageFacts> = {}): PageFacts => ({
   chapterTitles: [],
   partTitles: [],
   chapterNumbers: [],
+  partNumbers: [],
   anchors: [],
   ...p,
 });
@@ -383,6 +387,15 @@ Deno.test("rangeValue fills the one or the many template as CSS", () => {
   assertEquals(fill(none, label), '""');
   assertEquals(fill(two, head("Chapter {number}")), '"Chapter " "III"');
   assertEquals(fill(none, head("{book}")), "var(--book-title)");
+  const [opener, carried] = buildPageMap([
+    page({ zone: "body", partNumbers: ["II"], chapterNumbers: ["1"] }),
+    page({ zone: "body", chapterNumbers: ["2"] }),
+  ], numbering);
+  assertEquals(fill(opener, head("{part-number}")), '"II"');
+  assertEquals(
+    fill(carried, head("{part-number}.{number}")),
+    '"II" "." "2"',
+  );
 });
 
 Deno.test("numbering.pages.show: unset is Chicago, a switch or exception sets a folio, never its number (§4.7)", () => {

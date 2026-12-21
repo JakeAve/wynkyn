@@ -64,7 +64,7 @@ Deno.test("zone class goes on parts, not on the chapters inside them", () => {
   const html = render(parse("{part: p}\n{chapter: a}\nX\n{chapter: b}\nY"));
   assertStringIncludes(
     html,
-    '<section class="part zone-body body-start" id="p">',
+    '<section class="part zone-body body-start" id="p" data-number="1">',
   );
   assertStringIncludes(
     html,
@@ -104,7 +104,7 @@ Deno.test("chapter numbers continue across parts; parts numbered separately", ()
   );
   assertStringIncludes(
     html,
-    '<section class="part zone-body body-start" id="one">',
+    '<section class="part zone-body body-start" id="one" data-number="I">',
   );
   assertStringIncludes(html, '<div class="number">Part I</div>');
   assertStringIncludes(html, '<div class="number">Part II</div>');
@@ -782,7 +782,7 @@ Deno.test("renderSegments: a chapter in a part sits in a split-from part wrapper
   const segs = renderSegments(parse(SEGMENT_BOOK));
   const part = segs.find((s) => s.id === "one")!;
   assert(part.html.startsWith(
-    '<article class="bml"><section class="part zone-body" id="one" data-line="16">',
+    '<article class="bml"><section class="part zone-body" id="one" data-number="1" data-line="16">',
   ));
   assert(part.html.endsWith("</section></article>"));
   const thaw = segs.find((s) => s.id === "thaw")!;
@@ -1028,7 +1028,10 @@ Deno.test("{short-title} names contents rows and leaves the page alone (§3.5.9)
   assertEquals(doc.diagnostics, []);
   assertEquals(tocRows(doc, {}).map((r) => r.label), ["1 Nephi", "Chapter A"]);
   const html = render(doc);
-  assertStringIncludes(html, 'id="ne" data-short-title="1 Nephi"');
+  assertStringIncludes(
+    html,
+    'id="ne" data-number="1" data-short-title="1 Nephi"',
+  );
   // Same markup as without it, the first paragraph's .lead included.
   assertEquals(
     html.replace(' data-short-title="1 Nephi"', ""),

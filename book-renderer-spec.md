@@ -1712,11 +1712,14 @@ prints nothing): "Chapter {number}", "{part} · {chapter}", "{author}". It takes
 the tokens of a chapter range and four more: `{chapter}` the page's chapter
 title (what `chapter-title` prints), `{number}` that chapter's number, set like
 `{first}` (so a book whose chapters are numbered in upper roman gets "Chapter V"
-with no title written in the manuscript), and `{author}` the title page's
-`{author}` lines, joined as a list in the book's `language` ("A and B"). Like a
-range, a template with a chapter token (`{chapter}`, `{number}`, `{range}`,
-`{first}`, `{last}`) prints nothing on a page with no chapter, and the page map
-writes the filled template to the entry's `--chapter-head-*` variable.
+with no title written in the manuscript), `{part-number}` the page's part's
+number, set the same way in the part numbering style ("Part II · Chapter
+{number}" is `Part {part-number} · Chapter {number}`), and `{author}` the title
+page's `{author}` lines, joined as a list in the book's `language` ("A and B").
+Like a range, a template with a chapter token (`{chapter}`, `{number}`,
+`{range}`, `{first}`, `{last}`) prints nothing on a page with no chapter, and
+the page map writes the filled template to the entry's `--chapter-head-*`
+variable.
 
 All other properties in an entry are CSS and apply to that margin box.
 `font-family` accepts a font alias and is resolved like §4.5. A margin box is
@@ -2594,9 +2597,10 @@ Includes:
   whose chapters have no titles warns that the head is empty.
 - A running head's Content also offers Custom text…, a token field
   (`design-language.md` §6.15) writing `label` (§4.8), with Chapter title,
-  Chapter number, Part title, Book title and Author chips. Chosen from another
-  Content it starts as that content's template (Chapter title → `{chapter}`, a
-  literal → its text), from Nothing or Chapter range as `Chapter {number}`.
+  Chapter number, Part title, Part number, Book title and Author chips. Chosen
+  from another Content it starts as that content's template (Chapter title →
+  `{chapter}`, a literal → its text), from Nothing or Chapter range as
+  `Chapter {number}`.
 - Which pages also carry the running head (`running.show`, §4.8): "Also show on"
   lists the book's sections in groups, Chapter openers, Part openers, Front
   matter and Back matter (a group only when the book has one), each folded under

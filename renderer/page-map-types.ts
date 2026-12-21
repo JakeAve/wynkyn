@@ -15,6 +15,7 @@ export interface PageEntry {
   refText: string;
   chapterTitle: string;
   partTitle: string;
+  partNumber: string;
   chapterFirst: string;
   chapterLast: string;
   anchors: string[];
@@ -32,6 +33,7 @@ export interface PageFacts {
   chapterTitles: string[];
   partTitles: string[];
   chapterNumbers: string[];
+  partNumbers: string[];
   anchors: string[];
 }
 

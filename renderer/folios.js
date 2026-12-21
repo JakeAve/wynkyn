@@ -12,7 +12,7 @@
  * @typedef {import("../metadata/css-generator.ts").HeadSwitches} HeadSwitches
  * @typedef {import("../metadata/css-generator.ts").RangeHead} RangeHead
  * @typedef {{ front: ZoneNumbering; body: ZoneNumbering; back: ZoneNumbering; openers?: OpenerNumbering; folios?: HeadSwitches; heads?: HeadSwitches; ranges?: RangeHead[] }} PageNumberingConfig
- * @typedef {{ zone: Zone | null; display: boolean; blank: boolean; empty: boolean; chapterStarts: string[]; partStarts: string[]; matter: string[]; chapterTitles: string[]; partTitles: string[]; chapterNumbers: string[]; anchors: string[] }} PageFacts
+ * @typedef {{ zone: Zone | null; display: boolean; blank: boolean; empty: boolean; chapterStarts: string[]; partStarts: string[]; matter: string[]; chapterTitles: string[]; partTitles: string[]; chapterNumbers: string[]; partNumbers: string[]; anchors: string[] }} PageFacts
  * `chapterStarts`, `partStarts`: the ids of the chapters and parts that start
  * on the page; `matter`, of the matter sections on it, started or continued.
  * `chapterNumbers`: of every chapter on it, started or continued, in order.
@@ -25,7 +25,7 @@
  * section `heads` switches on (§4.8); `folios` decides the folio the same way
  * (§4.7). `chapterFirst`, `chapterLast`: the
  * chapter numbers a range head prints, "" where no chapter title would print.
- * @typedef {{ index: number; zone: Zone; display: boolean; blank: boolean; empty: boolean; opener: boolean; head: boolean; folio: number; folioText: string; refText: string; chapterTitle: string; partTitle: string; chapterFirst: string; chapterLast: string; anchors: string[] }} PageEntry
+ * @typedef {{ index: number; zone: Zone; display: boolean; blank: boolean; empty: boolean; opener: boolean; head: boolean; folio: number; folioText: string; refText: string; chapterTitle: string; partTitle: string; partNumber: string; chapterFirst: string; chapterLast: string; anchors: string[] }} PageEntry
  * Seed and PageProblem are defined in ./page-map-types.ts; restated here for
  * this file's own checking.
  * @typedef {Record<string, string>} Seed anchor id → refText
@@ -185,7 +185,7 @@
   // Running titles carry over through display pages, which show none, so the
   // carried value can't be read back off the previous entry; so does the
   // matter section, for a page of its notes alone.
-  /** @type {WeakMap<PageEntry, { chapter: string; part: string; matter: string[]; number: string; display: Set<string> }>} */
+  /** @type {WeakMap<PageEntry, { chapter: string; part: string; partNumber: string; matter: string[]; number: string; display: Set<string> }>} */
   const carried = new WeakMap();
 
   /**
@@ -235,14 +235,23 @@
       ? carried.get(prev) ?? {
         chapter: prev.chapterTitle,
         part: prev.partTitle,
+        partNumber: prev.partNumber,
         matter: [],
         number: prev.chapterLast,
         display: new Set(),
       }
-      : { chapter: "", part: "", matter: [], number: "", display: new Set() };
+      : {
+        chapter: "",
+        part: "",
+        partNumber: "",
+        matter: [],
+        number: "",
+        display: new Set(),
+      };
     const titles = {
       chapter: facts.chapterTitles[0] ?? before.chapter,
       part: facts.partTitles[0] ?? before.part,
+      partNumber: facts.partNumbers[0] ?? before.partNumber,
       matter: facts.matter.length
         ? facts.matter
         : zone === prev?.zone
@@ -286,6 +295,7 @@
       refText: formatFolio(folio, style === "none" ? "arabic" : style),
       chapterTitle: titled ? titles.chapter : "",
       partTitle: titled ? titles.part : "",
+      partNumber: titled ? titles.partNumber : "",
       chapterFirst: titled ? facts.chapterNumbers[0] ?? before.number : "",
       chapterLast: titled ? titles.number : "",
       anchors: facts.anchors,
@@ -326,6 +336,7 @@
       number: first,
       chapter: entry.chapterTitle,
       part: entry.partTitle,
+      "part-number": entry.partNumber,
     };
     const parts = template.map((p) =>
       p.kind === "text"
@@ -456,6 +467,7 @@
     matter: [],
     chapterTitles: [],
     partTitles: [],
+    partNumbers: [],
     chapterNumbers: [],
     anchors: [],
   };
@@ -706,6 +718,9 @@
       // Paged.js copies data-number onto a continued chapter's fragment.
       chapterNumbers: [...area.querySelectorAll(".chapter[data-number]")]
         .map((el) => /** @type {HTMLElement} */ (el).dataset.number ?? ""),
+      partNumbers: [
+        ...area.querySelectorAll(".part[data-number]:not([data-split-from])"),
+      ].map((el) => /** @type {HTMLElement} */ (el).dataset.number ?? ""),
       // Paged.js renames a footnote to `note-<data-ref>`; afterParsed kept
       // its own id.
       anchors: [...area.querySelectorAll("[id]:not([data-split-from])")]
