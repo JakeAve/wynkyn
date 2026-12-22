@@ -1322,6 +1322,46 @@
   const Paged = /** @type {any} */ (globalThis).Paged;
   if (!Paged) return; // Deno, and a document that only assembles pages
 
+  /**
+   * Paged.js 0.4.3 finds an overflowing text in the source as the first text
+   * node, and first place in it, that includes it: repeated words, or a short
+   * tail after an {em}, move the break back and lose or repeat text. Rendered
+   * text is always the end of its source node, so that node is taken by
+   * position instead.
+   * @param {any} token @param {Range} overflow
+   * @param {DocumentFragment} source @param {Node | undefined} broke
+   */
+  function retarget(token, overflow, source, broke) {
+    let text = overflow.startContainer;
+    let offset = overflow.startOffset;
+    const atElement = text.nodeType === 1;
+    if (atElement) {
+      text = text.childNodes[offset];
+      offset = 0;
+    }
+    if (text?.nodeType !== 3) return;
+    /** @param {Element} el */
+    const original = (el) =>
+      source.querySelector(`[data-ref="${el.getAttribute("data-ref")}"]`);
+    const parent = original(/** @type {Element} */ (text.parentNode));
+    let prev = /** @type {any} */ (text).previousElementSibling;
+    while (prev && !prev.dataset.ref) prev = prev.previousElementSibling;
+    // with no element before it, it opens the page where the last one broke
+    const node = prev
+      ? original(prev)?.nextSibling
+      : broke?.parentNode === parent
+      ? broke
+      : parent?.firstChild;
+    const whole = node?.textContent;
+    if (node?.nodeType !== 3 || !whole?.endsWith(text.textContent ?? "")) {
+      return;
+    }
+    offset += whole.length - (text.textContent ?? "").length;
+    const opens = atElement && offset === 0 && node === parent?.firstChild;
+    token.node = opens ? parent : node;
+    token.offset = offset;
+  }
+
   Paged.registerHandlers(
     class Folios extends Paged.Handler {
       /** @param {any[]} args */
@@ -1378,6 +1418,11 @@
        * @param {Element} rendered @returns {any}
        */
       onBreakToken(token, overflow, rendered) {
+        if (token && overflow && this.source) {
+          retarget(token, overflow, this.source, this.broke);
+        }
+        /** @type {Node | undefined} */
+        this.broke = token?.node;
         const node = token?.node;
         const el = node?.nodeType === 1 ? node : node?.parentElement;
         const section = el?.closest("[data-one-page]");
@@ -1403,6 +1448,7 @@
         if (!overflow || !section || nodeAfter(section)) return;
         const token = layout.createBreakToken(overflow, rendered, this.source);
         if (!token?.node) return;
+        retarget(token, overflow, this.source, this.broke);
         const letter = token.offset
           ? token.node.textContent?.charAt(token.offset)
           : undefined;

@@ -626,3 +626,24 @@ chromeTest({
       );
     }),
 });
+
+chromeTest({
+  // Paged.js looks its break up by text; see `retarget` in folios.js.
+  name: "folios: a long paragraph of repeated words keeps every one of them",
+  fn: () =>
+    withPage(async (page) => {
+      const run = "rights reserved in all countries ".repeat(150);
+      const book = build(
+        `{matter: preface}\n{title}\nPreface\n\n${run}{em}italic words{/em} ${run}`,
+        metadata,
+      );
+      await pass(page, book, {});
+      const text = await page.evaluate(() =>
+        [...document.querySelectorAll("#out .pagedjs_page_content p")]
+          .map((p) => p.textContent).join("")
+      );
+      // Spaces at a page break aren't kept.
+      const letters = (s: string) => s.replace(/\s+/g, "");
+      assertEquals(letters(text), letters(`${run}italic words${run}`));
+    }),
+});
