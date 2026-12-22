@@ -241,7 +241,7 @@ section.matter-colophon p,
 .bml .illustration-placeholder > span {
   display: block;
 }
-.bml .illustration-placeholder > span:last-child {
+.bml .illustration-placeholder > span:nth-child(2) {
   font-size: 0.85em;
   color: #999;
 }

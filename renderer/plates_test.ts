@@ -107,3 +107,31 @@ chromeTest({
       await assertPlate(page);
     }),
 });
+
+chromeTest({
+  name: "plates: a margin past the page bottom strands no anchor",
+  fn: () =>
+    withChrome(async (page) => {
+      // 480px of page: the last block ends at 460, its margin at 500.
+      const full =
+        `<article class="bml"><div style="height:440px">a</div><div style="margin-bottom:40px"><p style="margin:0;line-height:20px">b</p></div><figure class="illustration placement-full-page">plate</figure></article>`;
+      await page.setContent(
+        `<!doctype html><script>${PAGED_JS}</script><script>${platesJs}</script><div id="out"></div>`,
+      );
+      await page.evaluate(`(async () => {
+        const css = URL.createObjectURL(new Blob([${
+        JSON.stringify(pagedCss)
+      }], { type: "text/css" }));
+        await new Paged.Previewer().preview(${
+        JSON.stringify(full)
+      }, [css], document.getElementById("out"));
+      })()`);
+      assertEquals(
+        await page.$$eval(
+          ".pagedjs_page_content",
+          (els) => els.map((e) => e.textContent),
+        ),
+        ["ab", "plate"],
+      );
+    }),
+});
