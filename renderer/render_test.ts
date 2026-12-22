@@ -279,7 +279,7 @@ Deno.test("title page: publisher, place and year render last, together in .impri
   ));
   assertStringIncludes(
     html,
-    '<p class="author">Jane Ellory</p><div class="imprint"><p class="publisher">Thornfield Press</p><p class="publisher-location">Edinburgh</p><p class="year">2024</p></div></section>',
+    '<div class="author bml-line">Jane Ellory</div><div class="imprint"><div class="publisher bml-line">Thornfield Press</div><div class="publisher-location bml-line">Edinburgh</div><div class="year bml-line">2024</div></div></section>',
   );
 });
 
@@ -496,7 +496,10 @@ Deno.test("poem, quote, epigraph, sidebar, pullquote, is, list, break markup", (
     "{break: passage-of-years}",
   ].join("\n")));
   assertStringIncludes(html, '<blockquote class="epigraph">');
-  assertStringIncludes(html, '<p class="attribution">— Proverb</p>');
+  assertStringIncludes(
+    html,
+    '<div class="attribution bml-line">— Proverb</div>',
+  );
   assertStringIncludes(html, '<blockquote class="quote">');
   assertStringIncludes(html, '<div class="poem">');
   assertStringIncludes(

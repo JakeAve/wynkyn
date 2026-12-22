@@ -309,9 +309,9 @@ section.matter-colophon p,
 /* Paged.js stamps data-align-last-split-element="justify" on the deepest
    element continued from the previous page and sets text-align-last: justify
    on it. After a forced page break that element is a container (.bml),
-   not a paragraph, and the property inherits into every intact <p> below it
-   (.claude/skills/architecture/references/pagedjs-justify-leak.md). Only honor the mark on a real paragraph. */
-[data-align-last-split-element="justify"]:not(p) {
+   not a paragraph or a sentinel line (`.bml-line`), and the property inherits into every intact <p> below it
+   (.claude/skills/architecture/references/pagedjs-justify-leak.md). Only honor the mark on a run of text. */
+[data-align-last-split-element="justify"]:not(p):not(.bml-line) {
   text-align-last: auto;
 }
 /* Display matter carries no running head or folio (named page "display",
