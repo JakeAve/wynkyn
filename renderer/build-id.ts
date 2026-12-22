@@ -3,4 +3,4 @@
 // renderer/folios.js, renderer/plates.js and web/src/frame/main.ts.
 // build-id_test.ts fails when it is stale;
 // `UPDATE_GOLDEN=1 deno test -A renderer/build-id_test.ts` rewrites it.
-export const BUILD_ID = "25c14a1e75186fa4";
+export const BUILD_ID = "e15105077353ab91";

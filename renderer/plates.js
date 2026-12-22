@@ -35,7 +35,19 @@ Paged.registerHandlers(
         anchor.className = "plate-anchor";
         anchor.dataset.plate = String(i);
         anchor.dataset.ref = `plate-anchor-${i}`; // Paged.js tracks nodes by ref
-        fig.replaceWith(anchor);
+        // Inside the block before it, on its last line: as that block's sibling
+        // the anchor sits below its bottom margin, and on a full page lands
+        // alone on the next one.
+        let host = fig.previousElementSibling;
+        while (
+          host?.lastElementChild?.matches("div, p, blockquote, figcaption")
+        ) {
+          host = host.lastElementChild;
+        }
+        if (host) {
+          host.append(anchor);
+          fig.remove();
+        } else fig.replaceWith(anchor);
       }
     }
 
