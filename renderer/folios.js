@@ -1324,8 +1324,8 @@
 
   /**
    * Paged.js 0.4.3 finds an overflowing text in the source as the first text
-   * node, and first place in it, that includes it: repeated words, or a short
-   * tail after an {em}, move the break back and lose or repeat text. Rendered
+   * node, and first place in it, that includes it, so repeated words move the
+   * break back and lose or repeat text, with or without an {em}. Rendered
    * text is always the end of its source node, so that node is taken by
    * position instead.
    * @param {any} token @param {Range} overflow
