@@ -269,9 +269,10 @@ function renderContent(
           renderInlines(node.inlines, ctx)
         }</h1>`;
       }
-      return `<p class="${node.name}"${dl(node)}>${
+      // A div, so `<p>` means prose and `elements.paragraph` stops at it.
+      return `<div class="${node.name} bml-line"${dl(node)}>${
         renderInlines(node.inlines, ctx)
-      }</p>`;
+      }</div>`;
     }
     case "dropcap":
       return dropcapHtml(node, ctx, opts);
@@ -395,9 +396,9 @@ function renderContent(
 
 function attribution(attr: Component | undefined, ctx: NoteCtx): string {
   return attr
-    ? `<p class="attribution"${dl(attr)}>${
+    ? `<div class="attribution bml-line"${dl(attr)}>${
       renderInlines(attr.inlines, ctx)
-    }</p>`
+    }</div>`
     : "";
 }
 
@@ -486,7 +487,7 @@ function renderChapter(
       escapeHtml(chapterNumber(n, opts.numbering?.chapters))
     }"${shortTitleAttr(ch.children)}${dl(ch)}>${
       n === 1 && opts.bookTitle
-        ? `<p class="book-title">${escapeHtml(opts.bookTitle)}</p>`
+        ? `<div class="book-title">${escapeHtml(opts.bookTitle)}</div>`
         : ""
     }${numberDiv(n, opts.numbering?.chapters)}${inner}</section>`;
   }, zone);

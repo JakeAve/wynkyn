@@ -1359,7 +1359,9 @@ across the row (§4.5 recipes); everywhere else `content` sets the element's
 `::before`, as for `break`. One sub-element key is special: `em` styles the
 emphasis element (§3.2.7) inside its parent, so `title-page → subtitle → em` is
 `.matter-title-page .subtitle em`. `paragraph` styles body paragraphs
-(`.bml p`); its typical keys are `text-indent` (the base default is `1.5em`) and
+(`.bml p`), and only those: a line under a component sentinel (`{subtitle}`,
+`{author}`, `{attribution}` …) renders as a `<div>` and takes its style from its
+own key. Its typical keys are `text-indent` (the base default is `1.5em`) and
 `margin-top` in `lh` units for space between paragraphs (`"0.5lh"`). The
 paragraph that opens a block (`.lead`: first in its container, or after a title,
 heading or break) and the drop-cap paragraph stay flush and tight whatever

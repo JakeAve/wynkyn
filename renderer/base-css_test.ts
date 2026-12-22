@@ -118,6 +118,8 @@ chromeTest({
       "",
       "Right.",
       "{/columns}",
+      "{subtitle}",
+      "Sub.",
       "{matter: colophon}",
       "{typeface}",
       "Set in Garamond.",
@@ -133,7 +135,7 @@ chromeTest({
     await page.setContent(`<style>${css}</style>${html}`);
     const indents = Object.fromEntries(
       await page.$$eval(
-        ".bml p",
+        ".bml p, .bml .bml-line",
         (ps) => ps.map((p) => [p.textContent!, getComputedStyle(p).textIndent]),
       ),
     );
@@ -147,6 +149,7 @@ chromeTest({
       "After pullquote.": "20px",
       "A line.": "0px",
       "Anon.": "0px",
+      "Sub.": "0px",
       "Boxed.": "0px",
       "Left.": "0px",
       "Right.": "0px",
