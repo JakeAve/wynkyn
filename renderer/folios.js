@@ -741,11 +741,17 @@
     // An opener with its own folio position shows its number in the
     // --folio-opener box (metadata/css-generator.ts) and none in --folio.
     const moved = entry.opener && !!numbering.openers?.position;
-    style.setProperty("--folio", JSON.stringify(moved ? "" : entry.folioText));
-    style.setProperty(
-      "--folio-opener",
-      JSON.stringify(moved ? entry.folioText : ""),
-    );
+    for (
+      const [name, text] of [
+        ["--folio", moved ? "" : entry.folioText],
+        ["--folio-opener", moved ? entry.folioText : ""],
+      ]
+    ) {
+      style.setProperty(name, JSON.stringify(text));
+      // css-generator.ts folioContent reads it, to drop a book's own text.
+      if (text) style.removeProperty(`${name}-off`);
+      else style.setProperty(`${name}-off`, '""');
+    }
     style.setProperty("--chapter-title", JSON.stringify(entry.chapterTitle));
     style.setProperty("--part-title", JSON.stringify(entry.partTitle));
     for (const range of numbering.ranges ?? []) {

@@ -461,6 +461,15 @@ function folioPages(metadata: Metadata): Array<"display" | ""> {
   ];
 }
 
+// A book's own folio `content` ("— " var(--folio) " —") reads the box's
+// variable, and prints nothing on a page with no number: the page map sets
+// `<variable>-off: ""` there.
+function folioContent(value: string, variable: string): string {
+  return `var(${variable}-off, ${
+    value.replaceAll("var(--folio)", `var(${variable})`)
+  })`;
+}
+
 function furniture(metadata: Metadata): MarginBox[] {
   const out: MarginBox[] = [];
 
@@ -496,7 +505,12 @@ function furniture(metadata: Metadata): MarginBox[] {
             ...cfg?.css,
           })
         ) {
-          if (safeProp(k, v)) decls.push([k, resolve(k, v, metadata)]);
+          if (!safeProp(k, v)) continue;
+          const css = resolve(k, v, metadata);
+          decls.push([
+            k,
+            k === "content" ? folioContent(css, variable) : css,
+          ]);
         }
         out.push({ page: name, side, area, decls });
       }
@@ -514,7 +528,12 @@ function furniture(metadata: Metadata): MarginBox[] {
           ...pages?.css,
         })
       ) {
-        if (safeProp(k, v)) decls.push([k, resolve(k, v, metadata)]);
+        if (!safeProp(k, v)) continue;
+        const css = resolve(k, v, metadata);
+        decls.push([
+          k,
+          k === "content" ? folioContent(css, "--folio") : css,
+        ]);
       }
       out.push({ page, side, area, decls });
     }
