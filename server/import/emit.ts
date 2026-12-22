@@ -114,6 +114,14 @@ export function emit(o: Outline, today = new Date()): Emitted {
 
   const content = (blocks: Block[], dropcap: boolean) => {
     let first = dropcap;
+    // A break at either end of a section can strand a page of ornaments.
+    // Note definitions print nothing in place, so they don't shield one.
+    const printed = (b: Block) => b.kind !== "break" && b.kind !== "note";
+    const from = blocks.findIndex(printed);
+    const to = blocks.findLastIndex(printed);
+    blocks = blocks.filter((b, i) =>
+      b.kind !== "break" || (i > from && i < to)
+    );
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i]!;
       if (b.check) out.push(`%% check: ${b.check}`);

@@ -161,6 +161,24 @@ Deno.test("structure + emit: house shape, front matter, escapes, zero diagnostic
   assertEquals((m.match(/^\{dropcap\}/gm) ?? []).length, 4);
 });
 
+Deno.test("emit: a break survives only between a section's paragraphs", () => {
+  const text = [
+    "CHAPTER 1",
+    "* * *",
+    "One.",
+    "* * *",
+    "Two.",
+    "* * *",
+    "* * *",
+    "CHAPTER 2",
+    "Three.",
+    "* * *",
+  ].join("\n\n");
+  const m = importSource("b.txt", strToU8(text)).manuscript;
+  assertEquals(m.match(/^\{break\}/gm)?.length, 1);
+  assertStringIncludes(m, "One.\n\n{break}\n\nTwo.");
+});
+
 Deno.test("structure: readings and options", () => {
   const src = readText("tiny.txt", GUTENBERG);
   const auto = structure(src);
