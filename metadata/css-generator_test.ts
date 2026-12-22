@@ -618,6 +618,20 @@ Deno.test("pages.css styles every zone's folio; a zone's own css overrides it (�
   );
 });
 
+Deno.test("a folio's own content reads its box and drops with the number (§4.7)", () => {
+  const css = generatePagedCSS({
+    numbering: {
+      pages: {
+        css: { content: '"— " var(--folio) " —"' },
+        openers: { position: "top-center" },
+      },
+    },
+  });
+  for (const v of ["--folio", "--folio-opener"]) {
+    assertStringIncludes(css, `content: var(${v}-off, "— " var(${v}) " —");`);
+  }
+});
+
 Deno.test("running-entry font aliases resolve like element styles (§4.8)", () => {
   const css = generatePagedCSS({
     fonts: { display: "Cormorant Garamond" },

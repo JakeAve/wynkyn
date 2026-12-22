@@ -179,7 +179,16 @@ chromeTest({
     "folios: the handler writes folios into margins, and the seed into the TOC",
   fn: () =>
     withPage(async (page) => {
-      const book = build(manuscript, metadata);
+      const book = build(manuscript, {
+        ...metadata,
+        numbering: {
+          ...metadata.numbering,
+          pages: {
+            ...metadata.numbering?.pages,
+            css: { content: '"— " var(--folio) " —"' },
+          },
+        },
+      });
       const first = await pass(page, book, {});
       // The plate has no image yet: a warning, nothing else.
       const plateWarning = {
@@ -200,7 +209,12 @@ chromeTest({
       assertEquals(second.margins.length, map.length);
       second.margins.forEach((content, i) => {
         const shown = content === "none" ? "" : JSON.parse(content);
-        assertEquals(shown, map[i].folioText, `page ${i + 1}`);
+        const { folioText } = map[i];
+        assertEquals(
+          shown,
+          folioText && `— ${folioText} —`,
+          `page ${i + 1}`,
+        );
       });
       // Roman front matter, then body restarting at 1.
       assertEquals(map[0].display, true);

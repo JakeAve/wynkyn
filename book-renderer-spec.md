@@ -1618,9 +1618,10 @@ them there.
   overrides it property by property. Margin boxes are not descendants of the
   book body, but they set in its type and ink: every `font-*` key of
   `elements.body` and its `color` reach them, and `pages.css` or a zone's `css`
-  overrides them (§4.8). No book font or color falls back to the system's.
-  Edited by the Styles panel (§7.4), which lists "All page numbers" alongside
-  the three zones.
+  overrides them (§4.8). No book font or color falls back to the system's. A
+  `content` there sets text around the number (`"— " var(--folio) " —"`); a page
+  with no number prints none of it. Edited by the Styles panel (§7.4), which
+  lists "All page numbers" alongside the three zones.
 - `position` on pages places the folio: `"bottom-center"` (default),
   `"bottom-outside"`, `"top-center"` or `"top-outside"`. Outside is the
   fore-edge: `bottom-right`/`top-right` on recto (`:right`), `-left` on verso
@@ -1661,10 +1662,12 @@ them there.
   position that differs from the book's gets the same rules again at its own
   boxes reading `var(--folio-opener)`: the handler fills `--folio-opener` and
   blanks `--folio` on an opener page, and the reverse on every other page, so no
-  page shows two numbers. `pageNumberingConfig` resolves an opener position
-  equal to the book's to no override, so the CSS and the handler agree. The
-  per-zone `style` and `show`, `openers` and `show` on pages reach the handler
-  as the build's `pageNumbering`.
+  page shows two numbers. Where either is blank the handler also sets
+  `--folio-off` (or `--folio-opener-off`) to `""`, which a book's own `content`
+  is wrapped in. `pageNumberingConfig` resolves an opener position equal to the
+  book's to no override, so the CSS and the handler agree. The per-zone `style`
+  and `show`, `openers` and `show` on pages reach the handler as the build's
+  `pageNumbering`.
 
 ### 4.8 Section: `running`
 
