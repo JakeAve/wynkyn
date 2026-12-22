@@ -293,7 +293,8 @@ appTest({
     await eventually(async () => {
       const now = await heads();
       assertEquals(now.one.length, prev.one.length);
-      assertNotEquals(now.one, prev.one);
+      // Every head, not any: a half-updated snapshot can't be compared below.
+      assertEquals(now.one.filter((v, i) => v === prev.one[i]), []);
       assertNotEquals(now.many.length, 0);
     });
     prev = await heads();
