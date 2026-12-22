@@ -82,7 +82,7 @@ appTest({
       ),
       live,
     );
-    const shownFace = await shown.locator("p").first()
+    const shownFace = await shown.locator("p, .bml-line").first()
       .evaluate((p) => getComputedStyle(p).fontFamily);
     assert(shownFace.includes("EB Garamond"), `shown in ${shownFace}`);
 
@@ -109,7 +109,9 @@ appTest({
       slots.filter((t) => t.page !== null).length,
     );
     // The clones sit in their render's scope, so the book's CSS reaches them.
-    const face = await page.locator("#print-sheets .pagedjs_page p").first()
+    const face = await page.locator(
+      "#print-sheets .pagedjs_page :is(p, .bml-line)",
+    ).first()
       .evaluate((p) => getComputedStyle(p).fontFamily);
     assert(face.includes("EB Garamond"), `printed in ${face}`);
     const pdf = await PDFDocument.load(
