@@ -1,6 +1,7 @@
 import { assert, assertEquals } from "@std/assert";
 import type { CssProps, Metadata } from "../../metadata/types.ts";
 import { LIARS } from "../../testing/liars.ts";
+import { caseOf } from "./config-data.ts";
 import { coveredBy, setPaths } from "./facets.ts";
 import { catalogFor, getProps, type StyleEntry } from "./style-catalog.ts";
 import { phrases, summary } from "./style-summary.ts";
@@ -291,8 +292,10 @@ function everyValueSpeaks(meta: Metadata, name: string): void {
       delete parent[key];
       if (value === "" || coveredBy(props, key)) continue;
       // Emphasis's Bold and Small caps store an upright style of their own.
-      const shared = ["text-transform", "font-variant-caps"].includes(key) ||
-        (entry.own?.includes("emph") && key === "font-style");
+      const shared = ["text-transform", "font-variant-caps"].includes(key)
+        ? caseOf(getProps(without, entry)) === caseOf(props)
+        : entry.own?.includes("emph") && key === "font-style" &&
+          value === "normal";
       if (shared && all.length) continue;
       assert(
         phrases(without, entry).join() !== all.join(),
