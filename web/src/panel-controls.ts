@@ -2,7 +2,7 @@
 // segments, toggles, swatches, selects, sections). Styled by the
 // `#config-overlay` rules in index.html. DOM assembly only; length maths lives
 // in config-data.ts.
-import type { CssProps, Metadata } from "../../metadata/types.ts";
+import type { CssProps } from "../../metadata/types.ts";
 import {
   bumpLength,
   type Case,
@@ -55,7 +55,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
 // A view's "set" dots follow the values live: every write re-checks every mark.
 export interface View {
   mark(r: HTMLElement, isSet: () => boolean): HTMLElement;
-  changed(section: keyof Metadata, alone?: boolean): void;
+  changed: PanelContext["queueSave"];
 }
 
 // A row that was redrawn away (no longer in the document) drops out on the

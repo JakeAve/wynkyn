@@ -68,6 +68,7 @@ import {
   setCount,
   type StyleEntry,
 } from "./style-catalog.ts";
+import { readPath, resetEntry, unsetPath } from "./style-reset.ts";
 
 type Section = keyof Metadata;
 
@@ -194,14 +195,14 @@ function detail(ctx: PanelContext, part: BookPart): Node[] {
     : null;
   return [
     ...(pointer ? [pointer] : []),
-    ...sections.map((s) => s.el),
+    ...sections,
     ...(ornaments ? [ornaments.el] : []),
     footer(count, () => {
       const saves = [
-        ...sections.flatMap((s) => s.reset()),
+        ...entries.flatMap((e) => resetEntry(meta, e)),
         ...ornaments?.reset() ?? [],
       ];
-      for (const s of new Set(saves)) ctx.queueSave(s);
+      if (saves.length) ctx.queueSave(saves, true);
       ctx.go({ tab: "parts", part: part.id });
     }),
   ];
@@ -219,16 +220,6 @@ function titlePointer(ctx: PanelContext, part: BookPart): Node | null {
 
 // ---- facets ----
 
-function readPath(meta: Metadata, path: string[]): unknown {
-  let node: unknown = meta;
-  for (const p of path) {
-    node = node && typeof node === "object"
-      ? (node as Record<string, unknown>)[p]
-      : undefined;
-  }
-  return node;
-}
-
 function writePath(meta: Metadata, path: string[], value: Stored): void {
   if (value === undefined) return unsetPath(meta, path);
   let node = meta as unknown as Record<string, unknown>;
@@ -236,22 +227,6 @@ function writePath(meta: Metadata, path: string[], value: Stored): void {
     node = (node[p] ??= {}) as Record<string, unknown>;
   }
   node[path.at(-1)!] = value;
-}
-
-// Deletes the key, then every object it leaves empty on the way up.
-function unsetPath(meta: Metadata, path: string[]): void {
-  for (let i = path.length; i > 0; i--) {
-    const parent = readPath(meta, path.slice(0, i - 1));
-    if (!parent || typeof parent !== "object") return;
-    const obj = parent as Record<string, unknown>;
-    const k = path[i - 1]!;
-    const child = obj[k];
-    if (
-      i < path.length &&
-      (!child || typeof child !== "object" || Object.keys(child).length)
-    ) return;
-    delete obj[k];
-  }
 }
 
 // What an unset path switch shows: a book title above the first chapter and a
@@ -278,7 +253,7 @@ function facetSection(
   v: View,
   entry: StyleEntry,
   label: string,
-): { el: HTMLElement; reset(): Section[] } {
+): HTMLElement {
   const { meta } = ctx;
   const base = new Set<FacetId>([
     ...entry.own ?? FEATURED[entry.kind],
@@ -781,29 +756,12 @@ function facetSection(
   }
 
   draw();
-  return {
-    el: section(label, focusOf(entry.key), [holder], applies(ctx, entry.key)),
-    reset(): Section[] {
-      const out: Section[] = [];
-      // Body text's font belongs to the Fonts view; this one only links there.
-      const keys = Object.keys(props()).filter((k) =>
-        !(entry.key === "body" && k === "font-family")
-      );
-      if (keys.length) {
-        clear(meta, entry, keys);
-        out.push(entry.section);
-      }
-      for (const id of shown()) {
-        const f = FACETS[id];
-        for (const p of facetPaths(entry, f)) {
-          if (readPath(meta, p) === undefined) continue;
-          unsetPath(meta, p);
-          out.push(secOf(f));
-        }
-      }
-      return out;
-    },
-  };
+  return section(
+    label,
+    focusOf(entry.key),
+    [holder],
+    applies(ctx, entry.key),
+  );
 }
 
 // ---- Body text ----

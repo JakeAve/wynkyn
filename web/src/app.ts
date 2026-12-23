@@ -894,11 +894,8 @@ function stepStyle(dir: "undo" | "redo"): void {
   if (!step) return;
   saveMetadataSections(step.sections, false);
   metadata = step.metadata;
-  configPanel?.refresh(metadata);
-  if (
-    step.view !== view &&
-    step.view.startsWith("publish:") === (mode === "publish")
-  ) configPanel?.open(step.view);
+  const sameMode = step.view.startsWith("publish:") === (mode === "publish");
+  configPanel?.refresh(metadata, sameMode ? step.view : undefined);
 }
 
 // Each gutter writes a CSS var on :root that the grids of #panes and #footer

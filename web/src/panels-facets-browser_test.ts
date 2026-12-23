@@ -177,6 +177,22 @@ appTest({
     n = await laidOut(page, n);
     await eventually(async () => assertNotEquals(await margin(), before));
 
+    // The part's Reset touches two sections, and is one Undo, which returns to
+    // the part it was made in.
+    const styled = await saved();
+    await page.locator("#config-overlay .foot button").click();
+    await eventually(async () => {
+      const now = await saved();
+      assertEquals(now.elements.chapter, { title: {}, number: {} });
+      assertEquals(now.numbering, { pages: styled.numbering.pages });
+    });
+    n = await laidOut(page, n);
+    await page.locator("#style-nav .ni", { hasText: "Page numbers" }).click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await row.waitFor();
+    await eventually(async () => assertEquals(await saved(), styled));
+    n = await laidOut(page, n);
+
     await page.locator("#style-nav .ni", { hasText: "Page numbers" }).click();
     const folios = await onScreen(
       page,

@@ -18,6 +18,7 @@ import {
   catalogFor,
   entryName,
   type EpubResult,
+  focusOf,
   type PanelContext,
   type PanelImages,
   type PreviewLink,
@@ -27,12 +28,15 @@ import {
   type StyleStep,
   syncIsNames,
 } from "./style-catalog.ts";
+import { changedEntry } from "./style-reset.ts";
 
 export type PanelMode = "style" | "publish";
 
 export interface ConfigPanel {
   setMode(mode: PanelMode): void; // swap the nav and body between style and publish
-  refresh(metadata: Metadata): void; // rebuild the form from fresh metadata
+  // Rebuild the form from fresh metadata. `undone`: the view an undo or redo's
+  // step was made in, to open at the entry it changed.
+  refresh(metadata: Metadata, undone?: string): void;
   selectStyle(key: string, path?: StyleStep[]): void; // style mode, where a catalog entry is styled (§7.4); `path`, every style under the click
   pagesChanged(): void; // the preview repaginated
   isNamesChanged(): void; // the manuscript was reparsed; Custom styles follow it
@@ -149,15 +153,16 @@ function routeById(id: string, meta: Metadata): Route | null {
 export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
   let meta = structuredClone(opts.metadata);
 
-  // Hands the edited section to saveSections.
-  function queueSave(key: keyof Metadata, alone = false): void {
+  // Hands the edited sections to saveSections.
+  function queueSave(
+    keys: keyof Metadata | Array<keyof Metadata>,
+    alone = false,
+  ): void {
     const sections: Record<string, unknown> = {};
-    // ?? null: defensive fallback for a section the user emptied out to
-    // delete server-side. In the current UI every section builder eagerly
-    // creates its object via `??=`, so meta[k] is always defined (possibly
-    // {}) by the time this fires — this branch is not reachable today, but
-    // is kept in case a future section is built lazily.
-    sections[key] = (meta as Record<string, unknown>)[key] ?? null;
+    // null deletes a section that a reset emptied out.
+    for (const key of [keys].flat()) {
+      sections[key] = (meta as Record<string, unknown>)[key] ?? null;
+    }
     // Fonts rows can sit blank in the DOM while the user is still typing an
     // alias (see the Fonts tab's "+ font alias" button). A sibling
     // field's save must not flush that blank entry to disk — an empty
@@ -374,6 +379,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       where.replaceChildren(...(used.length === 1 ? used : []));
     });
     const focus = route.focus;
+    if (keepScroll || !focus) body.scrollTop = keepScroll ? top : 0;
     if (focus) {
       route = { ...route, focus: undefined }; // flash once, not on every refresh
       const t = body.querySelector(`[data-focus="${CSS.escape(focus)}"]`);
@@ -384,7 +390,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
           requestAnimationFrame(() => t.classList.remove("flash"))
         );
       }
-    } else body.scrollTop = keepScroll ? top : 0;
+    }
   }
 
   render();
@@ -397,8 +403,24 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       }
       go(mode === "publish" ? { tab: "publish" } : styleRoute);
     },
-    refresh(metadata: Metadata) {
+    refresh(metadata: Metadata, undone?: string) {
+      const before = meta;
       meta = structuredClone(metadata);
+      syncIsNames(meta, opts.isNames());
+      const to = undone === undefined ? null : routeById(undone, meta);
+      if (!to) return render(true);
+      const part = bookParts(meta).find((p) =>
+        p.id === to.part && p.group !== "furniture"
+      );
+      const key = part && changedEntry(before, meta, part);
+      const next = key ? { ...to, focus: focusOf(key) } : to;
+      if (undone !== current) return go(next);
+      if (key) {
+        route = next;
+        trail = trail?.steps.some((s) => s.key === key)
+          ? { ...trail, key }
+          : null;
+      }
       render(true);
     },
     pagesChanged: () => onPages?.(),

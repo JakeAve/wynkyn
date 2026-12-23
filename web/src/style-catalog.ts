@@ -467,7 +467,8 @@ export interface StyleStep {
 
 export interface PanelContext {
   meta: Metadata;
-  queueSave(key: keyof Metadata, alone?: boolean): void; // alone: its own undo step
+  // Several sections save as one undo step; `alone`: never grouped with another.
+  queueSave(key: keyof Metadata | Array<keyof Metadata>, alone?: boolean): void;
   go(route: Route): void;
   preview: PreviewLink;
   sheetView: HTMLElement; // where the Publish view draws the signature
