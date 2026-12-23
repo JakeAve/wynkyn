@@ -524,6 +524,17 @@ appTest({
       )
     );
     assertEquals(await openRows(), ["Year"]);
+    // Closed by hand, it is no longer the style here, and stays closed through
+    // a trip to Publish.
+    await fold("year").click();
+    assertEquals(
+      await page.locator("#config-overlay .chip[aria-current]").count(),
+      0,
+    );
+    await page.locator('#modes [data-mode="publish"]').click();
+    await page.locator('#modes [data-mode="style"]').click();
+    await fold("year").waitFor();
+    assertEquals(await openRows(), []);
 
     // Separate by brings back an indent and a space its steppers can't show.
     await page.locator("#style-nav .ni", { hasText: "Body text" }).click();

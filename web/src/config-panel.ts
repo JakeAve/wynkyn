@@ -232,7 +232,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     trail = nextTrail;
     current = navId(next);
     if (next.tab !== "publish") {
-      styleRoute = next;
+      styleRoute = { ...next, focus: undefined }; // the open row may differ by then
       if (current !== rows.part) rows.part = "";
     }
     opts.onRoute?.(current);
