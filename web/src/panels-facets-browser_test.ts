@@ -4,7 +4,7 @@
 import { assertEquals, assertNotEquals } from "@std/assert";
 import type { Page } from "playwright";
 import { appTest, book, openApp, showPage } from "../../testing/app.ts";
-import { eventually, laidOut, until } from "../../testing/wait.ts";
+import { eventually, laidOut, quietFor, until } from "../../testing/wait.ts";
 
 const TITLE = "#preview > :not(.preview-stage) .chapter .title";
 
@@ -60,6 +60,18 @@ appTest({
     });
     const page = await openApp(b, "&mode=style&view=chapter");
     const sec = page.locator('#config-overlay .sec[data-focus="title"]');
+    const fold = (entry: string) =>
+      page.locator(`#config-overlay .sec[data-focus="${entry}"] .fold`);
+    const open = async (entry: string) => {
+      const row = fold(entry);
+      await row.waitFor();
+      if (await row.getAttribute("aria-expanded") === "false") {
+        await row.click();
+      }
+    };
+    const openRows = () =>
+      page.locator('#config-overlay .fold[aria-expanded="true"] .name')
+        .allTextContents();
     const saved = () => b.read("metadata.json").then((m) => JSON.parse(m!));
     const indent = () =>
       saved().then((m) => m.elements?.chapter?.title?.["margin-left"]);
@@ -69,6 +81,7 @@ appTest({
       );
 
     // A shorthand that decides a value is named; an edit goes after it.
+    await open("title");
     const above = sec.locator(".row", { hasText: "Space above" });
     const notes = () => above.locator(".from").allTextContents();
     assertEquals(await notes(), ["Overridden by margin"]);
@@ -103,6 +116,18 @@ appTest({
     const weight = sec.getByLabel("font-weight", { exact: true });
     assertEquals(await weight.inputValue(), "500");
     assertEquals(await bold.getAttribute("aria-pressed"), "false");
+    // Another row's click commits what is still being typed.
+    await weight.press("ControlOrMeta+a");
+    await weight.pressSequentially("600");
+    await fold("number").click();
+    assertEquals(await openRows(), ["Number"]);
+    await eventually(async () =>
+      assertEquals(
+        (await saved()).elements.chapter.title["font-weight"],
+        "600",
+      )
+    );
+    await open("title");
     await bold.click();
     assertEquals(await weight.count(), 0);
     assertEquals(await bold.getAttribute("aria-pressed"), "true");
@@ -110,6 +135,7 @@ appTest({
     // Without a numeral no number prints, so Show is off, and turning it on
     // picks one.
     const number = page.locator('#config-overlay .sec[data-focus="number"]');
+    await open("number");
     const show = number.getByRole("switch", { name: "Number show" });
     const none = number.getByRole("radio", { name: "None" });
     await none.click();
@@ -151,6 +177,7 @@ appTest({
     const before = await margin();
     const pages = (n: number) => `On ${n} page${n === 1 ? "" : "s"}`;
 
+    await open("title");
     await sec.locator(".addrow > .add").click();
     await sec.getByRole("option", { name: "Indent", exact: true }).click();
     const row = sec.locator(".row", { hasText: "Indent left" });
@@ -160,6 +187,29 @@ appTest({
       false,
       "an added setting writes nothing",
     );
+
+    // One row is open at a time. Opening another writes nothing, keeps the
+    // focus on it, and forgets no setting still to be filled in.
+    const unopened = await saved();
+    await fold("number").click();
+    assertEquals(await openRows(), ["Number"]);
+    assertEquals(
+      await fold("number").evaluate((b) => b === document.activeElement),
+      true,
+    );
+    await fold("number").click();
+    assertEquals(await openRows(), []);
+    await quietFor(500);
+    assertEquals(await saved(), unopened);
+    await open("number");
+    await number.getByRole("button", { name: "Bold", exact: true }).click();
+    await eventually(async () => assertNotEquals(await saved(), unopened));
+    await fold("number").click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await eventually(async () => assertEquals(await openRows(), ["Number"]));
+    await eventually(async () => assertEquals(await saved(), unopened));
+    await open("title");
+    await row.waitFor();
 
     let n = await laidOut(page);
     await sec.getByLabel("Increase Title indent left").click();
@@ -177,9 +227,21 @@ appTest({
     n = await laidOut(page, n);
     await eventually(async () => assertNotEquals(await margin(), before));
 
-    // The part's Reset touches two sections, and is one Undo, which returns to
-    // the part it was made in.
     const styled = await saved();
+    await sec.getByRole("button", { name: "Reset Title" }).click();
+    assertEquals(await row.count(), 0);
+    await eventually(async () =>
+      assertEquals((await saved()).elements.chapter, {
+        ...styled.elements.chapter,
+        title: {},
+      })
+    );
+    await page.keyboard.press("ControlOrMeta+z");
+    await eventually(async () => assertEquals(await saved(), styled));
+    n = await laidOut(page, n);
+
+    // The part's Reset touches two sections, and is one Undo, which returns to
+    // the part it was made in, at an entry it changed.
     await page.locator("#config-overlay .foot button").click();
     await eventually(async () => {
       const now = await saved();
@@ -189,7 +251,7 @@ appTest({
     n = await laidOut(page, n);
     await page.locator("#style-nav .ni", { hasText: "Page numbers" }).click();
     await page.keyboard.press("ControlOrMeta+z");
-    await row.waitFor();
+    await eventually(async () => assertEquals(await openRows(), ["Number"]));
     await eventually(async () => assertEquals(await saved(), styled));
     n = await laidOut(page, n);
 
@@ -216,6 +278,7 @@ appTest({
     await onPages.click();
     await until(async () => await scroll() > first, "the next page number");
     await page.locator("#style-nav .ni", { hasText: "Chapter opener" }).click();
+    await open("title");
     await eventually(async () =>
       assertEquals(
         await sec.locator(".applies:visible").textContent(),
@@ -460,9 +523,11 @@ appTest({
         "Title page year",
       )
     );
+    assertEquals(await openRows(), ["Year"]);
 
     // Separate by brings back an indent and a space its steppers can't show.
     await page.locator("#style-nav .ni", { hasText: "Body text" }).click();
+    await open("paragraph");
     const paragraph = () => saved().then((m) => m.elements.paragraph);
     for (
       const [by, kept] of [

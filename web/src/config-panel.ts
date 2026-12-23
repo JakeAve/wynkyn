@@ -9,7 +9,6 @@ import type { TreeNode } from "./tree-data.ts";
 import { buildColorsTab } from "./panel-colors.ts";
 import { buildFontsTab } from "./panel-fonts.ts";
 import { buildPageTab, buildPublishTab } from "./panel-page.ts";
-import { counted } from "./panel-controls.ts";
 import { buildPartsTab } from "./panel-parts.ts";
 import { buildThemesTab, markTried } from "./panel-themes.ts";
 import {
@@ -24,6 +23,7 @@ import {
   type PreviewLink,
   type Route,
   routeFor,
+  type RowState,
   setCount,
   type StyleStep,
   syncIsNames,
@@ -195,7 +195,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     renderNav(true); // the "N set" counts follow the edit
   }
   let onPages: (() => void) | null = null; // the open view's redraw, if any
-  let renders = 0;
+  const rows: RowState = { part: "", open: null, added: new Map() };
 
   // Both survive refresh(); the style route also survives a trip to publish.
   const home: Route = { tab: "parts", part: "folios" };
@@ -205,7 +205,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
   opts.onRoute?.(current); // the healed row, so the URL drops an unknown one
 
   // The view heading: the nav group over the row's name, and "On N pages"
-  // when the view has just one (render() lifts it out of the view).
+  // when the view has no outline (render() lifts it out of the view).
   const crumb = document.createElement("span");
   crumb.className = "crumb";
   const title = document.createElement("h2");
@@ -230,8 +230,11 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     if (route.tab === "themes" && next.tab !== "themes") opts.tryTheme(null);
     route = next;
     trail = nextTrail;
-    if (next.tab !== "publish") styleRoute = next;
     current = navId(next);
+    if (next.tab !== "publish") {
+      styleRoute = next;
+      if (current !== rows.part) rows.part = "";
+    }
     opts.onRoute?.(current);
     render();
   }
@@ -317,6 +320,12 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     onPages = null;
     const ctx: PanelContext = {
       meta,
+      rows,
+      rowToggled: () => {
+        if (!trail) return;
+        trail = { ...trail, key: rows.open ?? "" };
+        drawHere();
+      },
       queueSave,
       go,
       preview: opts.preview,
@@ -349,7 +358,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       case "publish":
         return buildPublishTab(ctx);
       case "parts":
-        return buildPartsTab(ctx, route.part);
+        return buildPartsTab(ctx, route.part, route.focus);
     }
   }
 
@@ -366,18 +375,9 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       opts.sheetTabs.replaceChildren();
     }
     body.replaceChildren(...build());
-    const on = [...body.querySelectorAll<HTMLElement>(".applies")];
-    where.replaceChildren();
-    const at = ++renders;
-    void Promise.all(on.map((b) => counted.get(b))).then((ns) => {
-      if (at !== renders) return;
-      const used = on.filter((_, i) => ns[i]! > 0);
-      for (const b of on) {
-        if (used.includes(b)) b.hidden = false;
-        else b.remove();
-      }
-      where.replaceChildren(...(used.length === 1 ? used : []));
-    });
+    where.replaceChildren(
+      ...body.querySelectorAll(".sech > .applies"),
+    );
     const focus = route.focus;
     if (keepScroll || !focus) body.scrollTop = keepScroll ? top : 0;
     if (focus) {

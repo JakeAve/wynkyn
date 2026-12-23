@@ -2586,6 +2586,19 @@ Includes:
   page entry, and Illustration has Width and Space. Book parts have no More CSS;
   Page numbers and Running heads keep theirs, with the same Style row and Line
   spacing.
+- A book part of several style entries is an outline: a row per entry, whether
+  the book uses it or not, nested ones under their parent, and one open at most.
+  A closed row says what its entry sets in plain words, the first four and then
+  "+2 more"; with nothing set, "Follows Part rows" when the text takes its look
+  from another row, else "Nothing set". A click on the pages opens the entry
+  clicked; otherwise a part opens at its first entry with something set, else
+  its first. Opening another row closes the open one, and a click on the open
+  row closes it; neither writes anything. Undo, a trip to Publish and an outside
+  change keep the open row; another view forgets it. A setting added but not
+  filled in stays until the book closes. Reset, at the open entry's foot, clears
+  that entry's own settings, never a nested entry's, and Reset to inherited, at
+  the part's foot, every entry's and its ornaments; each is one undo step. A
+  part of one entry shows it open, with no row.
 - Chapter/part numbering style, prefix/suffix, show/hide. With no style no
   number prints, so None is lit and Show is off; turning Show on also picks 1,
   2, 3
@@ -2631,11 +2644,11 @@ Includes:
 - Note placement: footnotes vs. endnotes, lit at Chapter end when unset (§4.9)
 - Undo for style edits (the toolbar's Undo and Redo, §7.1): in Style and Publish
   they take back the session's style edits one at a time, a theme's Replace
-  included, opening the view each was made in so the change shows. Quick edits
-  to one section, a stepper's clicks or a typed number, are one step. A change
-  to `metadata.json` from outside (another tab, the disk) clears both, since an
-  old step would overwrite it. A reload from disk never joins the editor's
-  history.
+  included, opening the view each was made in, at the entry it changed, so the
+  change shows. Quick edits to one section, a stepper's clicks or a typed
+  number, are one step. A change to `metadata.json` from outside (another tab,
+  the disk) clears both, since an old step would overwrite it. A reload from
+  disk never joins the editor's history.
 - Style's Book group opens from the keyboard too: Mod+Shift+1–4 for Theme, Page
   size & margins, Fonts and Body (⌥⌘1–4 on a Mac, where ⌘⇧3 and ⌘⇧4 take
   screenshots).

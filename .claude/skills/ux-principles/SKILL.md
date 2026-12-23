@@ -55,7 +55,7 @@ talk; the UI shows the names, not the nouns.
 | --- | --- | --- | --- |
 | **Group** | A heading in the style nav | Front matter, Body, Back matter, Page furniture | `BookPart.group` |
 | **Book part** | A nav row; the middle column shows one | Title page, Body text, Chapter opener | `BookPart` |
-| **Style entry** | One styled thing: a metadata path and the selector it renders to; a section of its book part | Title, Subtitle, Author, Paragraph, Drop cap | `StyleEntry` |
+| **Style entry** | One styled thing: a metadata path and the selector it renders to; a row of its book part's outline | Title, Subtitle, Author, Paragraph, Drop cap | `StyleEntry` |
 | **Facet** or **setting** | One or more CSS properties on a style entry, edited together with their controls | Size, Letter spacing, Columns (count, gap, rule) | `facets.ts` |
 
 - Always "book part", never "part" alone: **Part** is also the book's own
@@ -81,11 +81,13 @@ talk; the UI shows the names, not the nouns.
   while typing; a page is tabbed "Not saved" only when its save failed, was
   refused, is offline or went unconfirmed for about 3 s (spec §6).
 - Inherited values show greyed with their source; edited values carry a dot; a
-  per-view Reset clears only that view's keys.
+  per-view Reset clears only that view's keys, a row's Reset only that entry's.
 
 ## Taste
 
-- One visible setting beats an invisible default.
+- One visible setting beats an invisible default. A book part's closed rows show
+  no controls, so each states its values in words instead ("12 pt, centered",
+  "Follows Part rows").
 - Two controls for two stored values; never a third that restates them (the
   "setup" dropdown was cut for this).
 - Derived facts are shown, not editable: the imposition summary, where page

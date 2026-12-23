@@ -465,8 +465,18 @@ export interface StyleStep {
   el: Element;
 }
 
+// The outline's state in a book part, kept above the views so a rebuild (an
+// undo, an outside change) loses none of it.
+export interface RowState {
+  part: string; // the book part `open` is about; "" once the reader leaves it
+  open: string | null; // the open entry's key; null: every row is closed
+  added: Map<string, FacetId[]>; // by entry: settings added, maybe not yet set
+}
+
 export interface PanelContext {
   meta: Metadata;
+  rows: RowState;
+  rowToggled(): void; // the reader opened or closed a row
   // Several sections save as one undo step; `alone`: never grouped with another.
   queueSave(key: keyof Metadata | Array<keyof Metadata>, alone?: boolean): void;
   go(route: Route): void;

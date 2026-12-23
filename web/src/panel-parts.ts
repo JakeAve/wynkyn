@@ -1,7 +1,7 @@
 // web/src/panel-parts.ts — the style panel's Book parts tab (spec R1, R2, R4):
-// a detail view per part with one section per style entry, its rows drawn
-// from the facet table (facets.ts). Page furniture parts are built in
-// panel-furniture.ts.
+// a detail view per part, its style entries an outline with one open, whose
+// rows are drawn from the facet table (facets.ts). Page furniture parts are
+// built in panel-furniture.ts.
 import type { Metadata, NumberingStyle } from "../../metadata/types.ts";
 import { formatNumber } from "../../renderer/render.ts";
 import {
@@ -59,24 +59,33 @@ import {
   bookParts,
   catalogFor,
   ensureProps,
+  entryAt,
+  firstOpen,
   focusOf,
+  followed,
   getProps,
   inheritedFont,
   inheritedValue,
   ornamentType,
   type PanelContext,
+  parentOf,
   setCount,
   type StyleEntry,
 } from "./style-catalog.ts";
 import { readPath, resetEntry, unsetPath } from "./style-reset.ts";
+import { summary } from "./style-summary.ts";
 
 type Section = keyof Metadata;
 
-export function buildPartsTab(ctx: PanelContext, part?: string): Node[] {
+export function buildPartsTab(
+  ctx: PanelContext,
+  part?: string,
+  focus?: string,
+): Node[] {
   const p = part ? bookParts(ctx.meta).find((x) => x.id === part) : undefined;
   if (!p) return pickTip();
   if (p.id === "folios" || p.id === "heads") return buildFurniture(ctx, p.id);
-  return detail(ctx, p);
+  return detail(ctx, p, focus);
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -175,21 +184,38 @@ function labelOf(entry: StyleEntry, part: BookPart): string {
   return entry.label === "Everything" ? entry.group : entry.label;
 }
 
-function detail(ctx: PanelContext, part: BookPart): Node[] {
-  const { meta } = ctx;
+function detail(ctx: PanelContext, part: BookPart, focus?: string): Node[] {
+  const { meta, rows } = ctx;
   const catalog = new Map(catalogFor(meta).map((e) => [e.key, e]));
   const entries = part.keys.flatMap((k) => catalog.get(k) ?? []);
   const count = el("span", "from");
-  const recount = () =>
+  const clicked = focus && entryAt(part, focus);
+  if (clicked) rows.open = clicked;
+  else if (
+    rows.part !== part.id || (rows.open && !part.keys.includes(rows.open))
+  ) rows.open = firstOpen(meta, part, catalog);
+  rows.part = part.id;
+  const outlined = entries.length > 1;
+  const list: Row[] = [];
+  const repaint = () => {
     count.textContent = `${
       plural(setCount(meta, part), "setting")
     } in this book`;
-  const v = makeView(ctx, recount);
-  const sections = entries.map((e) =>
-    facetSection(ctx, v, e, labelOf(e, part))
-  );
-  recount();
-  const pointer = titlePointer(ctx, part);
+    list.forEach((r) => r.paint());
+  };
+  const v = makeView(ctx, repaint);
+  if (outlined) list.push(...outline(ctx, v, part, entries, catalog));
+  repaint();
+  const sections = outlined ? list.map((r) => r.el) : entries.map((e) => {
+    const label = labelOf(e, part);
+    return section(
+      label,
+      focusOf(e.key),
+      [facetRows(ctx, v, e, label)],
+      applies(ctx, e.key),
+    );
+  });
+  const pointer = titlePointer(ctx, part, outlined);
   const ornaments = ornamentType(part.id)
     ? ornamentsBlock(ctx, v, ornamentType(part.id)!)
     : null;
@@ -202,19 +228,112 @@ function detail(ctx: PanelContext, part: BookPart): Node[] {
         ...entries.flatMap((e) => resetEntry(meta, e)),
         ...ornaments?.reset() ?? [],
       ];
+      for (const e of entries) rows.added.delete(e.key);
       if (saves.length) ctx.queueSave(saves, true);
       ctx.go({ tab: "parts", part: part.id });
     }),
   ];
 }
 
+// ---- the outline ----
+
+interface Row {
+  el: HTMLElement;
+  paint(): void; // its closed words, which another entry's edit can change
+}
+
+function outline(
+  ctx: PanelContext,
+  v: View,
+  part: BookPart,
+  entries: StyleEntry[],
+  catalog: Map<string, StyleEntry>,
+): Row[] {
+  const { meta, rows } = ctx;
+  const depth = (e: StyleEntry): number => {
+    const p = parentOf(e, part, catalog);
+    return p ? depth(p) + 1 : 0;
+  };
+  let close = () => {}; // the open row, if any
+
+  const list = entries.map((entry): Row => {
+    const { key } = entry;
+    const label = labelOf(entry, part);
+    const words = el("span", "words");
+    const fold = el(
+      "button",
+      "fold",
+      icon("chevR"),
+      el("span", "name", label),
+      words,
+    );
+    const head = el("div", "enth", el("h3", "", fold));
+    const row = el("section", "sec entry", head);
+    row.dataset.focus = focusOf(key);
+    row.style.setProperty("--depth", String(depth(entry)));
+
+    const paint = () => {
+      const open = rows.open === key;
+      fold.setAttribute("aria-expanded", String(open));
+      if (open) return words.replaceChildren();
+      const from = followed(meta, entry, part, catalog);
+      words.textContent = summary(meta, entry) ||
+        (from ? `Follows ${labelOf(from, part)}` : "Nothing set");
+    };
+    const open = () => {
+      const onPages = applies(ctx, key);
+      const body = facetRows(ctx, v, entry, label, () => fold.focus());
+      head.append(onPages);
+      row.append(body);
+      close = () => {
+        ctx.preview.highlight(key, false); // no mouseleave once it is gone
+        onPages.remove();
+        body.remove();
+        close = () => {};
+      };
+    };
+    // Focus moves on the click, not the press: a field commits as it loses
+    // focus, which can redraw the rows above and slide this one out from under
+    // the pointer.
+    fold.onmousedown = (e) => e.preventDefault();
+    fold.onclick = () => {
+      const pane = fold.closest(".pbody")!;
+      const top = fold.getBoundingClientRect().top;
+      fold.focus({ preventScroll: true });
+      const opening = rows.open !== key;
+      close();
+      rows.open = opening ? key : null;
+      if (opening) open();
+      list.forEach((r) => r.paint());
+      pane.scrollTop += fold.getBoundingClientRect().top - top;
+      ctx.rowToggled();
+    };
+    if (rows.open === key) open();
+    return { el: row, paint };
+  });
+  return list;
+}
+
 // Contents and the appendix take the book's Section titles; a link says so
 // until the book gives one its own title (§4.5).
-function titlePointer(ctx: PanelContext, part: BookPart): Node | null {
+function titlePointer(
+  ctx: PanelContext,
+  part: BookPart,
+  outlined: boolean,
+): Node | null {
   const type = { contents: "toc", appendix: "appendix" }[part.id];
   if (!type || part.keys.includes(`${type}.title`)) return null;
   const go = el("button", "where", "Change");
   go.onclick = () => ctx.go({ tab: "parts", part: "titles" });
+  if (outlined) {
+    const fold = el(
+      "div",
+      "fold",
+      el("span", "name", "Title"),
+      el("span", "words", "Section titles"),
+    );
+    return el("div", "sec entry", el("div", "enth", fold, go));
+  }
   return row("Title", el("span", "ctl", el("span", "", "Section titles"), go));
 }
 
@@ -248,19 +367,21 @@ const UNSET: Record<string, string> = {
 };
 const INHERITED = new Set(["font-size", "line-height", "letter-spacing"]);
 
-function facetSection(
+// An entry's settings. `onReset`, in the outline: they end in a Reset of their
+// own, and this runs after it, since the button goes.
+function facetRows(
   ctx: PanelContext,
   v: View,
   entry: StyleEntry,
   label: string,
+  onReset?: () => void,
 ): HTMLElement {
   const { meta } = ctx;
   const base = new Set<FacetId>([
     ...entry.own ?? FEATURED[entry.kind],
     ...entry.extras ?? [],
   ]);
-  // Added from the list but not yet written: shown until removed or redrawn.
-  let added: FacetId[] = [];
+  const added = () => ctx.rows.added.get(entry.key) ?? [];
   let draft = false;
   let syncs: Array<() => void> = [];
   let codeRows = "";
@@ -293,7 +414,7 @@ function facetSection(
   };
   const shown = (): FacetId[] => {
     const ids = sectionFacets(entry, props(), meta);
-    return [...ids, ...added.filter((id) => !ids.includes(id))];
+    return [...ids, ...added().filter((id) => !ids.includes(id))];
   };
   const codeProps = () => unclaimed(entry, shown(), props());
 
@@ -371,7 +492,7 @@ function facetSection(
       readPath(meta, p) !== undefined
     );
     for (const p of paths) unsetPath(meta, p);
-    added = added.filter((id) => id !== f.id);
+    ctx.rows.added.set(entry.key, added().filter((id) => id !== f.id));
     if (keys.length || paths.length) save(secOf(f), true);
     draw();
   }
@@ -661,7 +782,7 @@ function facetSection(
     }
   }
 
-  function facetRows(id: FacetId): HTMLElement[] {
+  function rowsOf(id: FacetId): HTMLElement[] {
     const f = FACETS[id];
     const owned = ownedProps(entry, id, props());
     const out: HTMLElement[] = [];
@@ -719,7 +840,7 @@ function facetSection(
     syncs = [];
     const ids = shown();
     const now = props();
-    const rows: Node[] = ids.flatMap(facetRows);
+    const rows: Node[] = ids.flatMap(rowsOf);
     if (base.has("separate")) {
       rows.push(el(
         "p",
@@ -745,23 +866,40 @@ function facetSection(
       })),
       (id) => {
         if (id === "css") draft = true;
-        else added.push(id as FacetId);
+        else ctx.rows.added.set(entry.key, [...added(), id as FacetId]);
         draw();
         if (id === "css") {
           holder.querySelector<HTMLInputElement>(".draft input")?.focus();
         }
       },
     ));
+    if (onReset) rows.push(resetRow(onReset));
     holder.replaceChildren(...rows);
   }
 
+  // app.css shows it only while it carries mark()'s `set`.
+  function resetRow(done: () => void): HTMLElement {
+    const reset = el("button", "ghost reset", icon("reset"), "Reset");
+    reset.setAttribute("aria-label", `Reset ${label}`);
+    reset.onclick = () => {
+      ctx.rows.added.delete(entry.key);
+      draft = false;
+      const sections = resetEntry(meta, entry);
+      if (sections.length) v.changed(sections, true);
+      remember();
+      draw();
+      done();
+    };
+    return v.mark(
+      reset,
+      () =>
+        added().length > 0 ||
+        resetEntry(structuredClone(meta), entry).length > 0,
+    );
+  }
+
   draw();
-  return section(
-    label,
-    focusOf(entry.key),
-    [holder],
-    applies(ctx, entry.key),
-  );
+  return holder;
 }
 
 // ---- Body text ----
