@@ -142,22 +142,24 @@ const LABELS: Record<string, string> = {
   em: "Emphasis",
   "zone-body": "Columns",
   "verses.number": "Verse numbers",
-  copyright: "Whole page",
   "copyright.isbn": "ISBN",
 };
 
 function labelOf(entry: StyleEntry, part: BookPart): string {
   const own = LABELS[entry.key];
   if (own) return own;
-  // A section's own title sits beside the shared one: say whose it is.
-  if (part.id === "titles" && entry.key !== "prose-matter.title") {
-    return `${entry.group} title`;
+  if (entry.section === "is") return entry.label;
+  if (entry.path.length > 2) {
+    // Several sections share this part: say whose title it is.
+    return part.id === "titles" && !entry.key.startsWith("prose-matter.")
+      ? `${entry.group} ${entry.label.toLowerCase()}`
+      : entry.label;
   }
-  if (entry.key.includes(".")) return entry.label;
-  if (part.keys.length < 2) {
-    return entry.kind === "page" ? "Whole page" : "Text";
+  if (entry.label === "Everything" && entry.kind === "page") {
+    return "Whole page";
   }
-  return entry.label === "Everything" ? cap(entry.key) : entry.label;
+  if (part.keys.length < 2) return "Text";
+  return entry.label === "Everything" ? entry.group : entry.label;
 }
 
 function detail(ctx: PanelContext, part: BookPart): Node[] {

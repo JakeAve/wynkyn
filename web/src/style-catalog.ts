@@ -4,12 +4,7 @@
 // Pure: the DOM adapter lives in preview.ts, so this is unit-tested in Deno.
 import type { ImageFile } from "../../server/images.ts";
 import type { TreeNode } from "./tree-data.ts";
-import {
-  folioAreas,
-  selectorFor,
-  SHARED_TITLE,
-  subSelector,
-} from "../../metadata/css-generator.ts";
+import { folioAreas, selectorAt } from "../../metadata/css-generator.ts";
 import { CLASS_NAME_RE, MATTER_TYPES } from "../../parser/types.ts";
 import type { FacetId, Kind } from "./facets.ts";
 import type {
@@ -85,7 +80,18 @@ const FACETS_OF: Record<string, Facets> = {
   illustration: { kind: "block", own: ["width", "space"] },
 };
 
-const facetsOf = (key: string): Facets => FACETS_OF[key] ?? { kind: "block" };
+// A nested key takes the facets it has elsewhere, but only of these: others
+// (a drop cap's, a note's) also write settings outside the entry.
+function facetsOf(keys: string[]): Facets {
+  const last = keys.at(-1)!;
+  return FACETS_OF[keys.join(".")] ??
+    (keys[0] === "toc" ? FACETS_OF[`toc.${last}`] : undefined) ??
+    (last === "em" || last === "illustration" ? FACETS_OF[last] : undefined) ??
+    { kind: "block" };
+}
+
+// Keys a book could style whose entries would read as another section's.
+const OTHER_SECTIONS = new Set(["is", "numbering", "running"]);
 
 // [group, type, sub-elements (empty = flat type)]
 const ELEMENTS: Array<[string, string, string[]]> = [
@@ -95,21 +101,37 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ["Body text", "footnote", []],
   ["Body text", "zone-body", []],
   ["Half title", "half-title", []],
-  ["Half title", "half-title", ["title"]],
+  ["Half title", "half-title", ["title", "subtitle", "series"]],
   ["Title page", "title-page", []],
   ["Title page", "title-page", [
     "title",
     "subtitle",
     "author",
+    "editor",
+    "translator",
     "edition",
+    "series",
+    "series-number",
     "epigraph",
+    "illustration",
     "imprint",
+    "publisher",
+    "publisher-location",
+    "year",
   ]],
   ["Copyright", "copyright", []], // the page: position, shared type
-  ["Copyright", "copyright", ["copyright-line", "rights", "isbn", "edition"]],
+  ["Copyright", "copyright", [
+    "copyright-line",
+    "rights",
+    "isbn",
+    "edition",
+    "printer",
+  ]],
   ["Dedication", "dedication", []],
   // Before Contents: a book's own `toc.title` must win the click.
-  ["Section", "prose-matter", ["title"]],
+  ["Section", "prose-matter", ["title", "subtitle"]],
+  ["Bibliography", "bibliography", ["subtitle"]],
+  ["Index", "index", ["subtitle"]],
   // Outside in: the heading, the row box, the per-level rows that override
   // it, then the spans inside a row in reading order. Per-level spans are
   // appended by TOC_NESTED.
@@ -129,23 +151,28 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ]],
   // Openers read as on the page: the page box, then top to bottom.
   ["Part", "part", []],
-  ["Part", "part", ["number", "title"]],
+  ["Part", "part", ["number", "title", "subtitle"]],
   ["Chapter", "chapter", []],
-  ["Chapter", "chapter", ["book-title", "number", "title"]],
+  ["Chapter", "chapter", ["book-title", "number", "title", "subtitle"]],
   ["Headings", "heading", []],
   ["Headings", "subheading", []],
   ["Epigraph", "epigraph", ["text", "attribution"]],
   ["Blocks", "break", []],
   ["Blocks", "pullquote", []],
+  ["Blocks", "pullquote", ["attribution"]],
   ["Blocks", "quote", []],
+  ["Blocks", "quote", ["attribution"]],
   ["Blocks", "poem", []],
+  ["Blocks", "poem", ["attribution"]],
   ["Blocks", "sidebar", []],
   ["Verses", "verses", []],
   ["Verses", "verses", ["verse", "number"]],
   ["Columns", "columns", []],
   ["Illustration", "illustration", []],
   ["Illustration", "illustration", ["caption"]],
+  ["Appendix", "appendix", ["subtitle"]],
   ["Colophon", "colophon", []],
+  ["Colophon", "colophon", ["typeface", "paper", "printer", "binding"]],
 ];
 
 function titleCase(s: string): string {
@@ -170,48 +197,50 @@ const LABELS: Record<string, string> = {
   chapter: "Opener page",
   "half-title": "Whole page",
   "title-page": "Whole page",
+  toc: "Whole section",
 };
 
 function labelFor(sub: string): string {
   return LABELS[sub] ?? titleCase(sub);
 }
 
+// Groups of several types: a name there says the type ("Quote attribution"),
+// where another group's own name already does ("Chapter title").
+const MIXED = new Set(["Body text", "Headings", "Blocks"]);
+
+function elementEntry(group: string, keys: string[]): StyleEntry | null {
+  const selector = selectorAt(keys);
+  if (!selector) return null;
+  const [type, ...subs] = keys as [string, ...string[]];
+  const named = MIXED.has(group) ? keys : subs;
+  return {
+    key: OTHER_SECTIONS.has(type)
+      ? `elements.${keys.join(".")}`
+      : keys.join("."),
+    group,
+    label: named.length
+      ? named.map((k, i) => {
+        const label = i < named.length - 1
+          ? labelFor(k).replace(/ rows$/, "")
+          : labelFor(k);
+        return i ? label.toLowerCase() : label;
+      }).join(" ")
+      : LABELS[type] ?? "Everything",
+    path: ["elements", ...keys],
+    section: "elements",
+    selector,
+    ...facetsOf(keys),
+  };
+}
+
 const STATIC_CATALOG: StyleEntry[] = ELEMENTS.flatMap(([group, type, subs]) =>
-  subs.length
-    ? subs.map((sub) => ({
-      key: `${type}.${sub}`,
-      group,
-      label: labelFor(sub),
-      path: ["elements", type, sub],
-      section: "elements" as const,
-      selector: type === "prose-matter"
-        ? SHARED_TITLE
-        : subSelector(selectorFor(type), `.${sub}`),
-      ...facetsOf(`${type}.${sub}`),
-    }))
-    : [{
-      key: type,
-      group,
-      label: LABELS[type] ??
-        (group === titleCase(type) ? "Everything" : labelFor(type)),
-      path: ["elements", type],
-      section: "elements" as const,
-      selector: selectorFor(type),
-      ...facetsOf(type),
-    }]
+  (subs.length ? subs.map((sub) => [type, sub]) : [[type]])
+    .map((keys) => elementEntry(group, keys)!)
 );
 
 // Body paragraphs, matched by tag: the click chain ends each element's
 // classes with its tag name.
-const PARAGRAPH: StyleEntry = {
-  key: "paragraph",
-  group: "Body text",
-  label: "Paragraph",
-  path: ["elements", "paragraph"],
-  section: "elements",
-  selector: ".bml p",
-  ...facetsOf("paragraph"),
-};
+const PARAGRAPH = elementEntry("Body text", ["paragraph"])!;
 
 const ZONES = [
   ["front-matter", "front"],
@@ -271,50 +300,57 @@ export function folioClash(
 // Per-level spans inside the contents: part and chapter rows get their own
 // number/label/page entries so "Book One" can be small caps while the part
 // title is italic (spec §4.5 recipes).
-const TOC_NESTED: StyleEntry[] = (["toc-part", "toc-chapter"] as const).flatMap(
-  (level) =>
-    (["number", "label", "page"] as const).map((sub) => ({
-      key: `toc.${level}.${sub}`,
-      group: "Contents",
-      label: `${level === "toc-part" ? "Part" : "Chapter"} ${
-        labelFor(sub).toLowerCase()
-      }`,
-      path: ["elements", "toc", level, sub],
-      section: "elements" as const,
-      selector: `.matter-toc .${level} .${sub}`,
-      ...SPAN,
-    })),
+const TOC_NESTED: StyleEntry[] = ["toc-part", "toc-chapter"].flatMap((level) =>
+  ["number", "label", "page"].map((sub) =>
+    elementEntry("Contents", ["toc", level, sub])!
+  )
 );
 
-// The appendix, bibliography, index and custom sections take the Section
-// titles; one that sets its own gets an entry, or a click would edit the shared
+function groupOf(type: string): string {
+  const known = ELEMENTS.find(([, t]) => t === type);
+  if (known) return known[0];
+  const home = homeOf(type);
+  if (home === "body") return "Body text";
+  if (home === "dropcaps") return "Blocks";
+  const custom = type.match(/^matter-(.+)$/)?.[1];
+  return titleCase(
+    custom && !Object.hasOwn(MATTER_TYPES, custom) ? custom : type,
+  );
+}
+
+// Whatever else the book's file styles, so its values show, count and reset. A
+// section's own title is one: without an entry, a click would edit the shared
 // title to no effect (§4.5).
-function ownTitleEntries(metadata: Metadata): StyleEntry[] {
-  return Object.keys(metadata.elements ?? {}).filter((key) => {
-    const custom = key.startsWith("matter-") && CLASS_NAME_RE.test(key) &&
-      !Object.hasOwn(MATTER_TYPES, key.slice(7));
-    if (!custom && !["appendix", "bibliography", "index"].includes(key)) {
-      return false;
+function fileEntries(metadata: Metadata, known: StyleEntry[]): StyleEntry[] {
+  const seen = new Set(known.map((e) => e.key));
+  const out: StyleEntry[] = [];
+  const walk = (node: object, keys: string[]) => {
+    const values = Object.entries(node);
+    if (keys.length) {
+      const entry = elementEntry(groupOf(keys[0]!), keys);
+      if (!entry) return;
+      if (
+        !seen.has(entry.key) && values.some(([, v]) => typeof v === "string")
+      ) {
+        out.push(entry);
+      }
     }
-    const path = ["elements", key, "title"];
-    return Object.keys(getProps(metadata, { path })).length > 0;
-  }).map((key) => ({
-    key: `${key}.title`,
-    group: titleCase(key.replace(/^matter-/, "")),
-    label: "Title",
-    path: ["elements", key, "title"],
-    section: "elements",
-    selector: subSelector(selectorFor(key), ".title"),
-    kind: "block",
-  }));
+    for (const [k, v] of values) {
+      if (v && typeof v === "object") walk(v, [...keys, k]);
+    }
+  };
+  walk(metadata.elements ?? {}, []);
+  return out;
 }
 
 // Where the panel scrolls for an entry: chapter.number → "number", a flat type
-// → itself. A section's own title would collide with the shared "title".
+// → itself. In a part of several types the whole key, or two would share one.
 export function focusOf(key: string): string {
   const type = typeOf(key);
-  if (type.startsWith("matter-")) return key;
-  return key.slice(type.length + 1) || type;
+  const alone = PARTS.some(([, , , types]) =>
+    types.length === 1 && types[0] === type
+  );
+  return alone && key.slice(type.length + 1) || key;
 }
 
 // Give each `{is: name}` the manuscript uses an entry, empty if unstyled, so
@@ -351,11 +387,14 @@ export function catalogFor(metadata: Metadata): StyleEntry[] {
     ? STATIC_CATALOG
     : STATIC_CATALOG.filter((e) => e.key !== "toc.title");
   const i = fixed.findLastIndex((e) => e.key.startsWith("toc.")) + 1;
-  return [
+  const known = [
     ...fixed.slice(0, i),
     ...TOC_NESTED,
     ...fixed.slice(i),
-    ...ownTitleEntries(metadata),
+  ];
+  return [
+    ...known,
+    ...fileEntries(metadata, [...known, PARAGRAPH]),
     PARAGRAPH,
     ...pageNumberEntries(metadata),
     ...runningEntries(metadata),
@@ -494,6 +533,9 @@ const PARTS: Array<[string, string, BookPart["group"], string[]]> = [
   ["contents", "Contents", "front", ["toc"]],
   ["titles", "Section titles", "book", [
     "prose-matter",
+    "foreword",
+    "preface",
+    "introduction",
     "bibliography",
     "index",
   ]],
@@ -519,15 +561,26 @@ const PARTS: Array<[string, string, BookPart["group"], string[]]> = [
 
 const typeOf = (key: string) => key.split(".")[0]!;
 
+// The part an element type's entries sit in.
+function homeOf(type: string): string {
+  const part = PARTS.find(([, , , types]) => types.includes(type));
+  if (part) return part[0];
+  if (type.startsWith("matter-")) return "titles";
+  return type.startsWith("break-") ? "dropcaps" : "body";
+}
+
 export function bookParts(metadata: Metadata): BookPart[] {
-  const keys = catalogFor(metadata).map((e) => e.key);
+  const keys = catalogFor(metadata).filter((e) => e.section !== "is")
+    .map((e) => e.key);
   const parts: BookPart[] = PARTS.map(([id, name, group, types]) => ({
     id,
     name,
     group,
     keys: [
       ...types.flatMap((t) => keys.filter((k) => typeOf(k) === t)),
-      ...id === "titles" ? keys.filter((k) => k.startsWith("matter-")) : [],
+      ...keys.filter((k) =>
+        !types.includes(typeOf(k)) && homeOf(typeOf(k)) === id
+      ),
     ],
   }));
   for (const name of Object.keys(metadata.is ?? {})) {
@@ -862,13 +915,9 @@ function sourceLabel(catalog: StyleEntry[], path: string[]): string {
   const same = (a: string[], b: string[]) => a.join("/") === b.join("/");
   const e = catalog.find((c) => same(c.path, path));
   if (e) {
+    if (e.section !== "elements" || MIXED.has(e.group)) return e.label;
     // A type's own box goes by its group: "Chapter", not "Opener page".
-    if (e.path.length === 2 && e.group === titleCase(e.path[1]!)) {
-      return e.group;
-    }
-    return e.section === "elements" && e.path.length > 2
-      ? `${e.group} ${e.label.toLowerCase()}`
-      : e.label;
+    return e.path.length > 2 ? `${e.group} ${e.label.toLowerCase()}` : e.group;
   }
   const below = catalog.find((c) =>
     c.path.length > path.length && same(c.path.slice(0, path.length), path)
