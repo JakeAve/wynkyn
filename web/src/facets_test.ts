@@ -126,36 +126,94 @@ Deno.test("One page is offered on display pages only, never an opener", () => {
   ]);
 });
 
-// Every styled key in a real book shows on some entry: under a facet or as a
-// code row, and at a path the catalog has an entry for.
+// Every styled key shows on some entry: under a facet or as a code row, and at
+// a path the catalog has an entry for. Returns the code rows.
+function codeRowsOf(meta: Metadata, name: string): string[] {
+  const catalog = catalogFor(meta);
+  const out: string[] = [];
+  for (const entry of catalog) {
+    const props = getProps(meta, entry);
+    const shown = sectionFacets(entry, props, meta);
+    const owned = shown.flatMap((id) => ownedProps(entry, id, props));
+    const rows = unclaimed(entry, shown, props);
+    for (const p of Object.keys(props)) {
+      assert(
+        owned.includes(p) || rows.includes(p),
+        `${name} ${entry.key} ${p}`,
+      );
+    }
+    out.push(...rows.map((p) => `${entry.key} ${p}`));
+  }
+  const paths = new Set(catalog.map((e) => e.path.join("/")));
+  const walk = (node: unknown, path: string[]) => {
+    for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+      if (typeof v === "string") {
+        assert(paths.has(path.join("/")), `${name} ${path.join("/")} ${k}`);
+      } else if (v && typeof v === "object") walk(v, [...path, k]);
+    }
+  };
+  walk(meta.elements ?? {}, ["elements"]);
+  walk(meta.is ?? {}, ["is"]);
+  return out;
+}
+
 Deno.test("every property in the testdata books shows somewhere", async () => {
   for await (const dir of Deno.readDir("testdata")) {
     const file = `testdata/${dir.name}/metadata.json`;
-    const meta: Metadata = JSON.parse(await Deno.readTextFile(file));
-    const catalog = catalogFor(meta);
-    for (const entry of catalog) {
-      const props = getProps(meta, entry);
-      const shown = sectionFacets(entry, props, meta);
-      const owned = shown.flatMap((id) => ownedProps(entry, id, props));
-      const rows = unclaimed(entry, shown, props);
-      for (const p of Object.keys(props)) {
-        assert(
-          owned.includes(p) || rows.includes(p),
-          `${file} ${entry.key} ${p}`,
-        );
-      }
-    }
-    const paths = new Set(catalog.map((e) => e.path.join("/")));
-    const walk = (node: unknown, path: string[]) => {
-      for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
-        if (typeof v === "string") {
-          assert(paths.has(path.join("/")), `${file} ${path.join("/")} ${k}`);
-        } else if (v && typeof v === "object") walk(v, [...path, k]);
-      }
-    };
-    walk(meta.elements ?? {}, ["elements"]);
-    walk(meta.is ?? {}, ["is"]);
+    codeRowsOf(JSON.parse(await Deno.readTextFile(file)), file);
   }
+});
+
+Deno.test("what no control can show, at a path of the book's own, is a code row", () => {
+  const meta: Metadata = {
+    elements: {
+      em: { "font-style": "italic", "font-weight": "bold" },
+      toc: {
+        "font-size": "calc(1em + 2pt)",
+        "toc-part": {
+          display: "block",
+          leader: { content: '". "', opacity: "calc(1 / 2)" },
+        },
+      },
+      "half-title": {
+        epigraph: { text: { "font-weight": "500", "font-size": "9pt" } },
+      },
+      "title-page": {
+        year: { "text-decoration": "underline dotted", margin: "0" },
+        imprint: { publisher: { "font-weight": "400", color: "ink" } },
+      },
+      part: {
+        subtitle: {
+          "text-transform": "none",
+          "font-variant-caps": "all-small-caps",
+          "letter-spacing": "0.1em",
+        },
+      },
+      chapter: { "break-before": "recto" },
+      heading: { "break-before": "right", "text-align": "start" },
+      preface: { "line-height": "normal" },
+      "break-qa": { "font-style": "oblique", content: '"*"' },
+    },
+    is: { telegram: { "letter-spacing": "0.1em", "font-weight": "600" } },
+  };
+  assertEquals(codeRowsOf(meta, "fixture").toSorted(), [
+    "break-qa content",
+    "break-qa font-style",
+    "chapter break-before",
+    "em font-style",
+    "half-title.epigraph.text font-weight",
+    "heading break-before",
+    "heading text-align",
+    "is.telegram font-weight",
+    "is.telegram letter-spacing",
+    "part.subtitle text-transform",
+    "preface line-height",
+    "title-page.year margin",
+    "title-page.year text-decoration",
+    "toc font-size",
+    "toc.toc-part display",
+    "toc.toc-part.leader opacity",
+  ]);
 });
 
 Deno.test("Start on shows base.css's default and keeps a run-on chapter", () => {

@@ -2,9 +2,12 @@
 // a detail view per part with one section per style entry, its rows drawn
 // from the facet table (facets.ts). Page furniture parts are built in
 // panel-furniture.ts.
-import type { Metadata } from "../../metadata/types.ts";
+import type { Metadata, NumberingStyle } from "../../metadata/types.ts";
+import { formatNumber } from "../../renderer/render.ts";
 import {
   addable,
+  claimedProps,
+  coveredBy,
   type Facet,
   type FacetId,
   type FacetRow,
@@ -14,12 +17,20 @@ import {
   rowPath,
   sectionFacets,
   segShown,
+  setProp,
   type Stepper,
   type Stored,
   unclaimed,
 } from "./facets.ts";
 import { ornamentsBlock } from "./panel-ornaments.ts";
-import { caseOf, caseProps, emphasisOf } from "./config-data.ts";
+import {
+  caseOf,
+  caseProps,
+  type Emph,
+  emphasisOf,
+  emphOf,
+  emphProps,
+} from "./config-data.ts";
 import { buildFurniture } from "./panel-furniture.ts";
 import {
   addNew,
@@ -116,7 +127,7 @@ function put(
   prop: string,
   value: string | undefined,
 ): void {
-  if (value) ensureProps(meta, entry)[prop] = value;
+  if (value) setProp(ensureProps(meta, entry), prop, value);
   else delete liveAt(meta, entry)?.[prop];
 }
 
@@ -265,6 +276,7 @@ const UNSET: Record<string, string> = {
   widows: "2",
   "column-count": "1",
   "column-gap": "1em",
+  "text-indent": "1.5em",
 };
 const INHERITED = new Set(["font-size", "line-height", "letter-spacing"]);
 
@@ -283,25 +295,41 @@ function facetSection(
   let added: FacetId[] = [];
   let draft = false;
   let syncs: Array<() => void> = [];
+  let codeRows = "";
   const holder = el("div", "rows");
   const props = () => getProps(meta, entry);
+  const claimed = (id: FacetId) => claimedProps(entry, id, props());
+  // The shorthand that decides `prop` once nothing sets it.
+  const underlying = (prop: string) => {
+    const { [prop]: _, ...rest } = props();
+    return coveredBy(rest, prop);
+  };
   // Paragraphs: Space and Both bring back the last space set, Indent and
   // Both the last indent.
-  const p0 = props();
-  let indent = isZero(p0["text-indent"]) ? undefined : p0["text-indent"];
-  let space = isZero(p0["margin-top"]) ? "0.5lh" : p0["margin-top"]!;
+  let indent: string | undefined;
+  let space = "0.5lh";
+  const remember = () => {
+    const ti = claimed("findent")["text-indent"];
+    const mt = claimed("between")["margin-top"];
+    if (!isZero(ti) || !("text-indent" in props())) indent = ti;
+    if (!isZero(mt)) space = mt!;
+  };
+  remember();
   const secOf = (f: Facet): Section => f.section ?? entry.section;
   const save = (s: Section, alone = false) => {
     v.changed(s, alone);
-    syncs.forEach((f) => f());
+    remember();
+    if (codeProps().join() !== codeRows) draw();
+    else syncs.forEach((f) => f());
   };
   const shown = (): FacetId[] => {
     const ids = sectionFacets(entry, props(), meta);
     return [...ids, ...added.filter((id) => !ids.includes(id))];
   };
+  const codeProps = () => unclaimed(entry, shown(), props());
 
-  const get = (r: FacetRow): Stored => {
-    if (r.prop) return props()[r.prop];
+  const get = (f: Facet, r: FacetRow): Stored => {
+    if (r.prop) return claimed(f.id)[r.prop];
     return readPath(meta, rowPath(entry, r)!) as Stored;
   };
   const write = (f: Facet, r: FacetRow, key?: string) => (x: Stored) => {
@@ -312,13 +340,16 @@ function facetSection(
     }
     save(secOf(f));
   };
-  const isSet = (r: FacetRow) => () => {
+  const isSet = (f: Facet, r: FacetRow) => () => {
     const c = r.control;
-    const now = props();
     if (c.type === "custom" && c.name === "separate") {
-      return "text-indent" in now || "margin-top" in now;
+      return "text-indent" in claimed("findent") ||
+        "margin-top" in claimed("between");
     }
-    if (r.prop) return [r.prop, ...r.also ?? []].some((p) => p in now);
+    if (r.prop) {
+      const now = claimed(f.id);
+      return [r.prop, ...r.also ?? []].some((p) => p in now);
+    }
     const p = rowPath(entry, r);
     if (!p) return false;
     return [p.at(-1)!, ...r.also ?? []].some((k) =>
@@ -326,9 +357,46 @@ function facetSection(
     );
   };
 
+  // Names the shorthand that decides one of the row's properties.
+  function noteShorthand(built: HTMLElement, keys: string[]): void {
+    const from = el("span", "from");
+    const paint = () => {
+      const now = props();
+      const by = keys.filter((p) => coveredBy(now, p));
+      const p = by.find((p) => p in now) ?? by[0];
+      if (!p) return from.remove();
+      from.textContent = `${p in now ? "Overridden" : "Set"} by ${
+        coveredBy(now, p)
+      }`;
+      built.querySelector(".lbl")!.append(from);
+    };
+    paint();
+    syncs.push(paint);
+  }
+
+  // A seg that another control's edit can change follows the stored value.
+  function follow(
+    g: HTMLElement,
+    options: Array<{ value: string }>,
+    lit: () => string | undefined,
+  ): void {
+    syncs.push(() => {
+      const now = lit();
+      g.querySelectorAll("[role=radio]").forEach((b, i) =>
+        b.setAttribute("aria-checked", String(options[i]!.value === now))
+      );
+    });
+  }
+
+  // The numeral that prints; none does without a style.
+  const stylePath = () => rowPath(entry, FACETS.numerals.rows[0]!)!;
+  function numeral(): NumberingStyle | undefined {
+    const s = readPath(meta, stylePath()) as NumberingStyle | undefined;
+    return s && s !== "none" ? s : undefined;
+  }
+
   function remove(f: Facet): void {
-    const now = props();
-    const keys = ownedProps(entry, f.id, now).filter((p) => p in now);
+    const keys = Object.keys(claimed(f.id));
     clear(meta, entry, keys);
     const paths = facetPaths(entry, f).filter((p) =>
       readPath(meta, p) !== undefined
@@ -340,6 +408,7 @@ function facetSection(
   }
 
   function placeholder(prop: string, unit: string | undefined) {
+    if (underlying(prop)) return undefined;
     const inh = INHERITED.has(prop)
       ? inheritedValue(meta, entry, prop)
       : undefined;
@@ -353,8 +422,11 @@ function facetSection(
     name: string,
   ): StepperOpts {
     const key = r.prop!;
+    const value = claimed(f.id)[key];
     return {
-      value: props()[key],
+      // A bare 0 would make the field a plain count, and its next press a
+      // length with no unit.
+      value: s.unit && value && Number(value) === 0 ? `0${s.unit}` : value,
       placeholder: placeholder(key, s.unit),
       label: `${label} ${name.toLowerCase()}`,
       unit: s.unit,
@@ -365,21 +437,26 @@ function facetSection(
   }
 
   function fontPick(f: Facet, r: FacetRow): Node {
+    const ff = claimed(f.id)["font-family"];
+    const by = underlying("font-family");
     if (entry.key === "body") {
-      const ff = props()["font-family"];
       const change = el("button", "where", "Change in Fonts");
       change.onclick = () => ctx.go({ tab: "fonts", focus: ff ?? "body" });
       return el(
         "span",
         "ctl",
-        el("span", "", ff ? meta.fonts?.[ff] ?? ff : "serif"),
+        el("span", "", ff ? meta.fonts?.[ff] ?? ff : by ? "" : "serif"),
         change,
       );
     }
     const fonts = meta.fonts ?? {};
-    const ff = props()["font-family"];
     const opts = [
-      { label: `Inherited · ${inheritedFont(meta, entry)}`, value: "" },
+      {
+        label: by
+          ? `Set by ${by}`
+          : `Inherited · ${inheritedFont(meta, entry)}`,
+        value: "",
+      },
       ...Object.entries(fonts).map(([a, n]) => ({
         label: `${cap(a)} · ${n}`,
         value: a,
@@ -397,7 +474,7 @@ function facetSection(
 
   function custom(f: Facet, r: FacetRow, name: string): HTMLElement | null {
     if (name === "style") {
-      const now = props();
+      const now = claimed(f.id);
       return row(
         r.label,
         el(
@@ -432,12 +509,9 @@ function facetSection(
         };
         return i;
       };
-      const numerals = FACETS.numerals.rows[0]!.control;
       const sample = () => {
-        const style = readPath(meta, at("style")) ?? "arabic";
-        return numerals.type === "seg"
-          ? numerals.options.find((o) => o.value === style)?.label ?? "1"
-          : "1";
+        const n = numeral();
+        return n ? formatNumber(1, n) : "";
       };
       const num = el("span", "from", sample());
       syncs.push(() => num.textContent = sample());
@@ -454,39 +528,22 @@ function facetSection(
     }
     if (name === "language") return row(r.label, languageControl(ctx, v));
     if (name === "emph") {
-      const now = props();
-      return row(
-        r.label,
-        seg(
-          [
-            { label: "Italic", value: "italic" },
-            { label: "Bold", value: "bold" },
-            { label: "Small caps", value: "smallcaps" },
-          ],
-          now["font-variant-caps"]?.includes("small-caps")
-            ? "smallcaps"
-            : ["bold", "700"].includes(now["font-weight"] ?? "")
-            ? "bold"
-            : "italic",
-          (s) => {
-            put(
-              meta,
-              entry,
-              "font-style",
-              s === "italic" ? "italic" : "normal",
-            );
-            put(meta, entry, "font-weight", s === "bold" ? "bold" : undefined);
-            put(
-              meta,
-              entry,
-              "font-variant-caps",
-              s === "smallcaps" ? "all-small-caps" : undefined,
-            );
-            save(entry.section);
-          },
-          "Emphasis style",
-        ),
-      );
+      const lit = () => {
+        const now = props();
+        const e = emphOf(now);
+        const upright = "font-style" in now
+          ? !("font-style" in claimed(f.id))
+          : coveredBy(now, "font-style");
+        return e === "italic" && upright ? undefined : e;
+      };
+      const g = seg(EMPHS, lit(), (e) => {
+        for (const [k, x] of Object.entries(emphProps(e!))) {
+          put(meta, entry, k, x);
+        }
+        save(entry.section);
+      }, "Emphasis style");
+      follow(g, EMPHS, lit);
+      return row(r.label, g);
     }
     if (name === "separate") {
       const g = seg(
@@ -494,28 +551,34 @@ function facetSection(
         sepOf(),
         (x) => {
           put(meta, entry, "text-indent", x === "space" ? "0" : indent);
-          put(meta, entry, "margin-top", x === "indent" ? undefined : space);
+          put(
+            meta,
+            entry,
+            "margin-top",
+            x !== "indent" ? space : underlying("margin-top") ? "0" : undefined,
+          );
           save(entry.section);
           draw();
         },
         "Separate paragraphs by",
       );
       // A stepper edit can turn one of the two off: the segment follows.
-      syncs.push(() => {
-        const now = sepOf();
-        g.querySelectorAll("[role=radio]").forEach((b, i) =>
-          b.setAttribute("aria-checked", String(SEPS[i]?.value === now))
-        );
-      });
+      follow(g, SEPS, sepOf);
       return row(r.label, g);
     }
     return null;
   }
 
   // An indent is on unless text-indent is 0 (unset inherits base.css's
-  // 1.5em); space is on when margin-top (in lines) isn't 0.
+  // 1.5em); space is on when margin-top (in lines) isn't 0. Neither shows when
+  // a code row or a shorthand decides one of them.
   function sepOf(): Sep | undefined {
-    const p = props();
+    const now = props();
+    const p = { ...claimed("findent"), ...claimed("between") };
+    if (
+      coveredBy(now, "margin-top") ||
+      ["text-indent", "margin-top"].some((k) => k in now && !(k in p))
+    ) return undefined;
     const i = p["text-indent"] === undefined || !isZero(p["text-indent"]);
     const s = !isZero(p["margin-top"]);
     return i && s ? "both" : i ? "indent" : s ? "space" : undefined;
@@ -530,24 +593,8 @@ function facetSection(
       case "font":
         return row(r.label, fontPick(f, r));
       case "stepper": {
-        const o = stepOpts(f, r, c, r.label);
-        if (f.id === "findent") {
-          o.placeholder = "1.5em";
-          o.onChange = (x) => {
-            indent = x;
-            return write(f, r)(x);
-          };
-        }
-        if (f.id === "between") {
-          o.value = isZero(o.value) ? undefined : o.value;
-          o.placeholder = space;
-          o.onChange = (x) => {
-            if (x && !isZero(x)) space = x;
-            return write(f, r)(x);
-          };
-        }
         const sep = base.has("separate") ? sepOf() : undefined;
-        return row(r.label, stepper(o), {
+        return row(r.label, stepper(stepOpts(f, r, c, r.label)), {
           hidden: (f.id === "findent" && sep === "space") ||
             (f.id === "between" && sep === "indent"),
         });
@@ -557,7 +604,7 @@ function facetSection(
           r.label,
           colorPick(
             ctx,
-            props().color,
+            claimed(f.id).color,
             inheritedValue(meta, entry, "color"),
             write(f, r),
             name,
@@ -566,7 +613,7 @@ function facetSection(
       case "text": {
         const i = el("input", "txt");
         i.type = "text";
-        i.value = String(get(r) ?? "");
+        i.value = String(get(f, r) ?? "");
         i.setAttribute("aria-label", name);
         const set = write(f, r);
         i.oninput = () => set(i.value || undefined);
@@ -577,27 +624,39 @@ function facetSection(
           ? (OFF_UNSET.has(r.path.at(-1)!) ? c.off : c.on)
           : undefined;
         const set = write(f, r);
-        return row(
-          r.label,
-          switchInput(
-            name,
-            (get(r) ?? unset) === c.on,
-            // Back to an opt-in's default clears the key, and its dot.
-            (on) =>
-              set(
-                !on && r.path && OFF_UNSET.has(r.path.at(-1)!)
-                  ? undefined
-                  : on
-                  ? c.on
-                  : c.off,
-              ),
-          ),
-        );
+        const isOn = () =>
+          (get(f, r) ?? unset) === c.on &&
+          (f.id !== "numerals" || !!numeral());
+        const input = switchInput(name, isOn(), (on) => {
+          if (on && f.id === "numerals" && !numeral()) {
+            writePath(meta, stylePath(), "arabic");
+          }
+          // Back to an opt-in's default clears the key, and its dot.
+          const optIn = r.path && OFF_UNSET.has(r.path.at(-1)!);
+          set(on ? c.on : optIn ? undefined : c.off);
+        });
+        syncs.push(() => input.checked = isOn());
+        return row(r.label, input);
       }
       case "seg": {
-        // A path seg always holds a choice, the first by default; a CSS one
-        // clicked off goes back to inherited, or stores nothing for `unset`.
-        const cur = get(r) as string | undefined;
+        // A CSS seg clicked off goes back to inherited, or stores nothing for
+        // `unset`.
+        const cur = get(f, r) as string | undefined;
+        // A path has no code row, so a choice not offered joins the options.
+        const options =
+          !r.path || !cur || c.options.some((o) => o.value === cur)
+            ? c.options
+            : [...c.options, {
+              label: f.id === "numerals"
+                ? formatNumber(1, cur as NumberingStyle)
+                : cap(cur),
+              value: cur,
+            }];
+        const by = r.prop && underlying(r.prop);
+        const lit = () => {
+          const now = get(f, r) as string | undefined;
+          return !now && by ? undefined : segShown(c, entry.key, now);
+        };
         const clears = !!r.prop && c.unset === undefined && !c.shows;
         const inh = clears ? inheritedValue(meta, entry, r.prop!) : undefined;
         const note = (x: string | undefined) =>
@@ -609,17 +668,17 @@ function facetSection(
             : "";
         const set = write(f, r);
         const g = seg(
-          c.options,
-          segShown(c, entry.key, cur) ??
-            (r.path ? c.options[0]!.value : undefined),
+          options,
+          lit(),
           (x) => {
             const from = out.querySelector(".lbl .from");
             if (from) from.textContent = note(x);
-            set(x === c.unset ? undefined : x);
+            set(x === c.unset && !by ? undefined : x);
           },
           name,
           clears,
         );
+        follow(g, options, lit);
         const out = row(r.label, g, { note: inh ? " " : undefined });
         const from = out.querySelector(".lbl .from");
         if (from) from.textContent = note(cur);
@@ -633,10 +692,12 @@ function facetSection(
     const owned = ownedProps(entry, id, props());
     const out: HTMLElement[] = [];
     for (const r of f.rows) {
-      if (r.prop && !owned.includes(r.prop)) continue;
+      if (r.prop && !r.also && !owned.includes(r.prop)) continue;
       const built = control(f, r);
       if (!built) continue;
-      v.mark(built, isSet(r));
+      v.mark(built, isSet(f, r));
+      // Style's case first: its shorthand is the one to name.
+      if (r.prop) noteShorthand(built, [r.prop, ...r.also ?? []].toReversed());
       if (!base.has(id) && !out.length) removable(built, () => remove(f));
       out.push(built);
     }
@@ -692,19 +753,19 @@ function facetSection(
         "The first paragraph after a title, drop cap or break always starts flush.",
       ));
     }
-    for (const p of unclaimed(entry, ids, now)) {
-      rows.push(v.mark(
-        codeRow(p, now[p]!, (x) => {
-          put(meta, entry, p, x);
-          save(entry.section, x === undefined);
-          if (x === undefined) draw();
-        }),
-        () => p in props(),
-      ));
+    const code = codeProps();
+    codeRows = code.join();
+    for (const p of code) {
+      const built = codeRow(p, now[p]!, (x) => {
+        put(meta, entry, p, x);
+        save(entry.section, x === undefined);
+      });
+      noteShorthand(built, [p]);
+      rows.push(v.mark(built, () => p in props()));
     }
     if (draft) rows.push(draftRow());
     rows.push(addRow(
-      addable(entry, ids).map((g) => ({
+      addable(entry, ids, now).map((g) => ({
         group: g.group,
         items: g.facets.map((f) => ({ id: f.id, label: f.label })),
       })),
@@ -791,6 +852,12 @@ function languageControl(ctx: PanelContext, v: View): HTMLElement {
   );
   return el("span", "ctl", pick, code);
 }
+
+const EMPHS: Array<{ label: string; value: Emph }> = [
+  { label: "Italic", value: "italic" },
+  { label: "Bold", value: "bold" },
+  { label: "Small caps", value: "smallcaps" },
+];
 
 type Sep = "indent" | "space" | "both";
 const SEPS: Array<{ label: string; value: Sep }> = [

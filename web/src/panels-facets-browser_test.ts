@@ -1,5 +1,6 @@
-// web/src/panels-facets-browser_test.ts — a setting added from a section's
-// Add list moves the page, its × removes it, and one Undo brings it back.
+// web/src/panels-facets-browser_test.ts — the style panel's rows say what the
+// file holds; a setting added from a section's Add list moves the page, its ×
+// removes it, and one Undo brings it back.
 import { assertEquals, assertNotEquals } from "@std/assert";
 import type { Page } from "playwright";
 import { appTest, book, openApp, showPage } from "../../testing/app.ts";
@@ -32,7 +33,7 @@ appTest({
     // Pages enough for folios on both sides, each in its own box.
     const b = await book({
       manuscript: (demo) =>
-        `${demo}\n${
+        `${demo.replace("{author}\n", "{year}\n1984\n{author}\n")}\n${
           "\nThe clocks struck again, and again, all day.\n".repeat(200)
         }\n{chapter: two}\n{title}\nChapter Two\n\nThe clocks stopped.\n`,
       metadata: (m) => {
@@ -42,19 +43,83 @@ appTest({
           even: [{ content: "book-title", area: "top-left" }],
         };
         m.colors = { ink: "#111111" };
+        m.elements!.chapter = {
+          title: {
+            "margin-top": "1mm",
+            margin: "24pt 0",
+            "font-weight": "500",
+          },
+        };
         m.elements!.body = { ...m.elements!.body, color: "ink" };
       },
     });
     const page = await openApp(b, "&mode=style&view=chapter");
     const sec = page.locator('#config-overlay .sec[data-focus="title"]');
+    const saved = () => b.read("metadata.json").then((m) => JSON.parse(m!));
     const indent = () =>
-      b.read("metadata.json").then((m) =>
-        JSON.parse(m!).elements?.chapter?.title?.["margin-left"]
-      );
+      saved().then((m) => m.elements?.chapter?.title?.["margin-left"]);
     const margin = () =>
       page.locator(TITLE).first().evaluate((t) =>
         getComputedStyle(t).marginLeft
       );
+
+    // A shorthand that decides a value is named; an edit goes after it.
+    const above = sec.locator(".row", { hasText: "Space above" });
+    const notes = () => above.locator(".from").allTextContents();
+    assertEquals(await notes(), ["Overridden by margin"]);
+    assertEquals(
+      await sec.locator(".row", { hasText: "Space below" }).locator(".from")
+        .textContent(),
+      "Set by margin",
+    );
+    const top = () =>
+      page.locator(TITLE).first().evaluate((t) =>
+        getComputedStyle(t).marginTop
+      );
+    assertEquals(await top(), "32px");
+    await sec.getByLabel("Increase Title space above").click();
+    assertEquals(await notes(), []);
+    await eventually(async () => assertEquals(await top(), "7.55906px"));
+    await eventually(async () =>
+      assertEquals((await saved()).elements.chapter.title, {
+        margin: "24pt 0",
+        "font-weight": "500",
+        "margin-top": "2mm",
+      })
+    );
+    assertEquals(Object.keys((await saved()).elements.chapter.title), [
+      "margin",
+      "font-weight",
+      "margin-top",
+    ]);
+
+    // A weight Bold can't show is a code row until Bold overwrites it.
+    const bold = sec.getByRole("button", { name: "Bold", exact: true });
+    const weight = sec.getByLabel("font-weight", { exact: true });
+    assertEquals(await weight.inputValue(), "500");
+    assertEquals(await bold.getAttribute("aria-pressed"), "false");
+    await bold.click();
+    assertEquals(await weight.count(), 0);
+    assertEquals(await bold.getAttribute("aria-pressed"), "true");
+
+    // Without a numeral no number prints, so Show is off, and turning it on
+    // picks one.
+    const number = page.locator('#config-overlay .sec[data-focus="number"]');
+    const show = number.getByRole("switch", { name: "Number show" });
+    const none = number.getByRole("radio", { name: "None" });
+    await none.click();
+    assertEquals(await show.isChecked(), false);
+    await show.click();
+    assertEquals(await none.getAttribute("aria-checked"), "false");
+    await eventually(async () =>
+      assertEquals((await saved()).numbering.chapters, {
+        show: true,
+        prefix: "",
+        suffix: ".",
+        style: "arabic",
+      })
+    );
+
     const before = await margin();
     const pages = (n: number) => `On ${n} page${n === 1 ? "" : "s"}`;
 
@@ -340,6 +405,15 @@ appTest({
           )
         ),
         true,
+      )
+    );
+
+    await (await showPage(page, 1)).locator(".year").click();
+    await eventually(async () =>
+      assertEquals(
+        await page.locator('#config-overlay .chip[aria-current="true"]')
+          .textContent(),
+        "Title page year",
       )
     );
   },

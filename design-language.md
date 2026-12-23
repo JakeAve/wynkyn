@@ -498,7 +498,10 @@ long.
 - **Row** (`row`): label column 8.5rem, control left-aligned in the rest,
   `--h-md` minimum, `--s-4` gap. A 0.375rem `--acc` dot before the label marks a
   value this view set; an inherited value's label carries "from Body text" in
-  `--fs-xs` `--muted` beneath.
+  `--fs-xs` `--muted` beneath. The same line (`.from`) names a shorthand that
+  decides the row's value: "Set by margin" when the row's own is unset (the
+  control then greys and lights nothing), "Overridden by margin" when it is set
+  but written before it. An edit clears the line.
 - **Swatches** (`swatches`): `--h-md` color chips with a hairline edge, each
   named in its tooltip, then a native color picker the same size and its code in
   a text field in `--f-hivis`; any CSS color can be typed. Until a custom color
@@ -527,7 +530,8 @@ long.
   key and clears it when released, so any mix can be on. Page numbers and
   Running heads have the same row; book parts drop Underline (a setting in Add)
   and show a Letter spacing row under it while the case is capitals or small
-  caps.
+  caps. In book parts, Bold and Italic light only for `bold`, `700` and
+  `italic`; `400` and `normal` are off with the set dot.
 - **Tip line** (`tip`): a red ☞ in Fell before `--fs-sm` `--muted` text, for
   something to do or somewhere to go. A fact about a setting, a caption for the
   control beside it, a warning or a live status is a plain `.hint`.
@@ -535,12 +539,16 @@ long.
   for page numbers (n)" in `--fs-sm` `--muted`; the chevron turns 90° open. Page
   numbers and Running heads only; book parts use code rows and Add.
 - **×** (`removable`): a `--h-sm` icon button in a third `--h-sm` column at the
-  row's end, `--muted`, hover wash; removes every value the row's setting owns.
-- **Code row** (`codeRow`): a property no control claims. Its name sits in the
-  label column in `--f-hivis` `--fs-sm` (cut short with an ellipsis, whole in
-  the tooltip), its value in a full-width text field in `--f-hivis`, then the ×.
-  An edit commits on change. "Any CSS property…" adds one whose name is a text
-  field too; nothing is written until both are filled.
+  row's end, `--muted`, hover wash; removes every value the row's setting shows,
+  and leaves its code rows.
+- **Code row** (`codeRow`): a property no control claims, or one whose value its
+  control can't show (`font-weight: 500`, a `calc()` size). It replaces that
+  control's row; Style and Emphasis stay beside it, lighting nothing for it.
+  Once its value is one the control can show, the control is back. Its name sits
+  in the label column in `--f-hivis` `--fs-sm` (cut short with an ellipsis,
+  whole in the tooltip), its value in a full-width text field in `--f-hivis`,
+  then the ×. An edit commits on change. "Any CSS property…" adds one whose name
+  is a text field too; nothing is written until both are filled.
 - **Add a setting** (`addRow`): always the last row of a section, never a `+` in
   a label. A ghost button spanning the row: a + icon and "Add a setting",
   `--muted`, hover wash, the red wash while its list is open. The list opens in
