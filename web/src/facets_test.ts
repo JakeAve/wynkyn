@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import type { Metadata } from "../../metadata/types.ts";
+import { LIARS } from "../../testing/liars.ts";
 import { catalogFor, getProps } from "./style-catalog.ts";
 import {
   addable,
@@ -165,38 +166,7 @@ Deno.test("every property in the testdata books shows somewhere", async () => {
 });
 
 Deno.test("what no control can show, at a path of the book's own, is a code row", () => {
-  const meta: Metadata = {
-    elements: {
-      em: { "font-style": "italic", "font-weight": "bold" },
-      toc: {
-        "font-size": "calc(1em + 2pt)",
-        "toc-part": {
-          display: "block",
-          leader: { content: '". "', opacity: "calc(1 / 2)" },
-        },
-      },
-      "half-title": {
-        epigraph: { text: { "font-weight": "500", "font-size": "9pt" } },
-      },
-      "title-page": {
-        year: { "text-decoration": "underline dotted", margin: "0" },
-        imprint: { publisher: { "font-weight": "400", color: "ink" } },
-      },
-      part: {
-        subtitle: {
-          "text-transform": "none",
-          "font-variant-caps": "all-small-caps",
-          "letter-spacing": "0.1em",
-        },
-      },
-      chapter: { "break-before": "recto" },
-      heading: { "break-before": "right", "text-align": "start" },
-      preface: { "line-height": "normal" },
-      "break-qa": { "font-style": "oblique", content: '"*"' },
-    },
-    is: { telegram: { "letter-spacing": "0.1em", "font-weight": "600" } },
-  };
-  assertEquals(codeRowsOf(meta, "fixture").toSorted(), [
+  assertEquals(codeRowsOf(LIARS, "fixture").toSorted(), [
     "break-qa content",
     "break-qa font-style",
     "chapter break-before",
