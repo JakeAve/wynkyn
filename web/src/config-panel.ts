@@ -286,6 +286,15 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     drawHere();
   }
 
+  // Moves the open style among those under the click, and its mark on the page.
+  function select(key: string): void {
+    if (!trail) return;
+    trail = { ...trail, key };
+    for (const s of trail.steps) {
+      s.el.toggleAttribute("data-style-selected", s.key === key);
+    }
+  }
+
   // The styles under the click on the pages that opened the view; one alone
   // is no choice, so the row shows only for two or more.
   function drawHere(): void {
@@ -307,9 +316,8 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
         b.onmouseenter = () => step.el.setAttribute("data-style-hl", "");
         b.onmouseleave = () => step.el.removeAttribute("data-style-hl");
         b.onclick = () => {
-          for (const s of steps) s.el.removeAttribute("data-style-selected");
-          step.el.setAttribute("data-style-selected", "");
-          go(routeFor(step.key, meta), { steps, key: step.key });
+          select(step.key);
+          go(routeFor(step.key, meta), trail);
         };
         return b;
       }),
@@ -322,8 +330,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       meta,
       rows,
       rowToggled: () => {
-        if (!trail) return;
-        trail = { ...trail, key: rows.open ?? "" };
+        select(rows.open ?? "");
         drawHere();
       },
       queueSave,
@@ -417,9 +424,8 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       if (undone !== current) return go(next);
       if (key) {
         route = next;
-        trail = trail?.steps.some((s) => s.key === key)
-          ? { ...trail, key }
-          : null;
+        select(key);
+        if (!trail?.steps.some((s) => s.key === key)) trail = null;
       }
       render(true);
     },

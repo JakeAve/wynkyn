@@ -524,6 +524,13 @@ appTest({
       )
     );
     assertEquals(await openRows(), ["Year"]);
+    // The page marks the style whose row is open.
+    const marked = (entry: string) =>
+      page.locator(`#preview .${entry}[data-style-selected]`).count();
+    assertEquals([await marked("year"), await marked("imprint")], [1, 0]);
+    await fold("imprint").click();
+    assertEquals([await marked("year"), await marked("imprint")], [0, 1]);
+    await fold("year").click();
     // Closed by hand, it is no longer the style here, and stays closed through
     // a trip to Publish.
     await fold("year").click();

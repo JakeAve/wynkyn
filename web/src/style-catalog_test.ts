@@ -991,6 +991,12 @@ Deno.test("followed: the entry an unset one takes its look from", () => {
     }),
     "title-page.imprint",
   );
+  assertEquals(
+    follows("blocks", "quote.attribution", {
+      quote: { "text-transform": "uppercase" },
+    }),
+    "quote",
+  );
 });
 
 Deno.test("firstOpen: the first entry with something set, in a property or elsewhere", () => {

@@ -994,6 +994,7 @@ export type ValueSource =
 // Props the browser passes down to descendants; every other prop (margins,
 // padding, text-indent, width, break-*) applies to its own box only.
 const INHERITED_PROPS = new Set([
+  "font",
   "font-family",
   "font-size",
   "font-style",
@@ -1007,6 +1008,7 @@ const INHERITED_PROPS = new Set([
   "color",
   "text-align",
   "text-align-last",
+  "text-transform",
   "hyphens",
   "letter-spacing",
   "word-spacing",
