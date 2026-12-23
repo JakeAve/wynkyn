@@ -531,7 +531,9 @@ long.
   Running heads have the same row; book parts drop Underline (a setting in Add)
   and show a Letter spacing row under it while the case is capitals or small
   caps. In book parts, Bold and Italic light only for `bold`, `700` and
-  `italic`; `400` and `normal` are off with the set dot.
+  `italic`; `400` and `normal` are off with the set dot. There, Aa and AA under
+  a `font` or `font-variant` shorthand also write `font-variant-caps: normal`,
+  or its small caps would still print; released, both keys go.
 - **Tip line** (`tip`): a red ☞ in Fell before `--fs-sm` `--muted` text, for
   something to do or somewhere to go. A fact about a setting, a caption for the
   control beside it, a warning or a live status is a plain `.hint`.

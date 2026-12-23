@@ -543,7 +543,7 @@ function declaredProps(f: Facet): string[] {
   return f.rows.flatMap((r) => r.prop ? [r.prop, ...r.also ?? []] : []);
 }
 
-function declaredPaths(entry: FacetEntry, f: Facet): string[][] {
+export function facetPaths(entry: FacetEntry, f: Facet): string[][] {
   return f.rows.flatMap((r) => {
     const p = rowPath(entry, r);
     if (!p) return [];
@@ -584,7 +584,7 @@ function hasValue(
   meta: Metadata,
 ): boolean {
   return ownedProps(entry, id, props).some((p) => p in props) ||
-    declaredPaths(entry, FACETS[id]).some((p) => lookup(meta, p) !== undefined);
+    facetPaths(entry, FACETS[id]).some((p) => lookup(meta, p) !== undefined);
 }
 
 export function sectionFacets(
@@ -597,6 +597,14 @@ export function sectionFacets(
     if (!shown.includes(id) && hasValue(entry, id, props, meta)) shown.push(id);
   }
   return shown;
+}
+
+// The set metadata paths among an entry's shown facets.
+export function setPaths(entry: FacetEntry, meta: Metadata): string[][] {
+  // A path facet shows by its path, never by the entry's properties.
+  return sectionFacets(entry, {}, meta)
+    .flatMap((id) => facetPaths(entry, FACETS[id]))
+    .filter((p) => lookup(meta, p) !== undefined);
 }
 
 export function addable(
@@ -645,6 +653,9 @@ function canShow(c: Control, prop: string, props: CssProps): boolean {
       if (prop === "font-style") return ["normal", "italic"].includes(value);
       if (prop === "font-weight") {
         return ["400", "normal", "700", "bold"].includes(value);
+      }
+      if (prop === "font-variant-caps" && value === "normal") {
+        return ["none", "upper"].includes(caseOf(props) ?? "");
       }
       return Object.entries(caseProps(caseOf(props))).some(([p, x]) =>
         p === prop && x === value

@@ -346,6 +346,30 @@ Deno.test("setCount counts set props plus opener numbering keys", () => {
   assertEquals(setCount(placed, bookParts(placed)[1]!), 1);
 });
 
+Deno.test("setCount counts settings kept outside an entry's own properties", () => {
+  const meta: Metadata = {
+    elements: { dedication: { width: "80%" } },
+    language: "es",
+    "one-page": { dedication: false },
+    openers: { "book-title": true },
+    notes: { placement: "footnote" },
+    numbering: {
+      chapters: { style: "arabic", "per-part": true },
+      parts: { show: false },
+      verses: { show: { dropcap: true } },
+    },
+  };
+  const counts = bookParts(meta).map((p) => [p.id, setCount(meta, p)]);
+  assertEquals(Object.fromEntries(counts.filter(([, n]) => n)), {
+    dedication: 2,
+    body: 1,
+    part: 1,
+    chapter: 3,
+    dropcaps: 1,
+    footnotes: 1,
+  });
+});
+
 Deno.test("nested matter sub-elements use the matter type", () => {
   assertEquals(
     matchKey([["title"], ["matter", "matter-title-page"], ["bml"]], catalog),
@@ -705,6 +729,32 @@ Deno.test("sourceOf: set here, inherited from an ancestor or the body, or defaul
     kind: "set",
     label: "All page numbers",
   });
+});
+
+Deno.test("a title page's publisher, place and year inherit from the imprint", () => {
+  const meta = {
+    elements: {
+      body: { "font-size": "11pt" },
+      "title-page": {
+        "font-size": "10pt",
+        imprint: { "font-size": "9pt" },
+        year: { em: { color: "red" } },
+      },
+    },
+  };
+  const cat = catalogFor(meta);
+  const size = (key: string) => {
+    const e = byKey(cat, `title-page.${key}`);
+    const from = sourceOf(meta, e, "font-size", cat);
+    return [
+      inheritedValue(meta, e, "font-size"),
+      from.kind === "inherited" && from.label,
+    ];
+  };
+  for (const k of ["publisher", "publisher-location", "year", "year.em"]) {
+    assertEquals(size(k), ["9pt", "Title page imprint"], k);
+  }
+  assertEquals(size("author"), ["10pt", "Title page"]);
 });
 
 Deno.test("entryName: the source label, margin boxes by what they hold", () => {

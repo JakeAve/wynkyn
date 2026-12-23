@@ -10,6 +10,7 @@ import {
   coveredBy,
   type Facet,
   type FacetId,
+  facetPaths,
   type FacetRow,
   FACETS,
   FEATURED,
@@ -253,14 +254,6 @@ function unsetPath(meta: Metadata, path: string[]): void {
   }
 }
 
-// Every metadata path a facet writes, beside its CSS props.
-function facetPaths(entry: StyleEntry, f: Facet): string[][] {
-  return f.rows.flatMap((r) => {
-    const p = rowPath(entry, r);
-    return p ? [p, ...(r.also ?? []).map((k) => [...p.slice(0, -1), k])] : [];
-  });
-}
-
 // What an unset path switch shows: a book title above the first chapter and a
 // drop cap's verse number are opt-in; one page and the chapter number are on.
 const OFF_UNSET = new Set(["book-title", "per-part", "dropcap"]);
@@ -309,10 +302,11 @@ function facetSection(
   let indent: string | undefined;
   let space = "0.5lh";
   const remember = () => {
-    const ti = claimed("findent")["text-indent"];
-    const mt = claimed("between")["margin-top"];
-    if (!isZero(ti) || !("text-indent" in props())) indent = ti;
-    if (!isZero(mt)) space = mt!;
+    const now = props();
+    const { "text-indent": ti, "margin-top": mt } = now;
+    if (!isZero(ti) || !("text-indent" in now)) indent = ti;
+    // One a later shorthand overrides never printed.
+    if (!isZero(mt) && !coveredBy(now, "margin-top")) space = mt!;
   };
   remember();
   const secOf = (f: Facet): Section => f.section ?? entry.section;
@@ -486,7 +480,12 @@ function facetSection(
             save(entry.section);
           }).slice(0, 2),
           caseSeg(caseOf(now), (c) => {
-            for (const [k, x] of Object.entries(caseProps(c))) {
+            const to = caseProps(c);
+            // Cleared, a shorthand's small caps would print under Aa or AA.
+            if (c && underlying("font-variant-caps")) {
+              to["font-variant-caps"] ??= "normal";
+            }
+            for (const [k, x] of Object.entries(to)) {
               put(meta, entry, k, x);
             }
             save(entry.section);

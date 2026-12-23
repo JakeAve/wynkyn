@@ -6,7 +6,8 @@ import type { ImageFile } from "../../server/images.ts";
 import type { TreeNode } from "./tree-data.ts";
 import { folioAreas, selectorAt } from "../../metadata/css-generator.ts";
 import { CLASS_NAME_RE, MATTER_TYPES } from "../../parser/types.ts";
-import type { FacetId, Kind } from "./facets.ts";
+import { IMPRINT } from "../../renderer/render.ts";
+import { type FacetId, type Kind, setPaths } from "./facets.ts";
 import type {
   CssProps,
   FolioPosition,
@@ -605,6 +606,19 @@ export function routeFor(key: string, metadata: Metadata): Route {
   return { tab: "parts", part: part.id, focus: focusOf(key) };
 }
 
+// The paths an entry inherits from, nearest first. The renderer sets a title
+// page's publisher, place and year inside its imprint (§3.4.2).
+function ancestorPaths(path: string[]): string[][] {
+  const out: string[][] = [];
+  for (let i = path.length - 1; i > 1; i--) {
+    if (i === 2 && path[1] === "title-page" && IMPRINT.has(path[2]!)) {
+      out.push([...path.slice(0, 2), "imprint"]);
+    }
+    out.push(path.slice(0, i));
+  }
+  return out;
+}
+
 // The alias an entry's text is set in: its own font-family, else the nearest
 // ancestor entry's, else the body's — so inherited text counts as body.
 function aliasOf(
@@ -613,8 +627,8 @@ function aliasOf(
   bodyAlias: string,
   prop: string,
 ): string {
-  for (let i = path.length; i > 1; i--) {
-    const v = getProps(metadata, { path: path.slice(0, i) })[prop];
+  for (const at of [path, ...ancestorPaths(path)]) {
+    const v = getProps(metadata, { path: at })[prop];
     if (v) return v;
   }
   return bodyAlias;
@@ -666,7 +680,7 @@ export function usedBy(
 }
 
 // The change count on a Book parts row: string props set across the part's
-// entries, plus the chapter/part numbering keys its opener view edits. Page
+// entries, plus the settings its entries keep elsewhere (`setPaths`). Page
 // numbers add their position, gap and zone numerals; running heads count each
 // entry's keys bar its area, plus the gap. Pass `catalog` (catalogFor keyed
 // by key) when counting many parts of one book.
@@ -685,7 +699,9 @@ export function setCount(
   let n = metadata.ornaments?.[ORNAMENT_PARTS[part.id] ?? ""]?.length ?? 0;
   for (const k of part.keys) {
     const entry = catalog.get(k);
-    if (entry) n += Object.keys(getProps(metadata, entry)).length;
+    if (!entry) continue;
+    n += Object.keys(getProps(metadata, entry)).length +
+      setPaths(entry, metadata).length;
   }
   if (part.id === "folios") {
     const p = metadata.numbering?.pages;
@@ -698,12 +714,7 @@ export function setCount(
         0,
       );
   }
-  const numbering = part.id === "chapter"
-    ? metadata.numbering?.chapters
-    : part.id === "part"
-    ? metadata.numbering?.parts
-    : undefined;
-  return n + Object.keys(numbering ?? {}).length;
+  return n;
 }
 
 // `chain[0]` is the clicked node's classes, `chain[n]` its n-th ancestor's.
@@ -862,8 +873,8 @@ export function inheritedValue(
       : undefined;
     return shared ?? body();
   }
-  for (let i = entry.path.length - 1; i > 1; i--) {
-    const at = getProps(metadata, { path: entry.path.slice(0, i) })[prop];
+  for (const path of ancestorPaths(entry.path)) {
+    const at = getProps(metadata, { path })[prop];
     if (at) return at;
   }
   return entry.key === "body" ? undefined : body();
@@ -956,7 +967,7 @@ export function sourceOf(
   // Margin boxes sit outside the book body; they take only its fonts and
   // color, and a zone's folio everything the shared folio style sets.
   const box = entry.section === "numbering" || entry.section === "running";
-  const ancestors = [];
+  const ancestors: string[][] = [];
   if (entry.key.startsWith("numbering.pages.")) {
     ancestors.push(["numbering", "pages", "css"]);
   }
@@ -964,11 +975,7 @@ export function sourceOf(
     return { kind: "default" };
   }
   // Nearest ancestor entry first, then the body (as inheritedFont does).
-  if (!box) {
-    for (let i = entry.path.length - 1; i > 1; i--) {
-      ancestors.push(entry.path.slice(0, i));
-    }
-  }
+  if (!box) ancestors.push(...ancestorPaths(entry.path));
   if (
     entry.key !== "body" &&
     (!box || prop.startsWith("font-") || prop === "color")

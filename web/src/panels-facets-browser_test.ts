@@ -49,6 +49,11 @@ appTest({
             margin: "24pt 0",
             "font-weight": "500",
           },
+          number: { "font-variant": "small-caps" },
+        };
+        m.elements!.paragraph = {
+          "text-indent": "calc(1em + 2pt)",
+          "margin-top": "calc(1pt + 1pt)",
         };
         m.elements!.body = { ...m.elements!.body, color: "ink" };
       },
@@ -118,6 +123,29 @@ appTest({
         suffix: ".",
         style: "arabic",
       })
+    );
+
+    // Normal case undoes a shorthand's small caps; released, it leaves nothing.
+    const normal = number.getByRole("radio", { name: "Normal case" });
+    const caps = () => saved().then((m) => m.elements.chapter.number);
+    await normal.click();
+    await eventually(async () =>
+      assertEquals(await caps(), {
+        "font-variant": "small-caps",
+        "text-transform": "none",
+        "font-variant-caps": "normal",
+      })
+    );
+    await eventually(async () =>
+      assertEquals(
+        await page.locator(TITLE.replace(".title", ".number")).first()
+          .evaluate((n) => getComputedStyle(n).fontVariantCaps),
+        "normal",
+      )
+    );
+    await normal.click();
+    await eventually(async () =>
+      assertEquals(await caps(), { "font-variant": "small-caps" })
     );
 
     const before = await margin();
@@ -416,5 +444,23 @@ appTest({
         "Title page year",
       )
     );
+
+    // Separate by brings back an indent and a space its steppers can't show.
+    await page.locator("#style-nav .ni", { hasText: "Body text" }).click();
+    const paragraph = () => saved().then((m) => m.elements.paragraph);
+    for (
+      const [by, kept] of [
+        ["Space", { "text-indent": "0", "margin-top": "calc(1pt + 1pt)" }],
+        ["Indent", { "text-indent": "calc(1em + 2pt)" }],
+        ["Both", {
+          "text-indent": "calc(1em + 2pt)",
+          "margin-top": "calc(1pt + 1pt)",
+        }],
+      ] as const
+    ) {
+      await page.getByRole("radiogroup", { name: "Separate paragraphs by" })
+        .getByRole("radio", { name: by }).click();
+      await eventually(async () => assertEquals(await paragraph(), kept));
+    }
   },
 });
