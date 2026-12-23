@@ -182,6 +182,7 @@ function titleCase(s: string): string {
 
 const LABELS: Record<string, string> = {
   page: "Page number",
+  entry: "All rows",
   "toc-front": "Front matter rows",
   "toc-part": "Part rows",
   "toc-chapter": "Chapter rows",
@@ -222,7 +223,7 @@ function elementEntry(group: string, keys: string[]): StyleEntry | null {
     label: named.length
       ? named.map((k, i) => {
         const label = i < named.length - 1
-          ? labelFor(k).replace(/ rows$/, "")
+          ? labelFor(k).replace(/(?<!^All) rows$/, "")
           : labelFor(k);
         return i ? label.toLowerCase() : label;
       }).join(" ")
@@ -348,10 +349,11 @@ function fileEntries(metadata: Metadata, known: StyleEntry[]): StyleEntry[] {
 // → itself. In a part of several types the whole key, or two would share one.
 export function focusOf(key: string): string {
   const type = typeOf(key);
-  const alone = PARTS.some(([, , , types]) =>
-    types.length === 1 && types[0] === type
-  );
-  return alone && key.slice(type.length + 1) || key;
+  return isAlone(type) && key.slice(type.length + 1) || key;
+}
+
+export function entryAt(part: BookPart, focus: string): string | undefined {
+  return part.keys.find((k) => focusOf(k) === focus);
 }
 
 // Give each `{is: name}` the manuscript uses an entry, empty if unstyled, so
@@ -562,6 +564,10 @@ const PARTS: Array<[string, string, BookPart["group"], string[]]> = [
 
 const typeOf = (key: string) => key.split(".")[0]!;
 
+// Whether a type has a book part to itself.
+const isAlone = (type: string) =>
+  PARTS.some(([, , , types]) => types.length === 1 && types[0] === type);
+
 // The part an element type's entries sit in.
 function homeOf(type: string): string {
   const part = PARTS.find(([, , , types]) => types.includes(type));
@@ -571,19 +577,23 @@ function homeOf(type: string): string {
 }
 
 export function bookParts(metadata: Metadata): BookPart[] {
-  const keys = catalogFor(metadata).filter((e) => e.section !== "is")
+  const catalog = new Map(catalogFor(metadata).map((e) => [e.key, e]));
+  const keys = [...catalog.values()].filter((e) => e.section !== "is")
     .map((e) => e.key);
-  const parts: BookPart[] = PARTS.map(([id, name, group, types]) => ({
-    id,
-    name,
-    group,
-    keys: [
-      ...types.flatMap((t) => keys.filter((k) => typeOf(k) === t)),
-      ...keys.filter((k) =>
-        !types.includes(typeOf(k)) && homeOf(typeOf(k)) === id
-      ),
-    ],
-  }));
+  const parts = PARTS.map(([id, name, group, types]): BookPart => {
+    const part: BookPart = {
+      id,
+      name,
+      group,
+      keys: [
+        ...types.flatMap((t) => keys.filter((k) => typeOf(k) === t)),
+        ...keys.filter((k) =>
+          !types.includes(typeOf(k)) && homeOf(typeOf(k)) === id
+        ),
+      ],
+    };
+    return { ...part, keys: nested(part, catalog) };
+  });
   for (const name of Object.keys(metadata.is ?? {})) {
     parts.push({
       id: `is.${name}`,
@@ -593,6 +603,79 @@ export function bookParts(metadata: Metadata): BookPart[] {
     });
   }
   return parts;
+}
+
+function nested(part: BookPart, catalog: Map<string, StyleEntry>): string[] {
+  const under = Map.groupBy(
+    part.keys,
+    (k) => parentOf(catalog.get(k)!, part, catalog)?.key,
+  );
+  const walk = (parent?: string): string[] =>
+    (under.get(parent) ?? []).flatMap((k) => [k, ...walk(k)]);
+  return walk();
+}
+
+// The entry a row indents under. A type with a book part to itself is no
+// parent there, or every row would indent.
+export function parentOf(
+  entry: StyleEntry,
+  part: BookPart,
+  catalog: Map<string, StyleEntry>,
+): StyleEntry | undefined {
+  for (const path of ancestorPaths(entry.path)) {
+    if (path.length === 2 && isAlone(path[1]!)) continue;
+    const at = path.join("/");
+    const key = part.keys.find((k) => catalog.get(k)?.path.join("/") === at);
+    if (key) return catalog.get(key);
+  }
+  return undefined;
+}
+
+// The entry an unset one takes its look from, for "Follows Part rows". A
+// contents row and `toc.entry` are one element, as are a row's number and
+// `toc.number`, so any value there counts; further out, only inherited ones.
+export function followed(
+  metadata: Metadata,
+  entry: StyleEntry,
+  part: BookPart,
+  catalog: Map<string, StyleEntry>,
+): StyleEntry | undefined {
+  const sources: Array<[StyleEntry | undefined, boolean]> = [
+    [parentOf(entry, part, catalog), false],
+  ];
+  if (part.id === "contents") {
+    const [, sub = "", ...rest] = entry.path.slice(1);
+    const isRow = FACETS_OF[`toc.${sub}`]?.kind === "row";
+    if (isRow && rest.length) {
+      sources.unshift([catalog.get(["toc", ...rest].join(".")), true]);
+    }
+    if (entry.kind !== "block" && sub !== "title" && sub !== "entry") {
+      sources.push([catalog.get("toc.entry"), isRow && !rest.length]);
+    }
+  }
+  return sources.find(([from, same]) =>
+    from &&
+    (same
+      ? isSet(metadata, from)
+      : Object.keys(getProps(metadata, from)).some((p) =>
+        INHERITED_PROPS.has(p)
+      ))
+  )?.[0];
+}
+
+const isSet = (metadata: Metadata, entry: StyleEntry): boolean =>
+  Object.keys(getProps(metadata, entry)).length > 0 ||
+  setPaths(entry, metadata).length > 0;
+
+export function firstOpen(
+  metadata: Metadata,
+  part: BookPart,
+  catalog: Map<string, StyleEntry>,
+): string {
+  return part.keys.find((k) => {
+    const entry = catalog.get(k);
+    return entry && isSet(metadata, entry);
+  }) ?? part.keys[0]!;
 }
 
 // Where a preview pick (or a "Used by" chip) opens in the panel.

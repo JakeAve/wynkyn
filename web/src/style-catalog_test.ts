@@ -4,14 +4,18 @@ import type { Metadata } from "../../metadata/types.ts";
 import {
   bookParts,
   catalogFor,
+  entryAt,
   entryName,
+  firstOpen,
   focusOf,
   folioClash,
+  followed,
   getProps,
   inheritedFont,
   inheritedValue,
   matchKey,
   matchPath,
+  parentOf,
   routeFor,
   setCount,
   sourceOf,
@@ -836,4 +840,182 @@ Deno.test("an appendix title is the section title unless the book sets its own",
     ),
     "appendix.title",
   );
+});
+
+function partOf(meta: Metadata, id: string) {
+  return {
+    part: bookParts(meta).find((p) => p.id === id)!,
+    catalog: new Map(catalogFor(meta).map((e) => [e.key, e])),
+  };
+}
+
+Deno.test("a book part lists nested entries right after their parent", () => {
+  const color = { color: "red" };
+  const meta: Metadata = {
+    elements: {
+      toc: {
+        ...color,
+        title: color,
+        "toc-part": { subtitle: { ...color, em: color }, leader: color },
+        "toc-back": { page: color },
+      },
+      "title-page": {
+        ...color,
+        epigraph: { text: color },
+        year: { em: color },
+        imprint: { year: color },
+      },
+      chapter: { ...color, number: { em: color }, title: { em: color } },
+      quote: { em: color },
+    },
+  };
+  const rows = (id: string) => {
+    const { part, catalog } = partOf(meta, id);
+    return part.keys.map((k) => {
+      const parent = parentOf(catalog.get(k)!, part, catalog);
+      return parent ? `${k} < ${parent.key}` : k;
+    });
+  };
+  assertEquals(rows("contents"), [
+    "toc.title",
+    "toc.entry",
+    "toc.toc-front",
+    "toc.toc-part",
+    "toc.toc-part.number < toc.toc-part",
+    "toc.toc-part.label < toc.toc-part",
+    "toc.toc-part.page < toc.toc-part",
+    "toc.toc-part.subtitle < toc.toc-part",
+    "toc.toc-part.subtitle.em < toc.toc-part.subtitle",
+    "toc.toc-part.leader < toc.toc-part",
+    "toc.toc-chapter",
+    "toc.toc-chapter.number < toc.toc-chapter",
+    "toc.toc-chapter.label < toc.toc-chapter",
+    "toc.toc-chapter.page < toc.toc-chapter",
+    "toc.toc-heading",
+    "toc.toc-back",
+    "toc.toc-back.page < toc.toc-back",
+    "toc.number",
+    "toc.label",
+    "toc.subtitle",
+    "toc.leader",
+    "toc.page",
+    "toc",
+  ]);
+  assertEquals(rows("title-page"), [
+    "title-page",
+    "title-page.title",
+    "title-page.subtitle",
+    "title-page.author",
+    "title-page.editor",
+    "title-page.translator",
+    "title-page.edition",
+    "title-page.series",
+    "title-page.series-number",
+    "title-page.epigraph",
+    "title-page.epigraph.text < title-page.epigraph",
+    "title-page.illustration",
+    "title-page.imprint",
+    "title-page.publisher < title-page.imprint",
+    "title-page.publisher-location < title-page.imprint",
+    "title-page.year < title-page.imprint",
+    "title-page.year.em < title-page.year",
+    "title-page.imprint.year < title-page.imprint",
+  ]);
+  assertEquals(rows("chapter"), [
+    "chapter",
+    "chapter.book-title",
+    "chapter.number",
+    "chapter.number.em < chapter.number",
+    "chapter.title",
+    "chapter.title.em < chapter.title",
+    "chapter.subtitle",
+  ]);
+  assertEquals(rows("blocks"), [
+    "quote",
+    "quote.attribution < quote",
+    "quote.em < quote",
+    "pullquote",
+    "pullquote.attribution < pullquote",
+    "poem",
+    "poem.attribution < poem",
+    "sidebar",
+    "verses",
+    "verses.verse < verses",
+    "verses.number < verses",
+    "columns",
+  ]);
+});
+
+Deno.test("followed: the entry an unset one takes its look from", () => {
+  const color = { color: "red" };
+  const margin = { "margin-top": "1em" };
+  const follows = (
+    id: string,
+    key: string,
+    elements: Metadata["elements"],
+  ) => {
+    const { part, catalog } = partOf({ elements }, id);
+    return followed({ elements }, catalog.get(key)!, part, catalog)?.key;
+  };
+  const toc = (key: string, set: Record<string, Record<string, string>>) =>
+    follows("contents", `toc.${key}`, { toc: set });
+
+  const all = { number: margin, "toc-part": color, entry: color };
+  assertEquals(toc("toc-part.number", all), "toc.number");
+  assertEquals(
+    toc("toc-part.number", { "toc-part": color, entry: color }),
+    "toc.toc-part",
+  );
+  assertEquals(
+    toc("toc-part.number", { "toc-part": margin, entry: color }),
+    "toc.entry",
+  );
+  assertEquals(toc("toc-part", { entry: margin }), "toc.entry");
+  assertEquals(toc("leader", { entry: color }), "toc.entry");
+  assertEquals(toc("leader", { entry: margin }), undefined);
+  assertEquals(toc("entry", { entry: color }), undefined);
+  assertEquals(
+    toc("title", { title: { "text-indent": "0" }, entry: color }),
+    undefined,
+  );
+
+  assertEquals(
+    follows("title-page", "title-page.subtitle", {
+      "title-page": { ...color, title: color },
+    }),
+    undefined,
+  );
+  assertEquals(
+    follows("title-page", "title-page.year", {
+      "title-page": { imprint: color },
+    }),
+    "title-page.imprint",
+  );
+});
+
+Deno.test("firstOpen: the first entry with something set, in a property or elsewhere", () => {
+  const open = (meta: Metadata) => {
+    const { part, catalog } = partOf(meta, "chapter");
+    return firstOpen(meta, part, catalog);
+  };
+  assertEquals(open({}), "chapter");
+  assertEquals(
+    open({ elements: { chapter: { title: { color: "red" } } } }),
+    "chapter.title",
+  );
+  assertEquals(
+    open({
+      numbering: { chapters: { style: "arabic" } },
+      elements: { chapter: { title: { color: "red" } } },
+    }),
+    "chapter.number",
+  );
+});
+
+Deno.test("entryAt finds the entry a route's focus names", () => {
+  for (const id of ["contents", "blocks"]) {
+    const { part } = partOf(wild, id);
+    for (const k of part.keys) assertEquals(entryAt(part, focusOf(k)), k);
+  }
+  assertEquals(entryAt(partOf(wild, "chapter").part, "ornaments"), undefined);
 });
