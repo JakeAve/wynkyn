@@ -216,8 +216,7 @@ appTest({
       await dialog.waitFor();
       await page.keyboard.type("style file");
       await page.keyboard.press("Enter");
-      await page.locator("#config-overlay .file-text", { hasText: '"page": {' })
-        .waitFor();
+      await page.locator("#config-overlay .file-ed .cm-content").waitFor();
 
       await page.keyboard.press("Control+1");
       await page.locator("#editor .cm-content").click();

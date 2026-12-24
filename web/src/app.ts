@@ -1,5 +1,6 @@
 // web/src/app.ts — client orchestrator: book selection, editor, WebSocket, panes.
 import { parse } from "../../parser/parser.ts";
+import { mergeSections } from "../../server/book-service.ts";
 import type { EditorView } from "@codemirror/view";
 import type { BmlDocument } from "../../parser/types.ts";
 import {
@@ -481,13 +482,17 @@ function highlightTreeNode(line: number): void {
 const fetchEditions = (name: string): Promise<EditionInfo[]> =>
   backend.editions(name);
 
+// Edits a reload would lose: unsent, or held in the Style file view.
+const unsaved = () => configPanel?.settle() || sync.hasUnsaved();
+
 let leaving = false; // the author chose to go: beforeunload asks nothing more
 async function leave(href: string): Promise<boolean> {
   // No sync before a book opens (an empty library's first create).
   if (sync) {
+    const held = configPanel?.settle();
     await sync.flush();
     if (
-      sync.hasUnsaved() &&
+      (held || sync.hasUnsaved()) &&
       !confirm("Some changes aren't saved. Leave anyway?")
     ) return false;
   }
@@ -543,12 +548,16 @@ function saveMetadataSections(
   }
   // Dimmed until the render catches up; a color lays nothing out (preview.ts
   // swaps the paint sheet), so it never dims.
-  if (!metadata || !paintOnly(metadata, { ...metadata, ...sections })) {
+  const next = metadata && mergeSections(
+    metadata as Record<string, unknown>,
+    sections,
+  ) as Metadata;
+  if (!metadata || !next || !paintOnly(metadata, next)) {
     $("preview").dataset.stale = "";
   }
   // Saves replace whole sections, so this keeps `metadata` what the panel
   // shows: its own sections, uncopied (Sync copies what it sends).
-  if (metadata) metadata = { ...metadata, ...sections };
+  metadata = next;
   sync.editMetadata(sections);
 }
 
@@ -604,13 +613,7 @@ function ensureConfigPanel(): Promise<ConfigPanel | null> {
         isNames: () => isNames,
         sections: () => treeNodes,
         exportEpub,
-        readFile: async () => {
-          await sync.flush();
-          return {
-            name: edition ? `editions/${edition}.json` : "metadata.json",
-            text: JSON.stringify((await fetchMetadata()).metadata, null, 2),
-          };
-        },
+        fileName: edition ? `editions/${edition}.json` : "metadata.json",
         images: {
           list: () => backend.images(book),
           url: (name) => backend.imageUrl(book, name),
@@ -897,6 +900,7 @@ async function refreshConfigFromRemote(): Promise<void> {
 // Opens the view the step was made in, when it is in this mode's panel, so
 // the author sees what changed back.
 function stepStyle(dir: "undo" | "redo"): void {
+  configPanel?.settle(); // what was just typed is the last edit
   const step = metadata && styleUndo[dir](metadata);
   if (!step) return;
   saveMetadataSections(step.sections, false);
@@ -1104,7 +1108,7 @@ async function main(): Promise<void> {
   });
   addEventListener("pagehide", () => void sync.flush());
   addEventListener("beforeunload", (e) => {
-    if (!leaving && sync.hasUnsaved()) e.preventDefault();
+    if (!leaving && unsaved()) e.preventDefault();
   });
   // The list is fetched once per few seconds, not per keystroke in a slug's
   // completion; an add drops it so the new image shows next time.
@@ -1281,7 +1285,7 @@ async function main(): Promise<void> {
       if (!up) return;
       clearInterval(retry);
       await sync.flush(); // a save that failed while it was down goes now
-      if (sync.hasUnsaved()) {
+      if (unsaved()) {
         setStatus("offline", "Server restarted — reload to reconnect");
       } else location.reload();
     }, 500);

@@ -9,7 +9,8 @@ description: Use when designing or changing how the editor behaves for its user 
 
 A hobby binder making a book or two, who does not know CSS and should not need
 to. Plain words ("Space between paragraphs"), steppers and toggles, raw CSS only
-behind "Any CSS property…" in Add a setting. The panel never hides power — it
+behind "Any CSS property…" in Add a setting and in the Style file, set apart at
+the foot of the nav. The panel never hides power — it
 orders it.
 
 ## The book is the interface

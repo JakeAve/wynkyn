@@ -82,7 +82,7 @@ and book parts to metadata keys; `preview.ts` is only the DOM adapter.
 `config-panel.ts` is the panel shell: nav, routing, and `queueSave`, which
 hands each edited section to Sync's debounce. The views are built from
 `panel-controls.ts` primitives (pure form maths in `config-data.ts`):
-`panel-page.ts` (Page and Publish views), `panel-file.ts` (Style file, read only), `panel-fonts.ts` (with
+`panel-page.ts` (Page and Publish views), `panel-file.ts` (Style file; `style-json.ts` decides what may save), `panel-fonts.ts` (with
 `font-picker.ts`, `fonts-list.ts`), `panel-parts.ts` (Book parts list and
 detail views), `panel-furniture.ts` (page numbers and running heads),
 `panel-themes.ts` (the Theme view's cards).

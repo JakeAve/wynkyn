@@ -1,41 +1,156 @@
-// web/src/panel-file.ts — the style panel's Style file view (spec §7.5): the
-// edition's JSON, to read and copy, not edit.
+// web/src/panel-file.ts — the Style file view (spec §7.5): the edition's whole
+// JSON in CodeMirror. Text that can be saved is, after a pause; text that can't
+// is held here with the reason, through trips to other views.
+import { basicSetup } from "codemirror";
+import { EditorState, Transaction } from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
+import type { Metadata } from "../../metadata/types.ts";
+import { chromeTheme, reloadSpec } from "./editor.ts";
 import { h } from "./panel-controls.ts";
+import { searchPanel } from "./search-panel.ts";
+import { changedSections, readStyleJson, savedForm } from "./style-json.ts";
 
-export interface StyleFile {
-  name: string; // in the book's folder
-  text: string;
+export interface FileView {
+  el: HTMLElement;
+  /** Takes the panel's metadata as it is now; held text stays. */
+  show(): void;
+  /** Applies what was typed without waiting for the pause; true if some of
+   * it can't be saved. */
+  settle(): boolean;
+  held(): boolean;
 }
 
-// `shown` stands in while the file is read again, so a refresh keeps its scroll.
-export function buildFileTab(
-  shown: StyleFile | null,
-  read: Promise<StyleFile>,
-): Node[] {
-  const name = h("span", { class: "hivis" });
-  const hint = h(
+export interface FileViewOptions {
+  name: string; // the file, in the book's folder
+  metadata(): Metadata;
+  save(sections: Partial<Metadata>): void;
+  heldChanged(): void;
+}
+
+// A size half typed is valid JSON too ("1in" on the way to "11in"), and each
+// apply lays the book out again.
+const PAUSE_MS = 500;
+
+const print = (m: Metadata) => JSON.stringify(m, null, 2);
+const same = (a: Metadata, b: Metadata) =>
+  Object.keys(changedSections(a, b)).length === 0;
+
+export function createFileView(opts: FileViewOptions): FileView {
+  let base = savedForm(opts.metadata()); // what the text was last in step with
+  let error: string | null = null;
+  let changed = false; // the file moved on under held text
+  let loading = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  const why = h("p", { class: "hint warn", role: "status" });
+  const reload = h("button", { type: "button", class: "where" }, "Reload it");
+  const moved = h(
     "p",
-    { class: "hint" },
-    "This edition's settings, from ",
-    name,
-    ". Read only.",
+    { class: "hint warn", role: "status" },
+    "The settings changed elsewhere. ",
+    reload,
   );
-  const text = h("pre", {
-    class: "file-text",
-    tabindex: "0",
-    role: "region",
-    "aria-label": "Style file",
+  const holder = h("div", { class: "file-ed" });
+  const el = h(
+    "div",
+    { class: "file-view" },
+    h(
+      "p",
+      { class: "hint" },
+      "Every setting in this edition, in ",
+      h("span", { class: "hivis" }, opts.name),
+      ". Changes save as you type.",
+    ),
+    why,
+    moved,
+    holder,
+  );
+
+  const view = new EditorView({
+    parent: holder,
+    state: EditorState.create({
+      doc: print(base),
+      extensions: [
+        basicSetup,
+        chromeTheme,
+        searchPanel(false),
+        EditorView.lineWrapping,
+        EditorView.contentAttributes.of({ "aria-label": "Style file" }),
+        EditorView.domEventHandlers({ blur: () => void settle() }),
+        EditorView.updateListener.of((u) => {
+          if (!u.docChanged || loading) return;
+          clearTimeout(timer);
+          timer = setTimeout(apply, PAUSE_MS);
+        }),
+      ],
+    }),
   });
-  const show = (f: StyleFile) => {
-    name.textContent = f.name;
-    if (text.textContent !== f.text) text.textContent = f.text;
+
+  function paint(): void {
+    why.hidden = error === null;
+    why.textContent = error === null ? "" : `Not saved: ${error}`;
+    moved.hidden = !changed;
+  }
+
+  // `undoable`: Mod+Z in the text brings back what this replaces.
+  function setText(text: string, undoable = false): void {
+    const spec = reloadSpec(view.state.doc.toString(), text);
+    if (!spec) return;
+    loading = true;
+    view.dispatch(
+      undoable
+        ? { ...spec, annotations: Transaction.addToHistory.of(true) }
+        : spec,
+    );
+    loading = false;
+  }
+
+  function apply(): void {
+    clearTimeout(timer);
+    timer = undefined;
+    const was = error;
+    const r = readStyleJson(view.state.doc.toString(), base.spec);
+    error = "error" in r ? r.error : null;
+    if ("meta" in r) {
+      const sections = changedSections(base, r.meta);
+      base = r.meta;
+      if (Object.keys(sections).length) opts.save(structuredClone(sections));
+      if (changed) take(); // the sections left alone here, as they are now
+    }
+    paint();
+    if ((was === null) !== (error === null)) opts.heldChanged();
+  }
+
+  function take(undoable = false): void {
+    changed = false;
+    const now = savedForm(opts.metadata());
+    // The author's own spacing stays while it says the same thing.
+    if (undoable || !same(base, now)) setText(print(now), undoable);
+    base = now;
+  }
+
+  function settle(): boolean {
+    if (timer !== undefined) apply();
+    return error !== null;
+  }
+
+  reload.onclick = () => {
+    take(true);
+    error = null;
+    paint();
+    opts.heldChanged();
+    view.focus();
   };
-  if (shown) show(shown);
-  read.then(show, (err) => {
-    hint.classList.add("warn");
-    hint.textContent = `Couldn't read the file: ${
-      err instanceof Error ? err.message : err
-    }`;
-  });
-  return [hint, text];
+  paint();
+
+  return {
+    el,
+    settle,
+    held: () => error !== null,
+    show() {
+      if (settle()) changed = !same(base, savedForm(opts.metadata()));
+      else take();
+      paint();
+    },
+  };
 }

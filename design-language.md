@@ -551,9 +551,12 @@ long.
   ↑/↓ move the red-washed pick, Enter takes it, Esc closes; the search filters
   labels.
 
-- **Style file** (`.file-text`): the last row of the style nav's Book group. A
-  hint naming the file, then the edition's JSON in `--f-hivis` `--fs-sm`,
-  wrapped, on the pane's own ground with no frame: text to read, not a field.
+- **Style file** (`.file-view`): its nav row stands alone under a hairline,
+  stuck to the foot of the style nav, with no group label; "Not saved" takes the
+  count's place while text is held. The view is a hint naming the file, a
+  `--warn` line when text is held, then the code editor (`.file-ed`) filling the
+  column edge to edge: `--f-hivis` `--fs-sm`, line numbers, wrapped, the find
+  bar without "in chapter", one color of text.
 
 **Page ornaments** (`.orn-*`): a section at the foot of a page's view, only its
 heading and a **Add** `tog` until something is set, because few books use it.
