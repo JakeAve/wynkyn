@@ -604,6 +604,13 @@ function ensureConfigPanel(): Promise<ConfigPanel | null> {
         isNames: () => isNames,
         sections: () => treeNodes,
         exportEpub,
+        readFile: async () => {
+          await sync.flush();
+          return {
+            name: edition ? `editions/${edition}.json` : "metadata.json",
+            text: JSON.stringify((await fetchMetadata()).metadata, null, 2),
+          };
+        },
         images: {
           list: () => backend.images(book),
           url: (name) => backend.imageUrl(book, name),

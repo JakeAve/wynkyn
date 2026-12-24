@@ -3346,6 +3346,16 @@ body.typing #editor .pane-head {
   font-size: var(--fs-xs);
   margin: var(--s-1) 0 0;
 }
+#config-overlay .hint .hivis {
+  font-size: inherit;
+}
+/* Long values wrap: the column is narrow and nothing here is edited. */
+#config-overlay .file-text {
+  margin: var(--s-4) 0 0;
+  font: var(--fs-sm)/1.5 var(--f-hivis);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 #config-overlay .hint.warn {
   color: var(--warn);
   margin: var(--s-2) 0 0 var(--s-5);

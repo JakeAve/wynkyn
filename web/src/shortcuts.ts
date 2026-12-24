@@ -313,6 +313,7 @@ function table(d: ShortcutDeps): Command[] {
     view("style-fonts", "Fonts", "fonts", "3"),
     view("style-body", "Body", "body", "4"),
     view("style-colors", "Colors", "colors"),
+    view("style-file", "Style file", "file"),
   ];
 }
 

@@ -7,6 +7,7 @@
 import type { Metadata } from "../../metadata/types.ts";
 import type { TreeNode } from "./tree-data.ts";
 import { buildColorsTab } from "./panel-colors.ts";
+import { buildFileTab, type StyleFile } from "./panel-file.ts";
 import { buildFontsTab } from "./panel-fonts.ts";
 import { buildPageTab, buildPublishTab } from "./panel-page.ts";
 import { counted } from "./panel-controls.ts";
@@ -53,6 +54,7 @@ export interface ConfigPanelOptions {
   isNames(): string[]; // `{is}` classes the manuscript uses
   sections(): TreeNode[];
   exportEpub(): Promise<EpubResult>;
+  readFile(): Promise<StyleFile>; // the edition's JSON, pending saves landed first
   images: PanelImages;
   toStyle(view: string): void; // leave Publish for a Style view, Back returns
   view?: string | null; // the nav row to open on (navId); unknown = default
@@ -117,6 +119,7 @@ function styleNav(meta: Metadata): Array<[string, NavRow[]]> {
       { id: "colors", label: "Colors", route: { tab: "colors" } },
       row(body),
       row(titles),
+      { id: "file", label: "Style file", route: { tab: "file" } },
     ],
   ]];
   for (const [group, title] of GROUPS) {
@@ -218,6 +221,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
   opts.overlay.replaceChildren(head, body);
 
   let tried: string | null = null;
+  let file: StyleFile | null = null; // as the Style file view last read it
   // The styles under the preview click that opened the view, and the one open.
   let trail: { steps: StyleStep[]; key: string } | null = null;
 
@@ -341,6 +345,11 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
         return buildFontsTab(ctx);
       case "colors":
         return buildColorsTab(ctx);
+      case "file": {
+        const read = opts.readFile();
+        read.then((f) => file = f, () => {}); // the view reports a failure
+        return buildFileTab(file, read);
+      }
       case "publish":
         return buildPublishTab(ctx);
       case "parts":

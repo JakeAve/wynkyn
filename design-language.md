@@ -274,7 +274,8 @@ Always `--f-hivis`:
 - chapter and part slugs (the outline's fallback label, the Prose margin);
 - `{is}` style names in the style nav and panel;
 - a book folder name shown as typed (the title dialog's folder);
-- typed codes: the web-address field, a hex color field, More CSS.
+- typed codes: the web-address field, a hex color field, More CSS;
+- the Style file view and the file name above it.
 
 Never: labels, menus, numbers, words. Context reads those.
 
@@ -549,6 +550,10 @@ long.
   last, which stays under any search. A `listbox`: focus stays in the search,
   ↑/↓ move the red-washed pick, Enter takes it, Esc closes; the search filters
   labels.
+
+- **Style file** (`.file-text`): the last row of the style nav's Book group. A
+  hint naming the file, then the edition's JSON in `--f-hivis` `--fs-sm`,
+  wrapped, on the pane's own ground with no frame: text to read, not a field.
 
 **Page ornaments** (`.orn-*`): a section at the foot of a page's view, only its
 heading and a **Add** `tog` until something is set, because few books use it.

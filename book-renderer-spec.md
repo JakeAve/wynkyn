@@ -2623,6 +2623,10 @@ Includes:
   part openers keep a section of their own for where their number sits (a drop
   folio, `openers.position`).
 - Note placement: footnotes vs. endnotes (§4.9)
+- A **Style file** view, last in Style's Book group: the edition's whole JSON
+  (`metadata.json` or `editions/<name>.json`), read only. Pending saves land
+  before it is read, and an outside change shows at once. A file written to an
+  older spec shows in the shape its next save writes.
 - Undo for style edits (the toolbar's Undo and Redo, §7.1): in Style and Publish
   they take back the session's style edits one at a time, a theme's Replace
   included, opening the view each was made in so the change shows. Quick edits
