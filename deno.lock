@@ -9,6 +9,7 @@
     "jsr:@std/internal@^1.0.14": "1.0.14",
     "npm:@codemirror/autocomplete@^6.20.3": "6.20.3",
     "npm:@codemirror/commands@^6.10.4": "6.10.4",
+    "npm:@codemirror/lang-json@^6.0.2": "6.0.2",
     "npm:@codemirror/language@^6.11.0": "6.12.4",
     "npm:@codemirror/lint@^6.8.0": "6.9.7",
     "npm:@codemirror/search@^6.7.1": "6.7.1",
@@ -59,6 +60,13 @@
         "@codemirror/state",
         "@codemirror/view",
         "@lezer/common"
+      ]
+    },
+    "@codemirror/lang-json@6.0.2": {
+      "integrity": "sha512-x2OtO+AvwEHrEwR0FyyPtfDUiloG3rnVTSZV1W8UteaLL8/MajQd8DpvUb2YVzC+/T18aSDv0H9mu+xw0EStoQ==",
+      "dependencies": [
+        "@codemirror/language",
+        "@lezer/json"
       ]
     },
     "@codemirror/language@6.12.4": {
@@ -119,6 +127,14 @@
       "integrity": "sha512-qXdH7UqTvGfdVBINrgKhDsVTJTxactNNxLk7+UMwZhU13lMHaOBlJe9Vqp907ya56Y3+ed2tlqzys7jDkTmW0g==",
       "dependencies": [
         "@lezer/common"
+      ]
+    },
+    "@lezer/json@1.0.3": {
+      "integrity": "sha512-BP9KzdF9Y35PDpv04r0VeSTKDeox5vVr3efE7eBbx3r4s3oNLfunchejZhjArmeieBH+nVOpgIiBJpEAv8ilqQ==",
+      "dependencies": [
+        "@lezer/common",
+        "@lezer/highlight",
+        "@lezer/lr"
       ]
     },
     "@lezer/lr@1.4.10": {
@@ -207,6 +223,7 @@
       "jsr:@std/cli@1",
       "npm:@codemirror/autocomplete@^6.20.3",
       "npm:@codemirror/commands@^6.10.4",
+      "npm:@codemirror/lang-json@^6.0.2",
       "npm:@codemirror/language@^6.11.0",
       "npm:@codemirror/lint@^6.8.0",
       "npm:@codemirror/search@^6.7.1",

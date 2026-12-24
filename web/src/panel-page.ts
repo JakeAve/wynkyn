@@ -727,6 +727,9 @@ function pagesSection(ctx: PanelContext, gate: PrintGate): HTMLElement {
 function ebookSection(ctx: PanelContext): HTMLElement {
   const status = el("div", "export-status");
   status.setAttribute("aria-live", "polite");
+  const file = el("button", "where", "Open the Style file");
+  file.type = "button";
+  file.onclick = () => ctx.toStyle("file", "ebook");
   const btn = el("button", "tog outline", "Export EPUB");
   btn.type = "button";
   btn.dataset.command = "export-epub";
@@ -754,8 +757,9 @@ function ebookSection(ctx: PanelContext): HTMLElement {
     el(
       "p",
       "hint",
-      "An EPUB reflows to the reader's screen: paper, signatures and page numbers do not apply. Notes go to the end of their chapter. Its language is the one set in Body text; cover and identifier come from the ebook section of metadata.json.",
+      "An EPUB reflows to the reader's screen: paper, signatures and page numbers do not apply. Notes go to the end of their chapter. Its language is the one set in Body text; cover and identifier come from the ebook section of the Style file.",
     ),
+    el("div", "", file),
     status,
   ]);
 }

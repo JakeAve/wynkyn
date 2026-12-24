@@ -7,6 +7,7 @@
 import type { Metadata } from "../../metadata/types.ts";
 import type { TreeNode } from "./tree-data.ts";
 import { buildColorsTab } from "./panel-colors.ts";
+import { createFileView, type FileView } from "./panel-file.ts";
 import { buildFontsTab } from "./panel-fonts.ts";
 import { buildPageTab, buildPublishTab } from "./panel-page.ts";
 import { buildPartsTab } from "./panel-parts.ts";
@@ -43,6 +44,8 @@ export interface ConfigPanel {
   open(view: string): void; // the nav row `view` (navId), if this book has it
   ornaments(part: string): void; // a page's Page ornaments block, in view
   themeTried(slug: string | null): void; // mark the previewed theme's card
+  settle(): boolean; // save what the Style file view is waiting on; true if it holds text it can't
+  dropHeld(): void; // that text goes with its edition
 }
 
 export interface ConfigPanelOptions {
@@ -127,6 +130,8 @@ function styleNav(meta: Metadata): Array<[string, NavRow[]]> {
     const mine = parts.filter((p) => p.group === group && p !== body);
     if (mine.length) out.push([title, mine.map((p) => row(p))]);
   }
+  // No group: it holds every other view's settings.
+  out.push(["", [{ id: "file", label: "Style file", route: { tab: "file" } }]]);
   return out;
 }
 
@@ -223,10 +228,27 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
   opts.overlay.replaceChildren(head, body);
 
   let tried: string | null = null;
+  let file: FileView | null = null; // kept once opened, with any held text
+
+  const fileView = () =>
+    file ??= createFileView({
+      metadata: () => meta,
+      save(sections) {
+        for (const [k, v] of Object.entries(sections)) {
+          if (v === null) delete meta[k as keyof Metadata];
+          else Object.assign(meta, { [k]: v });
+        }
+        opts.saveSections(sections);
+        syncIsNames(meta, opts.isNames());
+        renderNav(true);
+      },
+      heldChanged: () => renderNav(true),
+    });
   // The styles under the preview click that opened the view, and the one open.
   let trail: { steps: StyleStep[]; key: string } | null = null;
 
   function go(next: Route, nextTrail: typeof trail = null): void {
+    file?.settle();
     if (route.tab === "themes" && next.tab !== "themes") opts.tryTheme(null);
     route = next;
     trail = nextTrail;
@@ -242,8 +264,10 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
   let navShown = ""; // what renderNav last drew, so an edit redraws on change
   function renderNav(ifChanged = false): void {
     const groups = route.tab === "publish" ? PUBLISH_NAV : styleNav(meta);
+    const held = file?.held() ?? false;
     const shown = JSON.stringify([
       current,
+      held,
       groups.map(([t, rows]) => [t, rows.map((r) => [r.id, r.label, r.count])]),
     ]);
     if (ifChanged && shown === navShown) return;
@@ -259,28 +283,34 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       const h = document.createElement("div");
       h.className = "nh";
       h.textContent = navGroup;
-      return [
-        h,
-        ...rows.map((r) => {
-          const b = document.createElement("button");
-          b.type = "button";
-          b.className = "ni";
-          const t = document.createElement("span");
-          t.className = r.id.startsWith("is.") ? "t hivis" : "t";
-          t.textContent = r.label;
-          const k = document.createElement("span");
-          k.className = "k";
-          k.textContent = r.count ? `${r.count} set` : "";
-          b.append(t, k);
-          if (r.id === current) {
-            b.setAttribute("aria-current", "true");
-            group = navGroup;
-            title.textContent = r.label;
-          }
-          b.onclick = () => go(r.route);
-          return b;
-        }),
-      ];
+      const buttons = rows.map((r) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ni";
+        const t = document.createElement("span");
+        t.className = r.id.startsWith("is.") ? "t hivis" : "t";
+        t.textContent = r.label;
+        const k = document.createElement("span");
+        k.className = "k";
+        k.textContent = r.id === "file" && held
+          ? "Not saved"
+          : r.count
+          ? `${r.count} set`
+          : "";
+        b.append(t, k);
+        if (r.id === current) {
+          b.setAttribute("aria-current", "true");
+          group = navGroup;
+          title.textContent = r.label;
+        }
+        b.onclick = () => go(r.route);
+        return b;
+      });
+      if (navGroup) return [h, ...buttons];
+      const own = document.createElement("div");
+      own.className = "own";
+      own.append(...buttons);
+      return [own];
     }));
     crumb.textContent = group;
     drawHere();
@@ -362,6 +392,11 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
         return buildFontsTab(ctx);
       case "colors":
         return buildColorsTab(ctx);
+      case "file": {
+        const view = fileView();
+        view.show();
+        return [view.el];
+      }
       case "publish":
         return buildPublishTab(ctx);
       case "parts":
@@ -381,6 +416,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       opts.sheetView.replaceChildren();
       opts.sheetTabs.replaceChildren();
     }
+    body.classList.toggle("fill", route.tab === "file");
     body.replaceChildren(...build());
     where.replaceChildren(
       ...body.querySelectorAll(".sech > .applies"),
@@ -415,6 +451,12 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       meta = structuredClone(metadata);
       syncIsNames(meta, opts.isNames());
       const to = undone === undefined ? null : routeById(undone, meta);
+      if (route.tab === "file" && (!to || undone === current)) {
+        // Redrawing would take the cursor and scroll out of the text.
+        renderNav();
+        file?.show();
+        return;
+      }
       if (!to) return render(true);
       const part = bookParts(meta).find((p) =>
         p.id === to.part && p.group !== "furniture"
@@ -429,6 +471,8 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       }
       render(true);
     },
+    settle: () => file?.settle() ?? false,
+    dropHeld: () => file?.drop(),
     pagesChanged: () => onPages?.(),
     open(view) {
       const next = routeById(view, meta);

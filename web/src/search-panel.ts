@@ -77,7 +77,7 @@ function button(
   return b;
 }
 
-function createPanel(view: EditorView): Panel {
+function createPanel(view: EditorView, chapters: boolean): Panel {
   let query = getSearchQuery(view.state);
   let inChapter = false;
 
@@ -191,7 +191,7 @@ function createPanel(view: EditorView): Panel {
         () => replaceNext(view),
       ),
       button("All", "Replace all", "btn", all),
-      scope,
+      ...(chapters ? [scope] : []),
     ),
   );
   dom.onkeydown = (e) => {
@@ -225,6 +225,7 @@ function createPanel(view: EditorView): Panel {
   };
 }
 
-export function searchPanel(): Extension {
-  return search({ top: true, createPanel });
+/** `chapters`: the text is a manuscript, so Replace All can keep to one. */
+export function searchPanel(chapters = true): Extension {
+  return search({ top: true, createPanel: (v) => createPanel(v, chapters) });
 }
