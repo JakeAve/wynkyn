@@ -121,6 +121,7 @@
   --syn-p: var(--muted);
   --syn-c: var(--muted);
   --syn-t: var(--fg);
+  --syn-v: var(--ok);
   --sel: var(--acc-wash);
   --active: color-mix(in srgb, var(--fg) 2.5%, transparent);
   --match: color-mix(in srgb, var(--warn) 30%, transparent);

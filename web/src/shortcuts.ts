@@ -106,13 +106,14 @@ function table(d: ShortcutDeps): Command[] {
     run: () => insertSnippet(d.editor(), SNIPPETS.find((s) => s.label === id)!),
   });
   // A text field keeps its own Mod+Z, the editor included, but not the
-  // panel's: they commit on change, so there it means the last edit.
+  // panel's: they commit on change, so there it means the last edit. The
+  // Style file's find bar is a field of its own.
   const undoable = () => {
     const a = document.activeElement;
     return !(a instanceof HTMLTextAreaElement ||
       (a instanceof HTMLElement && a.isContentEditable) ||
       (a instanceof HTMLInputElement && a.type === "text" &&
-        !a.closest("#config-overlay")));
+        (!a.closest("#config-overlay") || !!a.closest(".cm-editor"))));
   };
   const undoB = button("#undo");
   const redoB = button("#redo");
@@ -313,6 +314,7 @@ function table(d: ShortcutDeps): Command[] {
     view("style-fonts", "Fonts", "fonts", "3"),
     view("style-body", "Body", "body", "4"),
     view("style-colors", "Colors", "colors"),
+    view("style-file", "Style file", "file"),
   ];
 }
 

@@ -2623,6 +2623,17 @@ Includes:
   part openers keep a section of their own for where their number sits (a drop
   folio, `openers.position`).
 - Note placement: footnotes vs. endnotes (§4.9)
+- A **Style file** view, under no group at the foot of Style's nav: the
+  edition's whole JSON (`metadata.json` or `editions/<name>.json`) in a code
+  editor. A change saves half a second after the typing stops, or on leaving the
+  view, and only the sections that differ are written. Text that can't be saved
+  is held, and nothing reaches the disk or the pages: bad JSON (naming the line
+  when the browser does), a known setting of the wrong type, or a changed
+  `spec`. One line says why, the nav row reads "Not saved", and the text waits
+  through trips to other views; closing the book asks first. A setting the app
+  doesn't know is kept. When the settings change elsewhere, text with nothing
+  held follows; held text stays, with Reload it to take theirs. The E-book
+  section links here for the cover and identifier.
 - Undo for style edits (the toolbar's Undo and Redo, §7.1): in Style and Publish
   they take back the session's style edits one at a time, a theme's Replace
   included, opening the view each was made in so the change shows. Quick edits

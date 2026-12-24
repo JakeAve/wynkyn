@@ -212,6 +212,12 @@ appTest({
         hasText: "Fonts",
       }).waitFor();
 
+      await page.keyboard.press("Control+K");
+      await dialog.waitFor();
+      await page.keyboard.type("style file");
+      await page.keyboard.press("Enter");
+      await page.locator("#config-overlay .file-ed .cm-content").waitFor();
+
       await page.keyboard.press("Control+1");
       await page.locator("#editor .cm-content").click();
       await page.keyboard.press("Control+K");

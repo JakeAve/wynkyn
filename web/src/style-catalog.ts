@@ -388,6 +388,7 @@ export type TabId =
   | "page"
   | "fonts"
   | "colors"
+  | "file"
   | "parts"
   | "publish";
 

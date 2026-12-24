@@ -42,7 +42,7 @@ let suppressChanges = false;
 // Chrome-matched editor theme: every color is a CSS variable from
 // the chrome's tokens, so light/dark switching needs no CodeMirror
 // reconfigure — the vars flip and the editor follows.
-const chromeTheme = EditorView.theme({
+export const chromeTheme = EditorView.theme({
   "&": { height: "100%", backgroundColor: "transparent", color: "var(--fg)" },
   ".cm-scroller": { overflow: "auto" },
   ".cm-gutters": {

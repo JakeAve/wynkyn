@@ -1360,20 +1360,20 @@ body.typing #editor .pane-head {
   gap: var(--s-1);
 }
 /* ---- editor: search hits, sentinels by kind, {only} spans ---- */
-#editor .cm-searchMatch {
+:is(#editor, .file-ed) .cm-searchMatch {
   background: var(--match);
   border-radius: 2px;
 }
-#editor .cm-searchMatch.cm-searchMatch-selected {
+:is(#editor, .file-ed) .cm-searchMatch.cm-searchMatch-selected {
   background: var(--match-cur);
   box-shadow: 0 0 0 1px var(--warn);
 }
-#editor .cm-selectionMatch {
+:is(#editor, .file-ed) .cm-selectionMatch {
   background: none;
   box-shadow: 0 0 0 1px var(--sel);
   border-radius: 2px;
 }
-#editor .cm-searchMatch .cm-selectionMatch {
+:is(#editor, .file-ed) .cm-searchMatch .cm-selectionMatch {
   box-shadow: none;
 }
 #editor .cm-textfield {
@@ -1973,6 +1973,15 @@ body.typing #editor .pane-head {
   text-align: left;
   color: var(--fg);
   cursor: pointer;
+}
+/* The Style file, under every group and always in reach at the foot. */
+#style-nav .own {
+  position: sticky;
+  bottom: calc(var(--s-4) * -1); /* over the nav's own padding */
+  margin: var(--s-5) 0 calc(var(--s-4) * -1);
+  padding: var(--s-3) 0 var(--s-4);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
 }
 #style-nav .ni:hover {
   background: var(--hover);
@@ -3345,6 +3354,30 @@ body.typing #editor .pane-head {
   color: var(--muted);
   font-size: var(--fs-xs);
   margin: var(--s-1) 0 0;
+}
+#config-overlay .hint .hivis {
+  font-size: inherit;
+}
+/* The Style file view: its editor scrolls, not the pane. */
+#config-overlay .pbody.fill {
+  overflow: hidden;
+  padding-inline: 0;
+  padding-bottom: 0;
+}
+.file-view {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+#config-overlay .file-view > :is(.hint, .hint.warn) {
+  margin: var(--s-1) var(--s-6);
+}
+.file-ed {
+  flex: 1;
+  min-height: 0;
+}
+.file-ed .cm-scroller {
+  font: var(--fs-sm)/1.6 var(--f-hivis);
 }
 #config-overlay .hint.warn {
   color: var(--warn);
