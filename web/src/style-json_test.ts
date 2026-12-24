@@ -59,6 +59,10 @@ Deno.test("style json: text that can't be saved says why", () => {
     "running.odd needs a list in [ ].",
   );
   assertEquals(
+    say({ running: { odd: [{}] } }),
+    "running.odd[0] needs an area and a content.",
+  );
+  assertEquals(
     say({ toc: { headings: "true" } }),
     "toc.headings is true or false, without quotes.",
   );

@@ -191,6 +191,15 @@ export function readStyleJson(
   if (value.spec !== spec) return { error: `leave spec at "${spec}".` };
   const wrong = misfit(value, SHAPE, "");
   if (wrong) return { error: wrong };
+  // Every reader of a head takes both for granted.
+  for (const side of ["odd", "even"] as const) {
+    const i = (value as Metadata).running?.[side]?.findIndex((e) =>
+      e.area === undefined || e.content === undefined
+    ) ?? -1;
+    if (i >= 0) {
+      return { error: `running.${side}[${i}] needs an area and a content.` };
+    }
+  }
   const meta = savedForm(upgradeMetadata(value as Metadata));
   try {
     domRules(meta);

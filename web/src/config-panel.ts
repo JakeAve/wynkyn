@@ -41,6 +41,7 @@ export interface ConfigPanel {
   ornaments(part: string): void; // a page's Page ornaments block, in view
   themeTried(slug: string | null): void; // mark the previewed theme's card
   settle(): boolean; // save what the Style file view is waiting on; true if it holds text it can't
+  dropHeld(): void; // that text goes with its edition
 }
 
 export interface ConfigPanelOptions {
@@ -441,6 +442,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       file?.show();
     },
     settle: () => file?.settle() ?? false,
+    dropHeld: () => file?.drop(),
     pagesChanged: () => onPages?.(),
     open(view) {
       const next = routeById(view, meta);

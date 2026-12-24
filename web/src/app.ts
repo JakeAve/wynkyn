@@ -1057,6 +1057,8 @@ async function main(): Promise<void> {
     sync: () => sync,
     editor: () => editor,
     leave,
+    holding: () => configPanel?.settle() ?? false,
+    dropHeld: () => configPanel?.dropHeld(),
     setMode,
     createManuscript,
     rebaseAfterRename,

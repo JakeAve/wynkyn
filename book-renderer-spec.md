@@ -2626,7 +2626,7 @@ Includes:
 - A **Style file** view, under no group at the foot of Style's nav: the
   edition's whole JSON (`metadata.json` or `editions/<name>.json`) in a code
   editor. A change saves half a second after the typing stops, or on leaving the
-  text, and only the sections that differ are written. Text that can't be saved
+  view, and only the sections that differ are written. Text that can't be saved
   is held, and nothing reaches the disk or the pages: bad JSON (naming the line
   when the browser does), a known setting of the wrong type, or a changed
   `spec`. One line says why, the nav row reads "Not saved", and the text waits

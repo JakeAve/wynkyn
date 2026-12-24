@@ -64,6 +64,8 @@ export interface SwitcherDeps {
   sync(): Sync;
   editor(): EditorView;
   leave(href: string): Promise<boolean>;
+  holding(): boolean; // the Style file view has text it can't save
+  dropHeld(): void;
   setMode(mode: Mode): void;
   createManuscript(cancelable: boolean): void;
   rebaseAfterRename(): Promise<void>;
@@ -240,10 +242,14 @@ export function installSwitcher(d: SwitcherDeps): Switcher {
             )
           ) return;
           // Style edits waiting for the open edition go with it.
-          if (selBook === book && slug === edition) d.sync().dropMetadata();
+          if (selBook === book && slug === edition) {
+            d.holding(); // typed just now: into Sync, to be dropped too
+            d.sync().dropMetadata();
+          }
           await backend.deleteEdition(selBook, slug);
           await dropCachedRender(cacheId(selBook, slug));
           if (selBook === book && slug === edition) {
+            d.dropHeld();
             await leave(editionHref(book, null));
           } else await selectBook(selBook);
         });
@@ -290,14 +296,25 @@ export function installSwitcher(d: SwitcherDeps): Switcher {
       const next = slugify(value);
       if (!next) throw new Error("the name needs a letter or digit");
       if (next !== e.slug) {
-        // Style edits waiting for the open edition land first, and move with it.
-        if (selBook === book && e.slug === edition) await d.sync().flush();
+        // Style edits waiting for the open edition land first, and move with
+        // it. Text that can't be saved can't move, and once the name has
+        // changed there is nowhere to go back to: ask now.
+        if (selBook === book && e.slug === edition) {
+          if (
+            d.holding() &&
+            !confirm(
+              "The Style file has changes that aren't saved. Rename anyway?",
+            )
+          ) return;
+          await d.sync().flush();
+        }
         const done = backend.renameEdition(selBook, e.slug, next)
           .then(() => selBook === book ? d.rebaseAfterRename() : undefined);
         renaming = done.catch(() => {});
         await done;
         await dropCachedRender(cacheId(selBook, e.slug));
         if (selBook === book && e.slug === edition) {
+          d.dropHeld();
           await leave(editionHref(book, next));
           return;
         }

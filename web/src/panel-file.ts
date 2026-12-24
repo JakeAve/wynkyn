@@ -21,6 +21,8 @@ export interface FileView {
    * it can't be saved. */
   settle(): boolean;
   held(): boolean;
+  /** The edition is going away, and what is held with it. */
+  drop(): void;
 }
 
 export interface FileViewOptions {
@@ -83,7 +85,6 @@ export function createFileView(opts: FileViewOptions): FileView {
         searchPanel(false),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": "Style file" }),
-        EditorView.domEventHandlers({ blur: () => void settle() }),
         EditorView.updateListener.of((u) => {
           if (!u.docChanged || loading) return;
           clearTimeout(timer);
@@ -154,6 +155,11 @@ export function createFileView(opts: FileViewOptions): FileView {
     el,
     settle,
     held: () => error !== null,
+    drop() {
+      clearTimeout(timer);
+      timer = undefined;
+      error = null;
+    },
     show() {
       if (settle()) changed = !same(base, savedForm(opts.metadata()));
       else take();

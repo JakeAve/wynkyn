@@ -40,6 +40,14 @@ appTest({
       )
     );
 
+    // The find bar's Mod+Z is its own, not a style step.
+    await ed.click();
+    await page.keyboard.press("ControlOrMeta+f");
+    await page.keyboard.type("abc");
+    await page.keyboard.press("ControlOrMeta+z");
+    assertEquals(await size(), "14pt");
+    await page.keyboard.press("Escape");
+
     await page.locator("#undo").click();
     await eventually(async () => assertEquals(await size(), "11pt"));
     await eventually(async () =>
@@ -48,8 +56,10 @@ appTest({
 
     // Broken: held through another view, whose own edit still saves.
     await replace('"font-size": "11pt"', '"font-size": 12pt');
-    await why.waitFor();
-    await nav("Body text").click();
+    // At once, before the pause ends: the nav must not redraw under the click.
+    await nav("Body text").click({ delay: 80 });
+    await page.locator("#config-overlay h2", { hasText: "Body text" })
+      .waitFor();
     await nav("Style file").locator(".k", { hasText: "Not saved" }).waitFor();
     await b.write(
       "metadata.json",
@@ -71,5 +81,23 @@ appTest({
       assert((await ed.textContent())!.includes('"language": "es"'))
     );
     assertEquals(await why.isVisible(), false);
+
+    // Renaming the edition asks first: held text can't follow it.
+    await b.write("editions/small.json", (await b.read("metadata.json"))!);
+    await page.goto(b.url("&edition=small&mode=style&view=file"));
+    await replace('"font-size": "12pt"', '"font-size": 9pt');
+    await why.waitFor();
+    const asked: string[] = [];
+    page.on("dialog", (d) => {
+      asked.push(d.message());
+      void d.dismiss();
+    });
+    await page.locator("#edition-switcher").click();
+    await page.getByRole("button", { name: "Rename" }).last().click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("tiny");
+    await page.keyboard.press("Enter");
+    await eventually(() => assertEquals(asked.length, 1));
+    assert(await b.read("editions/small.json"));
   },
 });
