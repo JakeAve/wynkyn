@@ -3,7 +3,13 @@
 // properties each owns. Pure, so the section logic is unit-tested in Deno.
 import type { CssProps, Metadata } from "../../metadata/types.ts";
 import { matterType } from "../../parser/types.ts";
-import { caseOf } from "./config-data.ts";
+import {
+  caseOf,
+  caseProps,
+  emphOf,
+  emphProps,
+  parseLength,
+} from "./config-data.ts";
 
 export type Kind = "block" | "span" | "row" | "page";
 
@@ -398,7 +404,9 @@ const TABLE: Facet[] = [
             { label: "i", value: "roman-lower", aria: "i, ii, iii" },
             { label: "One", value: "words", aria: "One, Two, Three" },
             { label: "First", value: "ordinal", aria: "First, Second, Third" },
+            { label: "None", value: "none" },
           ],
+          unset: "none",
         },
       },
       {
@@ -463,6 +471,7 @@ const TABLE: Facet[] = [
           { label: "Page foot", value: "footnote" },
           { label: "Chapter end", value: "endnote" },
         ],
+        unset: "endnote",
       },
     }],
   },
@@ -534,7 +543,7 @@ function declaredProps(f: Facet): string[] {
   return f.rows.flatMap((r) => r.prop ? [r.prop, ...r.also ?? []] : []);
 }
 
-function declaredPaths(entry: FacetEntry, f: Facet): string[][] {
+export function facetPaths(entry: FacetEntry, f: Facet): string[][] {
   return f.rows.flatMap((r) => {
     const p = rowPath(entry, r);
     if (!p) return [];
@@ -575,7 +584,7 @@ function hasValue(
   meta: Metadata,
 ): boolean {
   return ownedProps(entry, id, props).some((p) => p in props) ||
-    declaredPaths(entry, FACETS[id]).some((p) => lookup(meta, p) !== undefined);
+    facetPaths(entry, FACETS[id]).some((p) => lookup(meta, p) !== undefined);
 }
 
 export function sectionFacets(
@@ -590,13 +599,27 @@ export function sectionFacets(
   return shown;
 }
 
+// The set metadata paths among an entry's shown facets.
+export function setPaths(entry: FacetEntry, meta: Metadata): string[][] {
+  // A path facet shows by its path, never by the entry's properties.
+  return sectionFacets(entry, {}, meta)
+    .flatMap((id) => facetPaths(entry, FACETS[id]))
+    .filter((p) => lookup(meta, p) !== undefined);
+}
+
 export function addable(
   entry: FacetEntry,
   shown: FacetId[],
+  props: CssProps = {},
 ): Array<{ group: string; facets: Facet[] }> {
+  // With every property set and none of them shown, the code rows hold them.
+  const full = (f: Facet) => {
+    const own = declaredProps(f);
+    return own.length > 0 && own.every((p) => p in props);
+  };
   const left = fitting(entry).filter((id) => !shown.includes(id)).map((id) =>
     FACETS[id]
-  );
+  ).filter((f) => !full(f));
   return GROUPS.map((group) => ({
     group,
     facets: left.filter((f) => f.group === group),
@@ -612,18 +635,64 @@ export function segShown(
   return cur ?? c.unset ?? c.shows?.[key];
 }
 
-// 55 of the books' 64 letter-spacing values sit on capitals or small caps,
-// so Style claims it only there; elsewhere it is a code row.
+// Whether the row's control can show what `props` stores for `prop`.
+function canShow(c: Control, prop: string, props: CssProps): boolean {
+  const value = props[prop]!;
+  switch (c.type) {
+    case "stepper":
+      return parseLength(value) !== null;
+    case "seg":
+      return c.options.some((o) => o.value === value);
+    case "switch":
+      return value === c.on || value === c.off;
+    case "custom":
+      if (c.name === "emph") {
+        const weight = prop === "font-weight" && value === "700";
+        return emphProps(emphOf(props))[prop] === (weight ? "bold" : value);
+      }
+      if (prop === "font-style") return ["normal", "italic"].includes(value);
+      if (prop === "font-weight") {
+        return ["400", "normal", "700", "bold"].includes(value);
+      }
+      if (prop === "font-variant-caps" && value === "normal") {
+        return ["none", "upper"].includes(caseOf(props) ?? "");
+      }
+      return Object.entries(caseProps(caseOf(props))).some(([p, x]) =>
+        p === prop && x === value
+      );
+    default:
+      return true;
+  }
+}
+
+// The properties a facet answers for: unset ones, and set ones its control
+// can show. 55 of the books' 64 letter-spacing values sit on capitals or small
+// caps, so Style claims it only there; elsewhere it is a code row.
 export function ownedProps(
   _entry: FacetEntry,
   id: FacetId,
   props: CssProps,
 ): string[] {
-  const own = declaredProps(FACETS[id]);
-  if (id !== "style") return own;
   const c = caseOf(props);
   const caps = c === "upper" || c === "csc" || c === "small";
-  return caps ? own : own.filter((p) => p !== "letter-spacing");
+  const owns = (c: Control, p: string) =>
+    (id !== "style" || p !== "letter-spacing" || caps) &&
+    (!(p in props) || canShow(c, p, props));
+  return FACETS[id].rows.flatMap((r) =>
+    r.prop ? [r.prop, ...r.also ?? []].filter((p) => owns(r.control, p)) : []
+  );
+}
+
+// The set values a facet's controls may read; the rest are code rows.
+export function claimedProps(
+  entry: FacetEntry,
+  id: FacetId,
+  props: CssProps,
+): CssProps {
+  const own = ownedProps(entry, id, props);
+  return Object.fromEntries(
+    Object.entries(props).filter(([p]) => own.includes(p)),
+  );
 }
 
 export function unclaimed(
@@ -633,4 +702,51 @@ export function unclaimed(
 ): string[] {
   const owned = new Set(shown.flatMap((id) => ownedProps(entry, id, props)));
   return Object.keys(props).filter((p) => !owned.has(p));
+}
+
+// Which shorthands set each property a control writes, in a left-to-right
+// book. Shorthands reset what they leave out, so `font` covers the caps too.
+const SIDES = [
+  ["top", "block", "start"],
+  ["bottom", "block", "end"],
+  ["left", "inline", "start"],
+  ["right", "inline", "end"],
+];
+const SHORTHANDS = new Map<string, string[]>([
+  ...["margin", "padding"].flatMap((box) =>
+    SIDES.map(([side, axis, end]): [string, string[]] => [
+      `${box}-${side}`,
+      [box, `${box}-${axis}`, `${box}-${axis}-${end}`],
+    ])
+  ),
+  ["border-left", ["border", "border-inline", "border-inline-start"]],
+  ["font-family", ["font"]],
+  ["font-size", ["font"]],
+  ["font-style", ["font"]],
+  ["font-weight", ["font"]],
+  ["line-height", ["font"]],
+  ["font-variant-caps", ["font", "font-variant"]],
+  ["column-count", ["columns"]],
+  ["column-gap", ["gap"]],
+  ["justify-content", ["place-content"]],
+]);
+
+// The shorthand that decides `prop`, if one does: key order is CSS order, so
+// the last wins, and a set `prop` loses only to one written after it. Skips
+// nested entries, which the live metadata node also holds.
+export function coveredBy(props: CssProps, prop: string): string | undefined {
+  const by = SHORTHANDS.get(prop);
+  if (!by) return undefined;
+  const set = Object.keys(props).filter((k) => typeof props[k] === "string");
+  return set.slice(set.indexOf(prop) + 1).findLast((k) => by.includes(k));
+}
+
+// Writes `prop` so that it takes effect: after any shorthand that beats it.
+export function setProp(
+  node: Record<string, unknown>,
+  prop: string,
+  value: string | undefined,
+): void {
+  if (!value || coveredBy(node as CssProps, prop)) delete node[prop];
+  if (value) node[prop] = value;
 }

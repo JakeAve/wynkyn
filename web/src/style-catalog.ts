@@ -4,14 +4,10 @@
 // Pure: the DOM adapter lives in preview.ts, so this is unit-tested in Deno.
 import type { ImageFile } from "../../server/images.ts";
 import type { TreeNode } from "./tree-data.ts";
-import {
-  folioAreas,
-  selectorFor,
-  SHARED_TITLE,
-  subSelector,
-} from "../../metadata/css-generator.ts";
+import { folioAreas, selectorAt } from "../../metadata/css-generator.ts";
 import { CLASS_NAME_RE, MATTER_TYPES } from "../../parser/types.ts";
-import type { FacetId, Kind } from "./facets.ts";
+import { IMPRINT } from "../../renderer/render.ts";
+import { type FacetId, type Kind, setPaths } from "./facets.ts";
 import type {
   CssProps,
   FolioPosition,
@@ -85,7 +81,18 @@ const FACETS_OF: Record<string, Facets> = {
   illustration: { kind: "block", own: ["width", "space"] },
 };
 
-const facetsOf = (key: string): Facets => FACETS_OF[key] ?? { kind: "block" };
+// A nested key takes the facets it has elsewhere, but only of these: others
+// (a drop cap's, a note's) also write settings outside the entry.
+function facetsOf(keys: string[]): Facets {
+  const last = keys.at(-1)!;
+  return FACETS_OF[keys.join(".")] ??
+    (keys[0] === "toc" ? FACETS_OF[`toc.${last}`] : undefined) ??
+    (last === "em" || last === "illustration" ? FACETS_OF[last] : undefined) ??
+    { kind: "block" };
+}
+
+// Keys a book could style whose entries would read as another section's.
+const OTHER_SECTIONS = new Set(["is", "numbering", "running"]);
 
 // [group, type, sub-elements (empty = flat type)]
 const ELEMENTS: Array<[string, string, string[]]> = [
@@ -95,21 +102,37 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ["Body text", "footnote", []],
   ["Body text", "zone-body", []],
   ["Half title", "half-title", []],
-  ["Half title", "half-title", ["title"]],
+  ["Half title", "half-title", ["title", "subtitle", "series"]],
   ["Title page", "title-page", []],
   ["Title page", "title-page", [
     "title",
     "subtitle",
     "author",
+    "editor",
+    "translator",
     "edition",
+    "series",
+    "series-number",
     "epigraph",
+    "illustration",
     "imprint",
+    "publisher",
+    "publisher-location",
+    "year",
   ]],
   ["Copyright", "copyright", []], // the page: position, shared type
-  ["Copyright", "copyright", ["copyright-line", "rights", "isbn", "edition"]],
+  ["Copyright", "copyright", [
+    "copyright-line",
+    "rights",
+    "isbn",
+    "edition",
+    "printer",
+  ]],
   ["Dedication", "dedication", []],
   // Before Contents: a book's own `toc.title` must win the click.
-  ["Section", "prose-matter", ["title"]],
+  ["Section", "prose-matter", ["title", "subtitle"]],
+  ["Bibliography", "bibliography", ["subtitle"]],
+  ["Index", "index", ["subtitle"]],
   // Outside in: the heading, the row box, the per-level rows that override
   // it, then the spans inside a row in reading order. Per-level spans are
   // appended by TOC_NESTED.
@@ -129,23 +152,28 @@ const ELEMENTS: Array<[string, string, string[]]> = [
   ]],
   // Openers read as on the page: the page box, then top to bottom.
   ["Part", "part", []],
-  ["Part", "part", ["number", "title"]],
+  ["Part", "part", ["number", "title", "subtitle"]],
   ["Chapter", "chapter", []],
-  ["Chapter", "chapter", ["book-title", "number", "title"]],
+  ["Chapter", "chapter", ["book-title", "number", "title", "subtitle"]],
   ["Headings", "heading", []],
   ["Headings", "subheading", []],
   ["Epigraph", "epigraph", ["text", "attribution"]],
   ["Blocks", "break", []],
   ["Blocks", "pullquote", []],
+  ["Blocks", "pullquote", ["attribution"]],
   ["Blocks", "quote", []],
+  ["Blocks", "quote", ["attribution"]],
   ["Blocks", "poem", []],
+  ["Blocks", "poem", ["attribution"]],
   ["Blocks", "sidebar", []],
   ["Verses", "verses", []],
   ["Verses", "verses", ["verse", "number"]],
   ["Columns", "columns", []],
   ["Illustration", "illustration", []],
   ["Illustration", "illustration", ["caption"]],
+  ["Appendix", "appendix", ["subtitle"]],
   ["Colophon", "colophon", []],
+  ["Colophon", "colophon", ["typeface", "paper", "printer", "binding"]],
 ];
 
 function titleCase(s: string): string {
@@ -154,6 +182,7 @@ function titleCase(s: string): string {
 
 const LABELS: Record<string, string> = {
   page: "Page number",
+  entry: "All rows",
   "toc-front": "Front matter rows",
   "toc-part": "Part rows",
   "toc-chapter": "Chapter rows",
@@ -170,48 +199,50 @@ const LABELS: Record<string, string> = {
   chapter: "Opener page",
   "half-title": "Whole page",
   "title-page": "Whole page",
+  toc: "Whole section",
 };
 
 function labelFor(sub: string): string {
   return LABELS[sub] ?? titleCase(sub);
 }
 
+// Groups of several types: a name there says the type ("Quote attribution"),
+// where another group's own name already does ("Chapter title").
+const MIXED = new Set(["Body text", "Headings", "Blocks"]);
+
+function elementEntry(group: string, keys: string[]): StyleEntry | null {
+  const selector = selectorAt(keys);
+  if (!selector) return null;
+  const [type, ...subs] = keys as [string, ...string[]];
+  const named = MIXED.has(group) ? keys : subs;
+  return {
+    key: OTHER_SECTIONS.has(type)
+      ? `elements.${keys.join(".")}`
+      : keys.join("."),
+    group,
+    label: named.length
+      ? named.map((k, i) => {
+        const label = i < named.length - 1
+          ? labelFor(k).replace(/(?<!^All) rows$/, "")
+          : labelFor(k);
+        return i ? label.toLowerCase() : label;
+      }).join(" ")
+      : LABELS[type] ?? "Everything",
+    path: ["elements", ...keys],
+    section: "elements",
+    selector,
+    ...facetsOf(keys),
+  };
+}
+
 const STATIC_CATALOG: StyleEntry[] = ELEMENTS.flatMap(([group, type, subs]) =>
-  subs.length
-    ? subs.map((sub) => ({
-      key: `${type}.${sub}`,
-      group,
-      label: labelFor(sub),
-      path: ["elements", type, sub],
-      section: "elements" as const,
-      selector: type === "prose-matter"
-        ? SHARED_TITLE
-        : subSelector(selectorFor(type), `.${sub}`),
-      ...facetsOf(`${type}.${sub}`),
-    }))
-    : [{
-      key: type,
-      group,
-      label: LABELS[type] ??
-        (group === titleCase(type) ? "Everything" : labelFor(type)),
-      path: ["elements", type],
-      section: "elements" as const,
-      selector: selectorFor(type),
-      ...facetsOf(type),
-    }]
+  (subs.length ? subs.map((sub) => [type, sub]) : [[type]])
+    .map((keys) => elementEntry(group, keys)!)
 );
 
 // Body paragraphs, matched by tag: the click chain ends each element's
 // classes with its tag name.
-const PARAGRAPH: StyleEntry = {
-  key: "paragraph",
-  group: "Body text",
-  label: "Paragraph",
-  path: ["elements", "paragraph"],
-  section: "elements",
-  selector: ".bml p",
-  ...facetsOf("paragraph"),
-};
+const PARAGRAPH = elementEntry("Body text", ["paragraph"])!;
 
 const ZONES = [
   ["front-matter", "front"],
@@ -271,50 +302,58 @@ export function folioClash(
 // Per-level spans inside the contents: part and chapter rows get their own
 // number/label/page entries so "Book One" can be small caps while the part
 // title is italic (spec §4.5 recipes).
-const TOC_NESTED: StyleEntry[] = (["toc-part", "toc-chapter"] as const).flatMap(
-  (level) =>
-    (["number", "label", "page"] as const).map((sub) => ({
-      key: `toc.${level}.${sub}`,
-      group: "Contents",
-      label: `${level === "toc-part" ? "Part" : "Chapter"} ${
-        labelFor(sub).toLowerCase()
-      }`,
-      path: ["elements", "toc", level, sub],
-      section: "elements" as const,
-      selector: `.matter-toc .${level} .${sub}`,
-      ...SPAN,
-    })),
+const TOC_NESTED: StyleEntry[] = ["toc-part", "toc-chapter"].flatMap((level) =>
+  ["number", "label", "page"].map((sub) =>
+    elementEntry("Contents", ["toc", level, sub])!
+  )
 );
 
-// The appendix, bibliography, index and custom sections take the Section
-// titles; one that sets its own gets an entry, or a click would edit the shared
+function groupOf(type: string): string {
+  const known = ELEMENTS.find(([, t]) => t === type);
+  if (known) return known[0];
+  const home = homeOf(type);
+  if (home === "body") return "Body text";
+  if (home === "dropcaps") return "Blocks";
+  const custom = type.match(/^matter-(.+)$/)?.[1];
+  return titleCase(
+    custom && !Object.hasOwn(MATTER_TYPES, custom) ? custom : type,
+  );
+}
+
+// Whatever else the book's file styles, so its values show, count and reset. A
+// section's own title is one: without an entry, a click would edit the shared
 // title to no effect (§4.5).
-function ownTitleEntries(metadata: Metadata): StyleEntry[] {
-  return Object.keys(metadata.elements ?? {}).filter((key) => {
-    const custom = key.startsWith("matter-") && CLASS_NAME_RE.test(key) &&
-      !Object.hasOwn(MATTER_TYPES, key.slice(7));
-    if (!custom && !["appendix", "bibliography", "index"].includes(key)) {
-      return false;
+function fileEntries(metadata: Metadata, known: StyleEntry[]): StyleEntry[] {
+  const seen = new Set(known.map((e) => e.key));
+  const out: StyleEntry[] = [];
+  const walk = (node: object, keys: string[]) => {
+    const values = Object.entries(node);
+    if (keys.length) {
+      const entry = elementEntry(groupOf(keys[0]!), keys);
+      if (!entry) return;
+      if (
+        !seen.has(entry.key) && values.some(([, v]) => typeof v === "string")
+      ) {
+        out.push(entry);
+      }
     }
-    const path = ["elements", key, "title"];
-    return Object.keys(getProps(metadata, { path })).length > 0;
-  }).map((key) => ({
-    key: `${key}.title`,
-    group: titleCase(key.replace(/^matter-/, "")),
-    label: "Title",
-    path: ["elements", key, "title"],
-    section: "elements",
-    selector: subSelector(selectorFor(key), ".title"),
-    kind: "block",
-  }));
+    for (const [k, v] of values) {
+      if (v && typeof v === "object") walk(v, [...keys, k]);
+    }
+  };
+  walk(metadata.elements ?? {}, []);
+  return out;
 }
 
 // Where the panel scrolls for an entry: chapter.number → "number", a flat type
-// → itself. A section's own title would collide with the shared "title".
+// → itself. In a part of several types the whole key, or two would share one.
 export function focusOf(key: string): string {
   const type = typeOf(key);
-  if (type.startsWith("matter-")) return key;
-  return key.slice(type.length + 1) || type;
+  return isAlone(type) && key.slice(type.length + 1) || key;
+}
+
+export function entryAt(part: BookPart, focus: string): string | undefined {
+  return part.keys.find((k) => focusOf(k) === focus);
 }
 
 // Give each `{is: name}` the manuscript uses an entry, empty if unstyled, so
@@ -351,11 +390,14 @@ export function catalogFor(metadata: Metadata): StyleEntry[] {
     ? STATIC_CATALOG
     : STATIC_CATALOG.filter((e) => e.key !== "toc.title");
   const i = fixed.findLastIndex((e) => e.key.startsWith("toc.")) + 1;
-  return [
+  const known = [
     ...fixed.slice(0, i),
     ...TOC_NESTED,
     ...fixed.slice(i),
-    ...ownTitleEntries(metadata),
+  ];
+  return [
+    ...known,
+    ...fileEntries(metadata, [...known, PARAGRAPH]),
     PARAGRAPH,
     ...pageNumberEntries(metadata),
     ...runningEntries(metadata),
@@ -424,9 +466,20 @@ export interface StyleStep {
   el: Element;
 }
 
+// The outline's state in a book part, kept above the views so a rebuild (an
+// undo, an outside change) loses none of it.
+export interface RowState {
+  part: string; // the book part `open` is about; "" once the reader leaves it
+  open: string | null; // the open entry's key; null: every row is closed
+  added: Map<string, FacetId[]>; // by entry: settings added, maybe not yet set
+}
+
 export interface PanelContext {
   meta: Metadata;
-  queueSave(key: keyof Metadata, alone?: boolean): void; // alone: its own undo step
+  rows: RowState;
+  rowToggled(): void; // the reader opened or closed a row
+  // Several sections save as one undo step; `alone`: never grouped with another.
+  queueSave(key: keyof Metadata | Array<keyof Metadata>, alone?: boolean): void;
   go(route: Route): void;
   preview: PreviewLink;
   sheetView: HTMLElement; // where the Publish view draws the signature
@@ -495,6 +548,9 @@ const PARTS: Array<[string, string, BookPart["group"], string[]]> = [
   ["contents", "Contents", "front", ["toc"]],
   ["titles", "Section titles", "book", [
     "prose-matter",
+    "foreword",
+    "preface",
+    "introduction",
     "bibliography",
     "index",
   ]],
@@ -520,17 +576,36 @@ const PARTS: Array<[string, string, BookPart["group"], string[]]> = [
 
 const typeOf = (key: string) => key.split(".")[0]!;
 
+// Whether a type has a book part to itself.
+const isAlone = (type: string) =>
+  PARTS.some(([, , , types]) => types.length === 1 && types[0] === type);
+
+// The part an element type's entries sit in.
+function homeOf(type: string): string {
+  const part = PARTS.find(([, , , types]) => types.includes(type));
+  if (part) return part[0];
+  if (type.startsWith("matter-")) return "titles";
+  return type.startsWith("break-") ? "dropcaps" : "body";
+}
+
 export function bookParts(metadata: Metadata): BookPart[] {
-  const keys = catalogFor(metadata).map((e) => e.key);
-  const parts: BookPart[] = PARTS.map(([id, name, group, types]) => ({
-    id,
-    name,
-    group,
-    keys: [
-      ...types.flatMap((t) => keys.filter((k) => typeOf(k) === t)),
-      ...id === "titles" ? keys.filter((k) => k.startsWith("matter-")) : [],
-    ],
-  }));
+  const catalog = new Map(catalogFor(metadata).map((e) => [e.key, e]));
+  const keys = [...catalog.values()].filter((e) => e.section !== "is")
+    .map((e) => e.key);
+  const parts = PARTS.map(([id, name, group, types]): BookPart => {
+    const part: BookPart = {
+      id,
+      name,
+      group,
+      keys: [
+        ...types.flatMap((t) => keys.filter((k) => typeOf(k) === t)),
+        ...keys.filter((k) =>
+          !types.includes(typeOf(k)) && homeOf(typeOf(k)) === id
+        ),
+      ],
+    };
+    return { ...part, keys: nested(part, catalog) };
+  });
   for (const name of Object.keys(metadata.is ?? {})) {
     parts.push({
       id: `is.${name}`,
@@ -540,6 +615,79 @@ export function bookParts(metadata: Metadata): BookPart[] {
     });
   }
   return parts;
+}
+
+function nested(part: BookPart, catalog: Map<string, StyleEntry>): string[] {
+  const under = Map.groupBy(
+    part.keys,
+    (k) => parentOf(catalog.get(k)!, part, catalog)?.key,
+  );
+  const walk = (parent?: string): string[] =>
+    (under.get(parent) ?? []).flatMap((k) => [k, ...walk(k)]);
+  return walk();
+}
+
+// The entry a row indents under. A type with a book part to itself is no
+// parent there, or every row would indent.
+export function parentOf(
+  entry: StyleEntry,
+  part: BookPart,
+  catalog: Map<string, StyleEntry>,
+): StyleEntry | undefined {
+  for (const path of ancestorPaths(entry.path)) {
+    if (path.length === 2 && isAlone(path[1]!)) continue;
+    const at = path.join("/");
+    const key = part.keys.find((k) => catalog.get(k)?.path.join("/") === at);
+    if (key) return catalog.get(key);
+  }
+  return undefined;
+}
+
+// The entry an unset one takes its look from, for "Follows Part rows". A
+// contents row and `toc.entry` are one element, as are a row's number and
+// `toc.number`, so any value there counts; further out, only inherited ones.
+export function followed(
+  metadata: Metadata,
+  entry: StyleEntry,
+  part: BookPart,
+  catalog: Map<string, StyleEntry>,
+): StyleEntry | undefined {
+  const sources: Array<[StyleEntry | undefined, boolean]> = [
+    [parentOf(entry, part, catalog), false],
+  ];
+  if (part.id === "contents") {
+    const [, sub = "", ...rest] = entry.path.slice(1);
+    const isRow = FACETS_OF[`toc.${sub}`]?.kind === "row";
+    if (isRow && rest.length) {
+      sources.unshift([catalog.get(["toc", ...rest].join(".")), true]);
+    }
+    if (entry.kind !== "block" && sub !== "title" && sub !== "entry") {
+      sources.push([catalog.get("toc.entry"), isRow && !rest.length]);
+    }
+  }
+  return sources.find(([from, same]) =>
+    from &&
+    (same
+      ? isSet(metadata, from)
+      : Object.keys(getProps(metadata, from)).some((p) =>
+        INHERITED_PROPS.has(p)
+      ))
+  )?.[0];
+}
+
+const isSet = (metadata: Metadata, entry: StyleEntry): boolean =>
+  Object.keys(getProps(metadata, entry)).length > 0 ||
+  setPaths(entry, metadata).length > 0;
+
+export function firstOpen(
+  metadata: Metadata,
+  part: BookPart,
+  catalog: Map<string, StyleEntry>,
+): string {
+  return part.keys.find((k) => {
+    const entry = catalog.get(k);
+    return entry && isSet(metadata, entry);
+  }) ?? part.keys[0]!;
 }
 
 // Where a preview pick (or a "Used by" chip) opens in the panel.
@@ -553,6 +701,19 @@ export function routeFor(key: string, metadata: Metadata): Route {
   return { tab: "parts", part: part.id, focus: focusOf(key) };
 }
 
+// The paths an entry inherits from, nearest first. The renderer sets a title
+// page's publisher, place and year inside its imprint (§3.4.2).
+function ancestorPaths(path: string[]): string[][] {
+  const out: string[][] = [];
+  for (let i = path.length - 1; i > 1; i--) {
+    if (i === 2 && path[1] === "title-page" && IMPRINT.has(path[2]!)) {
+      out.push([...path.slice(0, 2), "imprint"]);
+    }
+    out.push(path.slice(0, i));
+  }
+  return out;
+}
+
 // The alias an entry's text is set in: its own font-family, else the nearest
 // ancestor entry's, else the body's — so inherited text counts as body.
 function aliasOf(
@@ -561,8 +722,8 @@ function aliasOf(
   bodyAlias: string,
   prop: string,
 ): string {
-  for (let i = path.length; i > 1; i--) {
-    const v = getProps(metadata, { path: path.slice(0, i) })[prop];
+  for (const at of [path, ...ancestorPaths(path)]) {
+    const v = getProps(metadata, { path: at })[prop];
     if (v) return v;
   }
   return bodyAlias;
@@ -614,7 +775,7 @@ export function usedBy(
 }
 
 // The change count on a Book parts row: string props set across the part's
-// entries, plus the chapter/part numbering keys its opener view edits. Page
+// entries, plus the settings its entries keep elsewhere (`setPaths`). Page
 // numbers add their position, gap and zone numerals; running heads count each
 // entry's keys bar its area, plus the gap. Pass `catalog` (catalogFor keyed
 // by key) when counting many parts of one book.
@@ -633,7 +794,9 @@ export function setCount(
   let n = metadata.ornaments?.[ORNAMENT_PARTS[part.id] ?? ""]?.length ?? 0;
   for (const k of part.keys) {
     const entry = catalog.get(k);
-    if (entry) n += Object.keys(getProps(metadata, entry)).length;
+    if (!entry) continue;
+    n += Object.keys(getProps(metadata, entry)).length +
+      setPaths(entry, metadata).length;
   }
   if (part.id === "folios") {
     const p = metadata.numbering?.pages;
@@ -646,12 +809,7 @@ export function setCount(
         0,
       );
   }
-  const numbering = part.id === "chapter"
-    ? metadata.numbering?.chapters
-    : part.id === "part"
-    ? metadata.numbering?.parts
-    : undefined;
-  return n + Object.keys(numbering ?? {}).length;
+  return n;
 }
 
 // `chain[0]` is the clicked node's classes, `chain[n]` its n-th ancestor's.
@@ -810,8 +968,8 @@ export function inheritedValue(
       : undefined;
     return shared ?? body();
   }
-  for (let i = entry.path.length - 1; i > 1; i--) {
-    const at = getProps(metadata, { path: entry.path.slice(0, i) })[prop];
+  for (const path of ancestorPaths(entry.path)) {
+    const at = getProps(metadata, { path })[prop];
     if (at) return at;
   }
   return entry.key === "body" ? undefined : body();
@@ -837,6 +995,7 @@ export type ValueSource =
 // Props the browser passes down to descendants; every other prop (margins,
 // padding, text-indent, width, break-*) applies to its own box only.
 const INHERITED_PROPS = new Set([
+  "font",
   "font-family",
   "font-size",
   "font-style",
@@ -850,6 +1009,7 @@ const INHERITED_PROPS = new Set([
   "color",
   "text-align",
   "text-align-last",
+  "text-transform",
   "hyphens",
   "letter-spacing",
   "word-spacing",
@@ -863,13 +1023,9 @@ function sourceLabel(catalog: StyleEntry[], path: string[]): string {
   const same = (a: string[], b: string[]) => a.join("/") === b.join("/");
   const e = catalog.find((c) => same(c.path, path));
   if (e) {
+    if (e.section !== "elements" || MIXED.has(e.group)) return e.label;
     // A type's own box goes by its group: "Chapter", not "Opener page".
-    if (e.path.length === 2 && e.group === titleCase(e.path[1]!)) {
-      return e.group;
-    }
-    return e.section === "elements" && e.path.length > 2
-      ? `${e.group} ${e.label.toLowerCase()}`
-      : e.label;
+    return e.path.length > 2 ? `${e.group} ${e.label.toLowerCase()}` : e.group;
   }
   const below = catalog.find((c) =>
     c.path.length > path.length && same(c.path.slice(0, path.length), path)
@@ -908,7 +1064,7 @@ export function sourceOf(
   // Margin boxes sit outside the book body; they take only its fonts and
   // color, and a zone's folio everything the shared folio style sets.
   const box = entry.section === "numbering" || entry.section === "running";
-  const ancestors = [];
+  const ancestors: string[][] = [];
   if (entry.key.startsWith("numbering.pages.")) {
     ancestors.push(["numbering", "pages", "css"]);
   }
@@ -916,11 +1072,7 @@ export function sourceOf(
     return { kind: "default" };
   }
   // Nearest ancestor entry first, then the body (as inheritedFont does).
-  if (!box) {
-    for (let i = entry.path.length - 1; i > 1; i--) {
-      ancestors.push(entry.path.slice(0, i));
-    }
-  }
+  if (!box) ancestors.push(...ancestorPaths(entry.path));
   if (
     entry.key !== "body" &&
     (!box || prop.startsWith("font-") || prop === "color")

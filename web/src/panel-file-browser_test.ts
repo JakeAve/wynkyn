@@ -54,6 +54,15 @@ appTest({
       assert((await ed.textContent())!.includes('"font-size": "11pt"'))
     );
 
+    // From another view, a step made here comes back here; then in place.
+    await nav("Body text").click();
+    await page.locator("#redo").click();
+    await page.locator("#config-overlay h2", { hasText: "Style file" })
+      .waitFor();
+    await eventually(async () => assertEquals(await size(), "14pt"));
+    await page.locator("#undo").click();
+    await eventually(async () => assertEquals(await size(), "11pt"));
+
     // Broken: held through another view, whose own edit still saves.
     await replace('"font-size": "11pt"', '"font-size": 12pt');
     // At once, before the pause ends: the nav must not redraw under the click.

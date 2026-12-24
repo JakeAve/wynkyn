@@ -217,6 +217,9 @@ appTest({
     });
     assert(centre !== "c1", `the centre is far from chapter 1: ${centre}`);
     const title = page.locator('#config-overlay .sec[data-focus="title"]');
+    if (!await title.locator(".addrow").count()) {
+      await title.locator(".fold").click();
+    }
     await title.locator(".addrow > .add").click();
     await title.getByRole("option", { name: "Indent", exact: true }).click();
     await title.getByLabel("Increase Title indent left").click();

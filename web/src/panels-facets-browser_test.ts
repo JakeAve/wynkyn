@@ -1,9 +1,10 @@
-// web/src/panels-facets-browser_test.ts — a setting added from a section's
-// Add list moves the page, its × removes it, and one Undo brings it back.
+// web/src/panels-facets-browser_test.ts — the style panel's rows say what the
+// file holds; a setting added from a section's Add list moves the page, its ×
+// removes it, and one Undo brings it back.
 import { assertEquals, assertNotEquals } from "@std/assert";
 import type { Page } from "playwright";
 import { appTest, book, openApp, showPage } from "../../testing/app.ts";
-import { eventually, laidOut, until } from "../../testing/wait.ts";
+import { eventually, laidOut, quietFor, until } from "../../testing/wait.ts";
 
 const TITLE = "#preview > :not(.preview-stage) .chapter .title";
 
@@ -32,7 +33,7 @@ appTest({
     // Pages enough for folios on both sides, each in its own box.
     const b = await book({
       manuscript: (demo) =>
-        `${demo}\n${
+        `${demo.replace("{author}\n", "{year}\n1984\n{author}\n")}\n${
           "\nThe clocks struck again, and again, all day.\n".repeat(200)
         }\n{chapter: two}\n{title}\nChapter Two\n\nThe clocks stopped.\n`,
       metadata: (m) => {
@@ -42,22 +43,141 @@ appTest({
           even: [{ content: "book-title", area: "top-left" }],
         };
         m.colors = { ink: "#111111" };
+        m.elements!.chapter = {
+          title: {
+            "margin-top": "1mm",
+            margin: "24pt 0",
+            "font-weight": "500",
+          },
+          number: { "font-variant": "small-caps" },
+        };
+        m.elements!.paragraph = {
+          "text-indent": "calc(1em + 2pt)",
+          "margin-top": "calc(1pt + 1pt)",
+        };
         m.elements!.body = { ...m.elements!.body, color: "ink" };
       },
     });
     const page = await openApp(b, "&mode=style&view=chapter");
     const sec = page.locator('#config-overlay .sec[data-focus="title"]');
+    const fold = (entry: string) =>
+      page.locator(`#config-overlay .sec[data-focus="${entry}"] .fold`);
+    const open = async (entry: string) => {
+      const row = fold(entry);
+      await row.waitFor();
+      if (await row.getAttribute("aria-expanded") === "false") {
+        await row.click();
+      }
+    };
+    const openRows = () =>
+      page.locator('#config-overlay .fold[aria-expanded="true"] .name')
+        .allTextContents();
+    const saved = () => b.read("metadata.json").then((m) => JSON.parse(m!));
     const indent = () =>
-      b.read("metadata.json").then((m) =>
-        JSON.parse(m!).elements?.chapter?.title?.["margin-left"]
-      );
+      saved().then((m) => m.elements?.chapter?.title?.["margin-left"]);
     const margin = () =>
       page.locator(TITLE).first().evaluate((t) =>
         getComputedStyle(t).marginLeft
       );
+
+    // A shorthand that decides a value is named; an edit goes after it.
+    await open("title");
+    const above = sec.locator(".row", { hasText: "Space above" });
+    const notes = () => above.locator(".from").allTextContents();
+    assertEquals(await notes(), ["Overridden by margin"]);
+    assertEquals(
+      await sec.locator(".row", { hasText: "Space below" }).locator(".from")
+        .textContent(),
+      "Set by margin",
+    );
+    const top = () =>
+      page.locator(TITLE).first().evaluate((t) =>
+        getComputedStyle(t).marginTop
+      );
+    assertEquals(await top(), "32px");
+    await sec.getByLabel("Increase Title space above").click();
+    assertEquals(await notes(), []);
+    await eventually(async () => assertEquals(await top(), "7.55906px"));
+    await eventually(async () =>
+      assertEquals((await saved()).elements.chapter.title, {
+        margin: "24pt 0",
+        "font-weight": "500",
+        "margin-top": "2mm",
+      })
+    );
+    assertEquals(Object.keys((await saved()).elements.chapter.title), [
+      "margin",
+      "font-weight",
+      "margin-top",
+    ]);
+
+    // A weight Bold can't show is a code row until Bold overwrites it.
+    const bold = sec.getByRole("button", { name: "Bold", exact: true });
+    const weight = sec.getByLabel("font-weight", { exact: true });
+    assertEquals(await weight.inputValue(), "500");
+    assertEquals(await bold.getAttribute("aria-pressed"), "false");
+    // Another row's click commits what is still being typed.
+    await weight.press("ControlOrMeta+a");
+    await weight.pressSequentially("600");
+    await fold("number").click();
+    assertEquals(await openRows(), ["Number"]);
+    await eventually(async () =>
+      assertEquals(
+        (await saved()).elements.chapter.title["font-weight"],
+        "600",
+      )
+    );
+    await open("title");
+    await bold.click();
+    assertEquals(await weight.count(), 0);
+    assertEquals(await bold.getAttribute("aria-pressed"), "true");
+
+    // Without a numeral no number prints, so Show is off, and turning it on
+    // picks one.
+    const number = page.locator('#config-overlay .sec[data-focus="number"]');
+    await open("number");
+    const show = number.getByRole("switch", { name: "Number show" });
+    const none = number.getByRole("radio", { name: "None" });
+    await none.click();
+    assertEquals(await show.isChecked(), false);
+    await show.click();
+    assertEquals(await none.getAttribute("aria-checked"), "false");
+    await eventually(async () =>
+      assertEquals((await saved()).numbering.chapters, {
+        show: true,
+        prefix: "",
+        suffix: ".",
+        style: "arabic",
+      })
+    );
+
+    // Normal case undoes a shorthand's small caps; released, it leaves nothing.
+    const normal = number.getByRole("radio", { name: "Normal case" });
+    const caps = () => saved().then((m) => m.elements.chapter.number);
+    await normal.click();
+    await eventually(async () =>
+      assertEquals(await caps(), {
+        "font-variant": "small-caps",
+        "text-transform": "none",
+        "font-variant-caps": "normal",
+      })
+    );
+    await eventually(async () =>
+      assertEquals(
+        await page.locator(TITLE.replace(".title", ".number")).first()
+          .evaluate((n) => getComputedStyle(n).fontVariantCaps),
+        "normal",
+      )
+    );
+    await normal.click();
+    await eventually(async () =>
+      assertEquals(await caps(), { "font-variant": "small-caps" })
+    );
+
     const before = await margin();
     const pages = (n: number) => `On ${n} page${n === 1 ? "" : "s"}`;
 
+    await open("title");
     await sec.locator(".addrow > .add").click();
     await sec.getByRole("option", { name: "Indent", exact: true }).click();
     const row = sec.locator(".row", { hasText: "Indent left" });
@@ -67,6 +187,29 @@ appTest({
       false,
       "an added setting writes nothing",
     );
+
+    // One row is open at a time. Opening another writes nothing, keeps the
+    // focus on it, and forgets no setting still to be filled in.
+    const unopened = await saved();
+    await fold("number").click();
+    assertEquals(await openRows(), ["Number"]);
+    assertEquals(
+      await fold("number").evaluate((b) => b === document.activeElement),
+      true,
+    );
+    await fold("number").click();
+    assertEquals(await openRows(), []);
+    await quietFor(500);
+    assertEquals(await saved(), unopened);
+    await open("number");
+    await number.getByRole("button", { name: "Bold", exact: true }).click();
+    await eventually(async () => assertNotEquals(await saved(), unopened));
+    await fold("number").click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await eventually(async () => assertEquals(await openRows(), ["Number"]));
+    await eventually(async () => assertEquals(await saved(), unopened));
+    await open("title");
+    await row.waitFor();
 
     let n = await laidOut(page);
     await sec.getByLabel("Increase Title indent left").click();
@@ -83,6 +226,34 @@ appTest({
     await row.waitFor();
     n = await laidOut(page, n);
     await eventually(async () => assertNotEquals(await margin(), before));
+
+    const styled = await saved();
+    await sec.getByRole("button", { name: "Reset Title" }).click();
+    assertEquals(await row.count(), 0);
+    await eventually(async () =>
+      assertEquals((await saved()).elements.chapter, {
+        ...styled.elements.chapter,
+        title: {},
+      })
+    );
+    await page.keyboard.press("ControlOrMeta+z");
+    await eventually(async () => assertEquals(await saved(), styled));
+    n = await laidOut(page, n);
+
+    // The part's Reset touches two sections, and is one Undo, which returns to
+    // the part it was made in, at an entry it changed.
+    await page.locator("#config-overlay .foot button").click();
+    await eventually(async () => {
+      const now = await saved();
+      assertEquals(now.elements.chapter, { title: {}, number: {} });
+      assertEquals(now.numbering, { pages: styled.numbering.pages });
+    });
+    n = await laidOut(page, n);
+    await page.locator("#style-nav .ni", { hasText: "Page numbers" }).click();
+    await page.keyboard.press("ControlOrMeta+z");
+    await eventually(async () => assertEquals(await openRows(), ["Number"]));
+    await eventually(async () => assertEquals(await saved(), styled));
+    n = await laidOut(page, n);
 
     await page.locator("#style-nav .ni", { hasText: "Page numbers" }).click();
     const folios = await onScreen(
@@ -107,6 +278,7 @@ appTest({
     await onPages.click();
     await until(async () => await scroll() > first, "the next page number");
     await page.locator("#style-nav .ni", { hasText: "Chapter opener" }).click();
+    await open("title");
     await eventually(async () =>
       assertEquals(
         await sec.locator(".applies:visible").textContent(),
@@ -342,5 +514,52 @@ appTest({
         true,
       )
     );
+
+    await (await showPage(page, 1)).locator(".year").click();
+    await eventually(async () =>
+      assertEquals(
+        await page.locator('#config-overlay .chip[aria-current="true"]')
+          .textContent(),
+        "Title page year",
+      )
+    );
+    assertEquals(await openRows(), ["Year"]);
+    // The page marks the style whose row is open.
+    const marked = (entry: string) =>
+      page.locator(`#preview .${entry}[data-style-selected]`).count();
+    assertEquals([await marked("year"), await marked("imprint")], [1, 0]);
+    await fold("imprint").click();
+    assertEquals([await marked("year"), await marked("imprint")], [0, 1]);
+    await fold("year").click();
+    // Closed by hand, it is no longer the style here, and stays closed through
+    // a trip to Publish.
+    await fold("year").click();
+    assertEquals(
+      await page.locator("#config-overlay .chip[aria-current]").count(),
+      0,
+    );
+    await page.locator('#modes [data-mode="publish"]').click();
+    await page.locator('#modes [data-mode="style"]').click();
+    await fold("year").waitFor();
+    assertEquals(await openRows(), []);
+
+    // Separate by brings back an indent and a space its steppers can't show.
+    await page.locator("#style-nav .ni", { hasText: "Body text" }).click();
+    await open("paragraph");
+    const paragraph = () => saved().then((m) => m.elements.paragraph);
+    for (
+      const [by, kept] of [
+        ["Space", { "text-indent": "0", "margin-top": "calc(1pt + 1pt)" }],
+        ["Indent", { "text-indent": "calc(1em + 2pt)" }],
+        ["Both", {
+          "text-indent": "calc(1em + 2pt)",
+          "margin-top": "calc(1pt + 1pt)",
+        }],
+      ] as const
+    ) {
+      await page.getByRole("radiogroup", { name: "Separate paragraphs by" })
+        .getByRole("radio", { name: by }).click();
+      await eventually(async () => assertEquals(await paragraph(), kept));
+    }
   },
 });

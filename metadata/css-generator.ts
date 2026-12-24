@@ -49,7 +49,6 @@ function safeValue(v: unknown): v is string {
 const safeProp = (k: string, v: unknown): v is string =>
   PROP_RE.test(k) && safeValue(v);
 
-// Exported so the web style catalog matches clicks against the same selectors.
 export function selectorFor(key: string): string {
   if (key === "body") return ".bml";
   if (key === "em") return ".bml em";
@@ -66,16 +65,28 @@ export function selectorFor(key: string): string {
   return `.${key}`;
 }
 
-export const SHARED_TITLE = ".matter-titled .title";
+const SHARED_TITLE = ".matter-titled .title";
 
-// A sub-element under each alternative of `parent`. `sub` is a selector part
-// (".title", "em"). Directly under a part or a chapter it is a child: a part
-// holds its chapters and a chapter its verses, so `.part .title` would style
-// every chapter title in it and `.chapter .number` every verse number.
-export function subSelector(parent: string, sub: string): string {
+// Sub-element `key` under each alternative of `parent`. `em` is the emphasis
+// element ({em}, §3.2.7); every other key a class. Directly under a part or a
+// chapter it is a child: a part holds its chapters and a chapter its verses,
+// so `.part .title` would style every chapter title in it and
+// `.chapter .number` every verse number.
+function subSelector(parent: string, key: string): string {
   const child = parent === ".part" || parent === ".chapter";
+  const sub = key === "em" ? "em" : `.${key}`;
   return parent.split(", ").map((s) => `${s} ${child ? "> " : ""}${sub}`)
     .join(", ");
+}
+
+/** The selector the generator writes for a path under `elements`
+ * (["toc", "toc-part", "number"]), or null if it refuses one of the keys. */
+export function selectorAt(keys: string[]): string | null {
+  const [type, ...subs] = keys;
+  if (!type || !keys.every((k) => KEY_RE.test(k))) return null;
+  return type === "prose-matter" && subs[0] === "title"
+    ? subs.slice(1).reduce(subSelector, SHARED_TITLE)
+    : subs.reduce(subSelector, selectorFor(type));
 }
 
 type Aliases = Pick<Metadata, "fonts" | "colors">;
@@ -170,15 +181,7 @@ function emitStyle(
   }
   if (Object.keys(flat).length) push(out, selector, flat, aliases, paint);
   for (const [sub, subStyle] of nested) {
-    // `em` is the emphasis element ({em}, §3.2.7); every other key a class.
-    const part = sub === "em" ? "em" : `.${sub}`;
-    emitStyle(
-      subSelector(selector, part),
-      subStyle,
-      aliases,
-      out,
-      paint,
-    );
+    emitStyle(subSelector(selector, sub), subStyle, aliases, out, paint);
   }
 }
 

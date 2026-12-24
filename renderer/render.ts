@@ -514,7 +514,7 @@ export function matterIds(doc: BmlDocument): Map<MatterBlock, string> {
 
 // A title page's publisher, place and year form one imprint block, set after
 // the rest of the page (§3.4.2).
-const IMPRINT = new Set(["publisher", "publisher-location", "year"]);
+export const IMPRINT = new Set(["publisher", "publisher-location", "year"]);
 
 function renderMatter(
   m: MatterBlock,

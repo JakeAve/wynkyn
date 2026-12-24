@@ -491,19 +491,33 @@ long.
   in Fell `--fs-h`, with "On N pages" right-aligned (`--fs-xs`, dotted
   underline; hovering outlines every match, a click steps through them). A
   hairline below. `applies` in `panel-controls.ts` makes "On N pages"; a view
-  with just one shows it in the heading, a view of several elements (an opener's
-  number and title) keeps one at each section label's right. A view opened by a
-  click on the pages that lands under more than one style adds a row below the
-  title: "Styles here" (`--fs-xs`, `--muted`), then a chip (§6.10) per style,
-  outermost first, `--s-2` apart; the open one takes the red wash, no ring.
+  with just one shows it in the heading, an outline at its open row's right. A
+  view opened by a click on the pages that lands under more than one style adds
+  a row below the title: "Styles here" (`--fs-xs`, `--muted`), then a chip
+  (§6.10) per style, outermost first, `--s-2` apart; the open one takes the red
+  wash, no ring.
 - **Section** (`section`): `--s-5` vertical padding, a hairline below, a
   small-caps group label. (planned: the view's Reset as a small icon button at
   the label's right when the section has set values; today it sits at the view's
   foot beside "N settings in this book".)
+- **Outline** (`.entry`, `panel-parts.ts`): a book part of several style entries
+  is a line per entry, a hairline below each, one open at most. The line is one
+  button, `--h-lg` at least: a chevron, the name in a 10rem column, then what
+  the entry sets in `--muted` `--fs-sm`, two lines at most ("12 pt, line spacing
+  1.8", "Follows Part rows", "Nothing set"). A nested entry indents 1.25rem a
+  level, its words still in line with the rest. Open, the chevron turns 90°, the
+  name takes `--acc-ink`, the words go and "On N pages" stands at the right,
+  beside the button; its rows follow, then **Reset**, a small ghost button shown
+  while there is something to reset. A title the book takes from Section titles
+  is a line without a chevron or button, with its Change link (`.where`). In a
+  pane too narrow for two columns the words go under the name.
 - **Row** (`row`): label column 8.5rem, control left-aligned in the rest,
   `--h-md` minimum, `--s-4` gap. A 0.375rem `--acc` dot before the label marks a
   value this view set; an inherited value's label carries "from Body text" in
-  `--fs-xs` `--muted` beneath.
+  `--fs-xs` `--muted` beneath. The same line (`.from`) names a shorthand that
+  decides the row's value: "Set by margin" when the row's own is unset (the
+  control then greys and lights nothing), "Overridden by margin" when it is set
+  but written before it. An edit clears the line.
 - **Swatches** (`swatches`): `--h-md` color chips with a hairline edge, each
   named in its tooltip, then a native color picker the same size and its code in
   a text field in `--f-hivis`; any CSS color can be typed. Until a custom color
@@ -532,7 +546,10 @@ long.
   key and clears it when released, so any mix can be on. Page numbers and
   Running heads have the same row; book parts drop Underline (a setting in Add)
   and show a Letter spacing row under it while the case is capitals or small
-  caps.
+  caps. In book parts, Bold and Italic light only for `bold`, `700` and
+  `italic`; `400` and `normal` are off with the set dot. There, Aa and AA under
+  a `font` or `font-variant` shorthand also write `font-variant-caps: normal`,
+  or its small caps would still print; released, both keys go.
 - **Tip line** (`tip`): a red ☞ in Fell before `--fs-sm` `--muted` text, for
   something to do or somewhere to go. A fact about a setting, a caption for the
   control beside it, a warning or a live status is a plain `.hint`.
@@ -540,20 +557,24 @@ long.
   for page numbers (n)" in `--fs-sm` `--muted`; the chevron turns 90° open. Page
   numbers and Running heads only; book parts use code rows and Add.
 - **×** (`removable`): a `--h-sm` icon button in a third `--h-sm` column at the
-  row's end, `--muted`, hover wash; removes every value the row's setting owns.
-- **Code row** (`codeRow`): a property no control claims. Its name sits in the
-  label column in `--f-hivis` `--fs-sm` (cut short with an ellipsis, whole in
-  the tooltip), its value in a full-width text field in `--f-hivis`, then the ×.
-  An edit commits on change. "Any CSS property…" adds one whose name is a text
-  field too; nothing is written until both are filled.
-- **Add a setting** (`addRow`): always the last row of a section, never a `+` in
-  a label. A ghost button spanning the row: a + icon and "Add a setting",
-  `--muted`, hover wash, the red wash while its list is open. The list opens in
-  the flow below as a popover frame (§6.9): a search field (§6.3), then the
-  settings that fit under small-caps group labels, then "Any CSS property…"
-  last, which stays under any search. A `listbox`: focus stays in the search,
-  ↑/↓ move the red-washed pick, Enter takes it, Esc closes; the search filters
-  labels.
+  row's end, `--muted`, hover wash; removes every value the row's setting shows,
+  and leaves its code rows.
+- **Code row** (`codeRow`): a property no control claims, or one whose value its
+  control can't show (`font-weight: 500`, a `calc()` size). It replaces that
+  control's row; Style and Emphasis stay beside it, lighting nothing for it.
+  Once its value is one the control can show, the control is back. Its name sits
+  in the label column in `--f-hivis` `--fs-sm` (cut short with an ellipsis,
+  whole in the tooltip), its value in a full-width text field in `--f-hivis`,
+  then the ×. An edit commits on change. "Any CSS property…" adds one whose name
+  is a text field too; nothing is written until both are filled.
+- **Add a setting** (`addRow`): always the last row of a section or an outline's
+  open entry, never a `+` in a label. A ghost button spanning the row: a + icon
+  and "Add a setting", `--muted`, hover wash, the red wash while its list is
+  open. The list opens in the flow below as a popover frame (§6.9): a search
+  field (§6.3), then the settings that fit under small-caps group labels, then
+  "Any CSS property…" last, which stays under any search. A `listbox`: focus
+  stays in the search, ↑/↓ move the red-washed pick, Enter takes it, Esc closes;
+  the search filters labels.
 
 - **Style file** (`.file-view`): its nav row stands alone under a hairline,
   stuck to the foot of the style nav, with no group label; "Not saved" takes the

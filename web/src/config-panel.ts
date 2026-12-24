@@ -10,7 +10,6 @@ import { buildColorsTab } from "./panel-colors.ts";
 import { createFileView, type FileView } from "./panel-file.ts";
 import { buildFontsTab } from "./panel-fonts.ts";
 import { buildPageTab, buildPublishTab } from "./panel-page.ts";
-import { counted } from "./panel-controls.ts";
 import { buildPartsTab } from "./panel-parts.ts";
 import { buildThemesTab, markTried } from "./panel-themes.ts";
 import {
@@ -19,21 +18,26 @@ import {
   catalogFor,
   entryName,
   type EpubResult,
+  focusOf,
   type PanelContext,
   type PanelImages,
   type PreviewLink,
   type Route,
   routeFor,
+  type RowState,
   setCount,
   type StyleStep,
   syncIsNames,
 } from "./style-catalog.ts";
+import { changedEntry } from "./style-reset.ts";
 
 export type PanelMode = "style" | "publish";
 
 export interface ConfigPanel {
   setMode(mode: PanelMode): void; // swap the nav and body between style and publish
-  refresh(metadata: Metadata): void; // rebuild the form from fresh metadata
+  // Rebuild the form from fresh metadata. `undone`: the view an undo or redo's
+  // step was made in, to open at the entry it changed.
+  refresh(metadata: Metadata, undone?: string): void;
   selectStyle(key: string, path?: StyleStep[]): void; // style mode, where a catalog entry is styled (§7.4); `path`, every style under the click
   pagesChanged(): void; // the preview repaginated
   isNamesChanged(): void; // the manuscript was reparsed; Custom styles follow it
@@ -154,15 +158,16 @@ function routeById(id: string, meta: Metadata): Route | null {
 export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
   let meta = structuredClone(opts.metadata);
 
-  // Hands the edited section to saveSections.
-  function queueSave(key: keyof Metadata, alone = false): void {
+  // Hands the edited sections to saveSections.
+  function queueSave(
+    keys: keyof Metadata | Array<keyof Metadata>,
+    alone = false,
+  ): void {
     const sections: Record<string, unknown> = {};
-    // ?? null: defensive fallback for a section the user emptied out to
-    // delete server-side. In the current UI every section builder eagerly
-    // creates its object via `??=`, so meta[k] is always defined (possibly
-    // {}) by the time this fires — this branch is not reachable today, but
-    // is kept in case a future section is built lazily.
-    sections[key] = (meta as Record<string, unknown>)[key] ?? null;
+    // null deletes a section that a reset emptied out.
+    for (const key of [keys].flat()) {
+      sections[key] = (meta as Record<string, unknown>)[key] ?? null;
+    }
     // Fonts rows can sit blank in the DOM while the user is still typing an
     // alias (see the Fonts tab's "+ font alias" button). A sibling
     // field's save must not flush that blank entry to disk — an empty
@@ -195,7 +200,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     renderNav(true); // the "N set" counts follow the edit
   }
   let onPages: (() => void) | null = null; // the open view's redraw, if any
-  let renders = 0;
+  const rows: RowState = { part: "", open: null, added: new Map() };
 
   // Both survive refresh(); the style route also survives a trip to publish.
   const home: Route = { tab: "parts", part: "folios" };
@@ -205,7 +210,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
   opts.onRoute?.(current); // the healed row, so the URL drops an unknown one
 
   // The view heading: the nav group over the row's name, and "On N pages"
-  // when the view has just one (render() lifts it out of the view).
+  // when the view has no outline (render() lifts it out of the view).
   const crumb = document.createElement("span");
   crumb.className = "crumb";
   const title = document.createElement("h2");
@@ -247,8 +252,11 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     if (route.tab === "themes" && next.tab !== "themes") opts.tryTheme(null);
     route = next;
     trail = nextTrail;
-    if (next.tab !== "publish") styleRoute = next;
     current = navId(next);
+    if (next.tab !== "publish") {
+      styleRoute = { ...next, focus: undefined }; // the open row may differ by then
+      if (current !== rows.part) rows.part = "";
+    }
     opts.onRoute?.(current);
     render();
   }
@@ -308,6 +316,15 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     drawHere();
   }
 
+  // Moves the open style among those under the click, and its mark on the page.
+  function select(key: string): void {
+    if (!trail) return;
+    trail = { ...trail, key };
+    for (const s of trail.steps) {
+      s.el.toggleAttribute("data-style-selected", s.key === key);
+    }
+  }
+
   // The styles under the click on the pages that opened the view; one alone
   // is no choice, so the row shows only for two or more.
   function drawHere(): void {
@@ -329,9 +346,8 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
         b.onmouseenter = () => step.el.setAttribute("data-style-hl", "");
         b.onmouseleave = () => step.el.removeAttribute("data-style-hl");
         b.onclick = () => {
-          for (const s of steps) s.el.removeAttribute("data-style-selected");
-          step.el.setAttribute("data-style-selected", "");
-          go(routeFor(step.key, meta), { steps, key: step.key });
+          select(step.key);
+          go(routeFor(step.key, meta), trail);
         };
         return b;
       }),
@@ -342,6 +358,11 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     onPages = null;
     const ctx: PanelContext = {
       meta,
+      rows,
+      rowToggled: () => {
+        select(rows.open ?? "");
+        drawHere();
+      },
       queueSave,
       go,
       preview: opts.preview,
@@ -379,7 +400,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       case "publish":
         return buildPublishTab(ctx);
       case "parts":
-        return buildPartsTab(ctx, route.part);
+        return buildPartsTab(ctx, route.part, route.focus);
     }
   }
 
@@ -397,19 +418,11 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
     }
     body.classList.toggle("fill", route.tab === "file");
     body.replaceChildren(...build());
-    const on = [...body.querySelectorAll<HTMLElement>(".applies")];
-    where.replaceChildren();
-    const at = ++renders;
-    void Promise.all(on.map((b) => counted.get(b))).then((ns) => {
-      if (at !== renders) return;
-      const used = on.filter((_, i) => ns[i]! > 0);
-      for (const b of on) {
-        if (used.includes(b)) b.hidden = false;
-        else b.remove();
-      }
-      where.replaceChildren(...(used.length === 1 ? used : []));
-    });
+    where.replaceChildren(
+      ...body.querySelectorAll(".sech > .applies"),
+    );
     const focus = route.focus;
+    if (keepScroll || !focus) body.scrollTop = keepScroll ? top : 0;
     if (focus) {
       route = { ...route, focus: undefined }; // flash once, not on every refresh
       const t = body.querySelector(`[data-focus="${CSS.escape(focus)}"]`);
@@ -420,7 +433,7 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
           requestAnimationFrame(() => t.classList.remove("flash"))
         );
       }
-    } else body.scrollTop = keepScroll ? top : 0;
+    }
   }
 
   render();
@@ -433,13 +446,30 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
       }
       go(mode === "publish" ? { tab: "publish" } : styleRoute);
     },
-    refresh(metadata: Metadata) {
+    refresh(metadata: Metadata, undone?: string) {
+      const before = meta;
       meta = structuredClone(metadata);
-      if (route.tab !== "file") return render(true);
-      // Redrawing would take the cursor and scroll out of the text.
       syncIsNames(meta, opts.isNames());
-      renderNav();
-      file?.show();
+      const to = undone === undefined ? null : routeById(undone, meta);
+      if (route.tab === "file" && (!to || undone === current)) {
+        // Redrawing would take the cursor and scroll out of the text.
+        renderNav();
+        file?.show();
+        return;
+      }
+      if (!to) return render(true);
+      const part = bookParts(meta).find((p) =>
+        p.id === to.part && p.group !== "furniture"
+      );
+      const key = part && changedEntry(before, meta, part);
+      const next = key ? { ...to, focus: focusOf(key) } : to;
+      if (undone !== current) return go(next);
+      if (key) {
+        route = next;
+        select(key);
+        if (!trail?.steps.some((s) => s.key === key)) trail = null;
+      }
+      render(true);
     },
     settle: () => file?.settle() ?? false,
     dropHeld: () => file?.drop(),

@@ -82,10 +82,14 @@ and book parts to metadata keys; `preview.ts` is only the DOM adapter.
 `config-panel.ts` is the panel shell: nav, routing, and `queueSave`, which
 hands each edited section to Sync's debounce. The views are built from
 `panel-controls.ts` primitives (pure form maths in `config-data.ts`):
-`panel-page.ts` (Page and Publish views), `panel-file.ts` (Style file; `style-json.ts` decides what may save), `panel-fonts.ts` (with
-`font-picker.ts`, `fonts-list.ts`), `panel-parts.ts` (Book parts list and
-detail views), `panel-furniture.ts` (page numbers and running heads),
-`panel-themes.ts` (the Theme view's cards).
+`panel-page.ts` (Page and Publish views), `panel-file.ts` (Style file;
+`style-json.ts` decides what may save), `panel-fonts.ts` (with
+`font-picker.ts`, `fonts-list.ts`), `panel-parts.ts` (Book parts: an
+outline of style entries, one open, its closed rows' words from
+`style-summary.ts` and Reset from `style-reset.ts`, both pure), `panel-furniture.ts` (page numbers and running heads),
+`panel-themes.ts` (the Theme view's cards). An undo or outside change rebuilds
+the view, so what must outlive that (the open row, settings added but not
+filled in) is in `PanelContext.rows`, which `createConfigPanel` holds.
 
 The Publish view is grouped Binding / PDF / E-book:
 

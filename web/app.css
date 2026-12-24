@@ -2472,6 +2472,85 @@ body.typing #editor .pane-head {
   background: var(--hover);
   transition: none;
 }
+/* The outline (panel-parts.ts, §6.5): a line per style entry, one of them open
+   over its settings. --depth: how many entries this one sits inside. */
+#config-overlay .entry {
+  padding: 0;
+}
+#config-overlay .entry:has(> .rows) {
+  padding-bottom: var(--s-5);
+}
+#config-overlay .enth {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-4);
+}
+#config-overlay .enth h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font: inherit;
+}
+#config-overlay .fold {
+  display: grid;
+  grid-template-columns: var(--icon) calc(10rem - var(--depth, 0) * 1.25rem)
+    minmax(0,1fr);
+  align-items: baseline;
+  column-gap: var(--s-2);
+  flex: 1;
+  width: 100%;
+  min-height: var(--h-lg);
+  padding: var(--s-4) 0 var(--s-4) calc(var(--depth, 0) * 1.25rem);
+  text-align: start;
+  white-space: normal;
+}
+#config-overlay .fold svg.i {
+  align-self: start;
+  height: calc(1em * var(--lh));
+  color: var(--muted);
+  transition: transform var(--t) cubic-bezier(.16,1,.3,1);
+}
+#config-overlay .fold .name {
+  grid-column: 2;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+#config-overlay .fold .words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+#config-overlay .fold[aria-expanded="true"] svg.i {
+  transform: rotate(90deg);
+}
+#config-overlay .fold[aria-expanded="true"] .name {
+  grid-column: 2 / -1;
+  color: var(--acc-ink);
+}
+#config-overlay .fold[aria-expanded="true"] .words {
+  display: none;
+}
+#config-overlay .ghost.reset {
+  justify-self: start;
+  gap: var(--s-4);
+  padding: var(--s-2) var(--s-4) var(--s-2) var(--s-1);
+  font-size: var(--fs-sm);
+}
+#config-overlay .ghost.reset:not(.set) {
+  display: none;
+}
+/* Too narrow for two columns: the words go under the name. */
+@container (max-width: 20rem) {
+  #config-overlay .fold {
+    grid-template-columns: var(--icon) minmax(0,1fr);
+  }
+  #config-overlay .fold .words {
+    grid-column: 2;
+  }
+}
 /* Theme cards (panel-themes.ts): also used outside the panel, so every rule
    is plain-class too; the #config-overlay twin outranks its ghost buttons. */
 /* The previewed theme's row (spec §7.5): sticky at the top of the Theme

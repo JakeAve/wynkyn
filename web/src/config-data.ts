@@ -215,6 +215,24 @@ export function caseProps(c: Case | undefined): {
   };
 }
 
+// The one look Emphasis picks for {em}, read and written as a whole.
+export type Emph = "italic" | "bold" | "smallcaps";
+
+export function emphOf(props: Record<string, string | undefined>): Emph {
+  if (props["font-variant-caps"] === "all-small-caps") return "smallcaps";
+  return ["bold", "700"].includes(props["font-weight"] ?? "")
+    ? "bold"
+    : "italic";
+}
+
+export function emphProps(e: Emph): Record<string, string | undefined> {
+  return {
+    "font-style": e === "italic" ? "italic" : "normal",
+    "font-weight": e === "bold" ? "bold" : undefined,
+    "font-variant-caps": e === "smallcaps" ? "all-small-caps" : undefined,
+  };
+}
+
 export function runningSummary(running: Running | undefined): {
   left: string;
   right: string;

@@ -1,15 +1,21 @@
 import { assertEquals } from "@std/assert";
+import { domRules, selectorAt } from "../../metadata/css-generator.ts";
 import type { Metadata } from "../../metadata/types.ts";
 import {
   bookParts,
   catalogFor,
+  entryAt,
   entryName,
+  firstOpen,
+  focusOf,
   folioClash,
+  followed,
   getProps,
   inheritedFont,
   inheritedValue,
   matchKey,
   matchPath,
+  parentOf,
   routeFor,
   setCount,
   sourceOf,
@@ -94,14 +100,117 @@ const book = {
   is: { telegram: { "font-family": "monospace" } },
 };
 
+const own = { "margin-top": "1em" };
+// Styles the fixed entries miss, in the shapes real books hold them.
+const wild: Metadata = {
+  elements: {
+    toc: {
+      ...own,
+      "toc-part": { ...own, leader: own, subtitle: own },
+    },
+    copyright: { illustration: own },
+    "half-title": { epigraph: { ...own, text: own }, illustration: own },
+    "title-page": {
+      ...own,
+      title: { "font-size": "20pt", ...own },
+      subtitle: { em: own },
+      epigraph: { text: own },
+      illustration: own,
+      publisher: own,
+      "publisher-location": own,
+      year: own,
+      imprint: { publisher: own, "publisher-location": own, year: own },
+      "is-tp-of": own,
+    },
+    colophon: { quote: { ...own, text: own, attribution: own } },
+    "prose-matter": { ...own, title: { em: own }, subtitle: own },
+    bibliography: { title: own },
+    appendix: { ...own, title: own },
+    preface: { ...own, title: own, subtitle: own },
+    "matter-witnesses": { ...own, title: own },
+    part: { subtitle: own },
+    chapter: { em: own },
+    "break-qa": own,
+    "break-part-end": own,
+    "zone-front": own,
+    is: own,
+    running: own,
+    Refused: { title: own },
+    quote: { "Refused too": { em: own } },
+  },
+  is: { telegram: own },
+};
+
+Deno.test("every selector the generator writes is some entry's", () => {
+  const catalog = catalogFor(wild);
+  for (const e of catalog) {
+    if (e.section !== "elements") continue;
+    assertEquals(e.selector, selectorAt(e.path.slice(1)), e.key);
+  }
+  const selectors = new Set(catalog.map((e) => e.selector));
+  for (const { selector } of domRules(wild)) {
+    assertEquals(selectors.has(selector), true, selector);
+  }
+  assertEquals(new Set(catalog.map((e) => e.key)).size, catalog.length);
+  assertEquals(catalog.some((e) => /refused/i.test(e.key)), false);
+});
+
+Deno.test("a part counts every value it holds, and flashes one section", () => {
+  const strings = (node: object): number =>
+    Object.values(node).reduce(
+      (n, v) => n + (typeof v === "string" ? 1 : strings(v)),
+      0,
+    );
+  const parts = bookParts(wild);
+  assertEquals(
+    setCount(wild, parts.find((p) => p.id === "title-page")!),
+    strings(wild.elements!["title-page"]!),
+  );
+  for (const p of parts) {
+    if (p.group === "furniture") continue;
+    assertEquals(new Set(p.keys.map(focusOf)).size, p.keys.length, p.id);
+  }
+});
+
+Deno.test("a file's own entries sit with their section and carry its name", () => {
+  const catalog = catalogFor(wild);
+  const at = (key: string) => {
+    const e = byKey(catalog, key);
+    return [routeFor(key, wild).part, e.label, entryName(e, catalog)];
+  };
+  assertEquals(at("title-page.epigraph.text"), [
+    "title-page",
+    "Epigraph text",
+    "Title page epigraph text",
+  ]);
+  assertEquals(at("toc")[2], "Contents");
+  assertEquals(at("toc.toc-part.leader")[1], "Part leader");
+  assertEquals(at("preface"), ["titles", "Everything", "Preface"]);
+  assertEquals(at("matter-witnesses.title")[2], "Witnesses title");
+  assertEquals(at("break-qa")[0], "dropcaps");
+  assertEquals(at("zone-front")[0], "body");
+  assertEquals(at("elements.running")[0], "body");
+  assertEquals(at("pullquote.attribution"), [
+    "blocks",
+    "Pull quote attribution",
+    "Pull quote attribution",
+  ]);
+  // The facets of the same thing elsewhere.
+  assertEquals(byKey(catalog, "toc.toc-part.leader").own, ["leader", "font"]);
+  assertEquals(byKey(catalog, "copyright.illustration").own, [
+    "width",
+    "space",
+  ]);
+});
+
 Deno.test("every catalog entry belongs to exactly one part", () => {
   const parts = bookParts(book);
-  const owners = new Map<string, number>();
-  for (const p of parts) {
-    for (const k of p.keys) owners.set(k, (owners.get(k) ?? 0) + 1);
-  }
-  for (const e of catalogFor(book)) {
-    assertEquals(owners.get(e.key) ?? 0, 1, e.key);
+  for (const meta of [book, wild]) {
+    const owned = bookParts(meta).flatMap((p) => p.keys);
+    assertEquals(
+      owned.toSorted(),
+      catalogFor(meta).map((e) => e.key).toSorted(),
+    );
   }
   assertEquals(parts.map((p) => p.name), [
     "Page numbers",
@@ -137,6 +246,7 @@ Deno.test("every catalog entry belongs to exactly one part", () => {
     "chapter.book-title",
     "chapter.number",
     "chapter.title",
+    "chapter.subtitle",
   ]);
   assertEquals(parts.at(-1)!.group, "custom");
   assertEquals(parts.slice(0, 2).map((p) => [p.id, p.group]), [
@@ -240,6 +350,30 @@ Deno.test("setCount counts set props plus opener numbering keys", () => {
   assertEquals(setCount(placed, bookParts(placed)[1]!), 1);
 });
 
+Deno.test("setCount counts settings kept outside an entry's own properties", () => {
+  const meta: Metadata = {
+    elements: { dedication: { width: "80%" } },
+    language: "es",
+    "one-page": { dedication: false },
+    openers: { "book-title": true },
+    notes: { placement: "footnote" },
+    numbering: {
+      chapters: { style: "arabic", "per-part": true },
+      parts: { show: false },
+      verses: { show: { dropcap: true } },
+    },
+  };
+  const counts = bookParts(meta).map((p) => [p.id, setCount(meta, p)]);
+  assertEquals(Object.fromEntries(counts.filter(([, n]) => n)), {
+    dedication: 2,
+    body: 1,
+    part: 1,
+    chapter: 3,
+    dropcaps: 1,
+    footnotes: 1,
+  });
+});
+
 Deno.test("nested matter sub-elements use the matter type", () => {
   assertEquals(
     matchKey([["title"], ["matter", "matter-title-page"], ["bml"]], catalog),
@@ -307,6 +441,15 @@ Deno.test("a classed <p> goes to its own entry, not Paragraph", () => {
       `title-page.${sub}`,
     );
   }
+  // Inside the imprint, the line and not the block around it.
+  assertEquals(
+    matchKey([["year", "div"], ["imprint", "div"], tp], catalog),
+    "title-page.year",
+  );
+  assertEquals(
+    matchKey([["subtitle", "div"], ["part", "section"]], catalog),
+    "part.subtitle",
+  );
   // The "By" line has no class of its own: a paragraph.
   assertEquals(matchKey([["p"], tp, ["bml", "article"]], catalog), "paragraph");
 });
@@ -592,6 +735,32 @@ Deno.test("sourceOf: set here, inherited from an ancestor or the body, or defaul
   });
 });
 
+Deno.test("a title page's publisher, place and year inherit from the imprint", () => {
+  const meta = {
+    elements: {
+      body: { "font-size": "11pt" },
+      "title-page": {
+        "font-size": "10pt",
+        imprint: { "font-size": "9pt" },
+        year: { em: { color: "red" } },
+      },
+    },
+  };
+  const cat = catalogFor(meta);
+  const size = (key: string) => {
+    const e = byKey(cat, `title-page.${key}`);
+    const from = sourceOf(meta, e, "font-size", cat);
+    return [
+      inheritedValue(meta, e, "font-size"),
+      from.kind === "inherited" && from.label,
+    ];
+  };
+  for (const k of ["publisher", "publisher-location", "year", "year.em"]) {
+    assertEquals(size(k), ["9pt", "Title page imprint"], k);
+  }
+  assertEquals(size("author"), ["10pt", "Title page"]);
+});
+
 Deno.test("entryName: the source label, margin boxes by what they hold", () => {
   const meta = {
     running: { odd: [{ content: "book-title", area: "top-center" }] },
@@ -671,4 +840,188 @@ Deno.test("an appendix title is the section title unless the book sets its own",
     ),
     "appendix.title",
   );
+});
+
+function partOf(meta: Metadata, id: string) {
+  return {
+    part: bookParts(meta).find((p) => p.id === id)!,
+    catalog: new Map(catalogFor(meta).map((e) => [e.key, e])),
+  };
+}
+
+Deno.test("a book part lists nested entries right after their parent", () => {
+  const color = { color: "red" };
+  const meta: Metadata = {
+    elements: {
+      toc: {
+        ...color,
+        title: color,
+        "toc-part": { subtitle: { ...color, em: color }, leader: color },
+        "toc-back": { page: color },
+      },
+      "title-page": {
+        ...color,
+        epigraph: { text: color },
+        year: { em: color },
+        imprint: { year: color },
+      },
+      chapter: { ...color, number: { em: color }, title: { em: color } },
+      quote: { em: color },
+    },
+  };
+  const rows = (id: string) => {
+    const { part, catalog } = partOf(meta, id);
+    return part.keys.map((k) => {
+      const parent = parentOf(catalog.get(k)!, part, catalog);
+      return parent ? `${k} < ${parent.key}` : k;
+    });
+  };
+  assertEquals(rows("contents"), [
+    "toc.title",
+    "toc.entry",
+    "toc.toc-front",
+    "toc.toc-part",
+    "toc.toc-part.number < toc.toc-part",
+    "toc.toc-part.label < toc.toc-part",
+    "toc.toc-part.page < toc.toc-part",
+    "toc.toc-part.subtitle < toc.toc-part",
+    "toc.toc-part.subtitle.em < toc.toc-part.subtitle",
+    "toc.toc-part.leader < toc.toc-part",
+    "toc.toc-chapter",
+    "toc.toc-chapter.number < toc.toc-chapter",
+    "toc.toc-chapter.label < toc.toc-chapter",
+    "toc.toc-chapter.page < toc.toc-chapter",
+    "toc.toc-heading",
+    "toc.toc-back",
+    "toc.toc-back.page < toc.toc-back",
+    "toc.number",
+    "toc.label",
+    "toc.subtitle",
+    "toc.leader",
+    "toc.page",
+    "toc",
+  ]);
+  assertEquals(rows("title-page"), [
+    "title-page",
+    "title-page.title",
+    "title-page.subtitle",
+    "title-page.author",
+    "title-page.editor",
+    "title-page.translator",
+    "title-page.edition",
+    "title-page.series",
+    "title-page.series-number",
+    "title-page.epigraph",
+    "title-page.epigraph.text < title-page.epigraph",
+    "title-page.illustration",
+    "title-page.imprint",
+    "title-page.publisher < title-page.imprint",
+    "title-page.publisher-location < title-page.imprint",
+    "title-page.year < title-page.imprint",
+    "title-page.year.em < title-page.year",
+    "title-page.imprint.year < title-page.imprint",
+  ]);
+  assertEquals(rows("chapter"), [
+    "chapter",
+    "chapter.book-title",
+    "chapter.number",
+    "chapter.number.em < chapter.number",
+    "chapter.title",
+    "chapter.title.em < chapter.title",
+    "chapter.subtitle",
+  ]);
+  assertEquals(rows("blocks"), [
+    "quote",
+    "quote.attribution < quote",
+    "quote.em < quote",
+    "pullquote",
+    "pullquote.attribution < pullquote",
+    "poem",
+    "poem.attribution < poem",
+    "sidebar",
+    "verses",
+    "verses.verse < verses",
+    "verses.number < verses",
+    "columns",
+  ]);
+});
+
+Deno.test("followed: the entry an unset one takes its look from", () => {
+  const color = { color: "red" };
+  const margin = { "margin-top": "1em" };
+  const follows = (
+    id: string,
+    key: string,
+    elements: Metadata["elements"],
+  ) => {
+    const { part, catalog } = partOf({ elements }, id);
+    return followed({ elements }, catalog.get(key)!, part, catalog)?.key;
+  };
+  const toc = (key: string, set: Record<string, Record<string, string>>) =>
+    follows("contents", `toc.${key}`, { toc: set });
+
+  const all = { number: margin, "toc-part": color, entry: color };
+  assertEquals(toc("toc-part.number", all), "toc.number");
+  assertEquals(
+    toc("toc-part.number", { "toc-part": color, entry: color }),
+    "toc.toc-part",
+  );
+  assertEquals(
+    toc("toc-part.number", { "toc-part": margin, entry: color }),
+    "toc.entry",
+  );
+  assertEquals(toc("toc-part", { entry: margin }), "toc.entry");
+  assertEquals(toc("leader", { entry: color }), "toc.entry");
+  assertEquals(toc("leader", { entry: margin }), undefined);
+  assertEquals(toc("entry", { entry: color }), undefined);
+  assertEquals(
+    toc("title", { title: { "text-indent": "0" }, entry: color }),
+    undefined,
+  );
+
+  assertEquals(
+    follows("title-page", "title-page.subtitle", {
+      "title-page": { ...color, title: color },
+    }),
+    undefined,
+  );
+  assertEquals(
+    follows("title-page", "title-page.year", {
+      "title-page": { imprint: color },
+    }),
+    "title-page.imprint",
+  );
+  assertEquals(
+    follows("blocks", "quote.attribution", {
+      quote: { "text-transform": "uppercase" },
+    }),
+    "quote",
+  );
+});
+
+Deno.test("firstOpen: the first entry with something set, in a property or elsewhere", () => {
+  const open = (meta: Metadata) => {
+    const { part, catalog } = partOf(meta, "chapter");
+    return firstOpen(meta, part, catalog);
+  };
+  assertEquals(open({}), "chapter");
+  assertEquals(
+    open({ elements: { chapter: { title: { color: "red" } } } }),
+    "chapter.title",
+  );
+  assertEquals(
+    open({
+      numbering: { chapters: { style: "arabic" } },
+      elements: { chapter: { title: { color: "red" } } },
+    }),
+    "chapter.number",
+  );
+});
+
+Deno.test("entryAt finds the entry a route's focus names", () => {
+  for (const id of ["contents", "blocks"]) {
+    const { part } = partOf(wild, id);
+    for (const k of part.keys) assertEquals(entryAt(part, focusOf(k)), k);
+  }
+  assertEquals(entryAt(partOf(wild, "chapter").part, "ornaments"), undefined);
 });
