@@ -55,7 +55,6 @@ export interface ConfigPanelOptions {
   isNames(): string[]; // `{is}` classes the manuscript uses
   sections(): TreeNode[];
   exportEpub(): Promise<EpubResult>;
-  fileName: string; // the edition's JSON, in the book's folder
   images: PanelImages;
   toStyle(view: string): void; // leave Publish for a Style view, Back returns
   view?: string | null; // the nav row to open on (navId); unknown = default
@@ -227,7 +226,6 @@ export function createConfigPanel(opts: ConfigPanelOptions): ConfigPanel {
 
   const fileView = () =>
     file ??= createFileView({
-      name: opts.fileName,
       metadata: () => meta,
       save(sections) {
         for (const [k, v] of Object.entries(sections)) {

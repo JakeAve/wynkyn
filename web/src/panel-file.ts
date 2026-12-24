@@ -2,8 +2,11 @@
 // JSON in CodeMirror. Text that can be saved is, after a pause; text that can't
 // is held here with the reason, through trips to other views.
 import { basicSetup } from "codemirror";
+import { json } from "@codemirror/lang-json";
+import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { EditorState, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
+import { tags } from "@lezer/highlight";
 import type { Metadata } from "../../metadata/types.ts";
 import { chromeTheme, reloadSpec } from "./editor.ts";
 import { h } from "./panel-controls.ts";
@@ -21,7 +24,6 @@ export interface FileView {
 }
 
 export interface FileViewOptions {
-  name: string; // the file, in the book's folder
   metadata(): Metadata;
   save(sections: Partial<Metadata>): void;
   heldChanged(): void;
@@ -30,6 +32,16 @@ export interface FileViewOptions {
 // A size half typed is valid JSON too ("1in" on the way to "11in"), and each
 // apply lays the book out again.
 const PAUSE_MS = 500;
+
+const highlight = syntaxHighlighting(HighlightStyle.define([
+  { tag: tags.propertyName, color: "var(--syn-k)" },
+  { tag: tags.string, color: "var(--syn-t)" },
+  { tag: [tags.number, tags.bool, tags.null], color: "var(--syn-v)" },
+  {
+    tag: [tags.separator, tags.squareBracket, tags.brace],
+    color: "var(--syn-p)",
+  },
+]));
 
 const print = (m: Metadata) => JSON.stringify(m, null, 2);
 const same = (a: Metadata, b: Metadata) =>
@@ -54,13 +66,6 @@ export function createFileView(opts: FileViewOptions): FileView {
   const el = h(
     "div",
     { class: "file-view" },
-    h(
-      "p",
-      { class: "hint" },
-      "Every setting in this edition, in ",
-      h("span", { class: "hivis" }, opts.name),
-      ". Changes save as you type.",
-    ),
     why,
     moved,
     holder,
@@ -73,6 +78,8 @@ export function createFileView(opts: FileViewOptions): FileView {
       extensions: [
         basicSetup,
         chromeTheme,
+        json(),
+        highlight,
         searchPanel(false),
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": "Style file" }),

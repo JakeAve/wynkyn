@@ -16,6 +16,7 @@
   "imports": {
     "@codemirror/commands": "npm:@codemirror/commands@^6.10.4",
     "@codemirror/autocomplete": "npm:@codemirror/autocomplete@^6.20.3",
+    "@codemirror/lang-json": "npm:@codemirror/lang-json@^6.0.2",
     "@codemirror/language": "npm:@codemirror/language@^6.11.0",
     "@codemirror/lint": "npm:@codemirror/lint@^6.8.0",
     "@codemirror/search": "npm:@codemirror/search@^6.7.1",

@@ -204,17 +204,21 @@ and upgraded like any other `page` key. Kept deliberately quiet:
 
 ### 2.6 Source view syntax
 
-| Part                         | Token                     | Color                   |
-| ---------------------------- | ------------------------- | ----------------------- |
-| sentinel name                | `--syn-k`                 | `--acc-ink`, 500        |
-| braces, colons, pipes, slugs | `--syn-p`                 | `--muted`               |
-| `%%` comments                | `--syn-c`                 | `--muted`               |
-| prose                        | `--syn-t`                 | `--fg`                  |
-| selection                    | `--sel`                   | `--acc-wash`            |
-| active line                  | `--active`                | `--fg` at 2.5%          |
-| find matches / current       | `--match` / `--match-cur` | `--warn` at 30% / 60%   |
-| structural sentinel band     | `--struct`                | a faint band, unchanged |
-| text the open edition skips  | `--off`                   | opacity .38             |
+The Style file's JSON takes the same colors: setting names as sentinel names,
+braces, colons and commas as braces, text values as text.
+
+| Part                              | Token                     | Color                   |
+| --------------------------------- | ------------------------- | ----------------------- |
+| sentinel name                     | `--syn-k`                 | `--acc-ink`, 500        |
+| braces, colons, pipes, slugs      | `--syn-p`                 | `--muted`               |
+| `%%` comments                     | `--syn-c`                 | `--muted`               |
+| numbers, true, false (Style file) | `--syn-v`                 | `--ok`                  |
+| prose                             | `--syn-t`                 | `--fg`                  |
+| selection                         | `--sel`                   | `--acc-wash`            |
+| active line                       | `--active`                | `--fg` at 2.5%          |
+| find matches / current            | `--match` / `--match-cur` | `--warn` at 30% / 60%   |
+| structural sentinel band          | `--struct`                | a faint band, unchanged |
+| text the open edition skips       | `--off`                   | opacity .38             |
 
 Every tag is drawn alike, whatever its kind: `{title}`, `{epigraph}`, `{em}`,
 `{only: …}` all at the text's size with the name in `--syn-k`; no kind of tag
@@ -553,10 +557,10 @@ long.
 
 - **Style file** (`.file-view`): its nav row stands alone under a hairline,
   stuck to the foot of the style nav, with no group label; "Not saved" takes the
-  count's place while text is held. The view is a hint naming the file, a
-  `--warn` line when text is held, then the code editor (`.file-ed`) filling the
-  column edge to edge: `--f-hivis` `--fs-sm`, line numbers, wrapped, the find
-  bar without "in chapter", one color of text.
+  count's place while text is held. The view is a `--warn` line when text is
+  held, then the code editor (`.file-ed`) filling the column edge to edge:
+  `--f-hivis` `--fs-sm`, line numbers, wrapped, the find bar without "in
+  chapter", colored as §2.6.
 
 **Page ornaments** (`.orn-*`): a section at the foot of a page's view, only its
 heading and a **Add** `tog` until something is set, because few books use it.

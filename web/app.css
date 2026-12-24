@@ -3375,7 +3375,6 @@ body.typing #editor .pane-head {
 .file-ed {
   flex: 1;
   min-height: 0;
-  margin-top: var(--s-3);
 }
 .file-ed .cm-scroller {
   font: var(--fs-sm)/1.6 var(--f-hivis);
