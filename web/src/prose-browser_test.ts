@@ -256,7 +256,11 @@ appTest({
     // A turn on the caption's line goes beside the image, since the
     // folded illustration line covers the caption's start. A layout puts
     // the turn on the illustration's own line, so the test sets one with
-    // the app's own page-turn effect, caught from its dispatches.
+    // the app's own page-turn effect, caught from its dispatches. Every
+    // dispatch of turns replaces them all, and an edit brings two (the
+    // buffer's build, then the saved file's), so the test sets its own only
+    // once the edit's layout has settled.
+    const before = await laidOut(page);
     await page.evaluate(() => {
       type Effect = { type: unknown; value: unknown };
       // deno-lint-ignore no-explicit-any
@@ -279,9 +283,7 @@ appTest({
     await page.locator("#editor .cm-line", { hasText: "Opening words" })
       .click();
     await page.keyboard.type("x"); // a new layout, and its turns
-    await page.waitForFunction(() => "turns" in globalThis, null, {
-      timeout: 30_000,
-    });
+    await laidOut(page, before);
     await page.evaluate(() =>
       // deno-lint-ignore no-explicit-any
       (globalThis as any).setTurn(4, "7")
