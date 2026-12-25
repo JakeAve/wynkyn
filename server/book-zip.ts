@@ -49,7 +49,7 @@ export async function bookFiles(
 
 const README = `This is a book made with Wynkyn.
 
-To open it in Wynkyn: go to https://wynkyn.jakeave.deno.net/app/, choose
+To open it in Wynkyn: go to https://jakeave.github.io/wynkyn/app/, choose
 Import a file, and pick the zip this came in.
 
 To read it without Wynkyn: manuscript.md is plain text and opens in any text
