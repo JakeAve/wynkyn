@@ -26,6 +26,7 @@ import {
   renameOnlyToken,
   safeName,
 } from "./editions.ts";
+import { unzipBooks, zipBook } from "./book-zip.ts";
 import type { BookStore } from "./store.ts";
 import {
   freeSlug,
@@ -351,6 +352,66 @@ export class BookService {
       }
     }
     return true;
+  }
+
+  /** The book as one zip (spec §7.9). */
+  async zipBook(
+    book: string,
+    history: boolean,
+  ): Promise<Uint8Array<ArrayBuffer>> {
+    checkNames(book, null);
+    await this.requireBook(book);
+    return await zipBook(this.store, book, { history });
+  }
+
+  /** The books in such a zip, added as they are; a taken name gets -2, -3, ….
+   * Returns their slugs. A file the app could not open refuses the whole zip. */
+  async importZip(bytes: Uint8Array, name: string): Promise<string[]> {
+    let books: ReturnType<typeof unzipBooks>;
+    try {
+      books = unzipBooks(bytes, name);
+    } catch {
+      throw bad("That zip is damaged and can't be opened.");
+    }
+    if (!books.length) {
+      throw bad("No book found: a book is a folder with a manuscript.md.");
+    }
+    for (const { files } of books) {
+      for (const [rel, data] of Object.entries(files)) {
+        if (rel !== "metadata.json" && !rel.startsWith("editions/")) continue;
+        try {
+          parseMetadataText(new TextDecoder().decode(data), rel);
+        } catch (e) {
+          throw bad((e as Error).message);
+        }
+      }
+    }
+    return await this.serialize("/import-zip", async () => {
+      const taken = new Set(
+        (await this.store.list()).map((b) => b.toLowerCase()),
+      );
+      const added: string[] = [];
+      for (const { slug, files } of books) {
+        const book = freeSlug(slug, taken);
+        taken.add(book);
+        // The manuscript last: a book is listed by it, so a failed import
+        // leaves no half a book.
+        const { "manuscript.md": text, ...rest } = files;
+        for (
+          const [rel, data] of [
+            ...Object.entries(rest),
+            ["manuscript.md", text!] as const,
+          ]
+        ) {
+          const path = `${book}/${rel}`;
+          if (!await this.store.create(path, data)) {
+            await this.store.write(path, data);
+          }
+        }
+        added.push(book);
+      }
+      return added;
+    });
   }
 
   // The client debounces and sends one save at a time, so a save lands before

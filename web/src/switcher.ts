@@ -1,6 +1,6 @@
 // web/src/switcher.ts — the crumb (Book / Edition · size) and the switcher it
 // opens: books with search, the selected book's editions with Rename, Delete
-// and New edition, and in browser storage the book and library as zips.
+// and New edition, the book as a zip, and in browser storage the library as one.
 // Installed once a book and edition are open; app.ts hands in what it owns.
 import type { EditorView } from "@codemirror/view";
 import { parse } from "../../parser/parser.ts";
@@ -18,7 +18,7 @@ import {
   slugify,
 } from "./editions.ts";
 import { titleCase } from "../../server/editions.ts";
-import { zipBook, zipLibrary } from "./book-zip.ts";
+import { zipLibrary } from "../../server/book-zip.ts";
 import { changeLibrary, type whereBooks } from "./library.ts";
 import { $, brief } from "./dom.ts";
 
@@ -388,8 +388,8 @@ export function installSwitcher(d: SwitcherDeps): Switcher {
     dialog.close();
     createManuscript(true);
   };
-  // Downloads are the way out of browser storage, so only it shows them.
-  for (const id of ["eds-head", "library-download", "library-note"]) {
+  // The way out of browser storage, so only it shows them.
+  for (const id of ["library-download", "library-note"]) {
     $(id).hidden = d.where.kind !== "browser";
   }
   $("library-note").textContent = BROWSER_NOTE;
@@ -406,13 +406,24 @@ export function installSwitcher(d: SwitcherDeps): Switcher {
       $("book-err").textContent = brief(err);
     }
   };
-  $("book-download").onclick = () =>
-    save(
-      `${selBook}.zip`,
-      zipBook(backend.store!, selBook, {
-        history: ($("zip-history") as HTMLInputElement).checked,
-      }),
+  // The open book's edits land first, so the zip has what is on screen.
+  const zipSelected = async (book: string) => {
+    if (book === d.book) {
+      const held = d.holding();
+      await d.sync().flush();
+      if (held || d.sync().hasUnsaved()) {
+        throw new Error(
+          "Some changes aren't saved, so nothing was downloaded.",
+        );
+      }
+    }
+    return await backend.zipBook(
+      book,
+      ($("zip-history") as HTMLInputElement).checked,
     );
+  };
+  $("book-download").onclick = () =>
+    save(`${selBook}.zip`, zipSelected(selBook));
   $("library-download").onclick = () =>
     save("wynkyn-books.zip", zipLibrary(backend.store!, d.books()));
 

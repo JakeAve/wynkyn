@@ -430,14 +430,14 @@
         </div>
       </div>
       <div class="sw-eds">
-        <div id="eds-head" hidden>
+        <div id="eds-head">
           <span id="eds-book"></span>
           <label class="eds-history"
             title="Every kept version (the book's .history folder) goes in the zip too">With
             history <input id="zip-history" type="checkbox" role="switch"
               class="sw"></label>
           <button id="book-download" class="btn sm"
-            title="This book's folder as a zip">
+            title="The whole book as a small zip, to keep or send. Import a file opens it.">
             <svg>
               <use href="#download" />
             </svg>
@@ -549,7 +549,7 @@
         <button id="create-import"
           class="choice"><svg class="ico"><use href="#file" /></svg><span>Import a
             file
-            <small>Word, EPUB, plain text, Markdown or HTML. From Google Docs:
+            <small>A Wynkyn book (.zip), Word, EPUB, plain text, Markdown or HTML. From Google Docs:
               File › Download › Microsoft Word.</small></span></button>
         <button id="create-folder" class="choice"
           hidden><svg class="ico"><use href="#folder-open" /></svg><span>Import
@@ -566,7 +566,7 @@
             <small>A title page and nothing else.</small></span></button>
       </div>
       <input id="create-file" type="file" hidden
-        accept=".txt,.md,.markdown,.html,.htm,.xhtml,.epub,.docx,text/plain,text/markdown,text/html,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+        accept=".zip,application/zip,.txt,.md,.markdown,.html,.htm,.xhtml,.epub,.docx,text/plain,text/markdown,text/html,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
       <input id="create-dir" type="file" webkitdirectory multiple hidden>
       <div class="ask-foot">
         <span id="create-err" class="sw-err"></span>

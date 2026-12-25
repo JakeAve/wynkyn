@@ -87,6 +87,7 @@ chromeTest({
           "typed in the browser",
         ),
       );
+      const zipped = (await download.path())!;
       const [all] = await Promise.all([
         page.waitForEvent("download"),
         page.locator("#library-download").click(),
@@ -95,7 +96,15 @@ chromeTest({
         "Books/demo-book/manuscript.md" in
           unzipSync(await Deno.readFile((await all.path())!)),
       );
-      await page.keyboard.press("Escape");
+
+      // The zip comes back in through Import a file, with nothing asked and
+      // the book of its name left alone.
+      await page.locator("#book-new").click();
+      await page.locator("#create-file").setInputFiles(zipped);
+      await page.waitForURL(/book=demo-book-2/);
+      await page.locator('#status[data-kind="saved"]').waitFor();
+      await page.goto(`${url}?book=demo-book`);
+      await page.locator('#status[data-kind="saved"]').waitFor();
 
       // The e-book is built in the page: a blob link, no server.
       await page.locator('#modes [data-mode="publish"]').click();
@@ -560,7 +569,7 @@ chromeTest({
       await page.locator("#book-switcher").click();
       await page.locator(".book-row").first().waitFor();
       for (
-        const id of ["#book-download", "#library-download", "#library-note"]
+        const id of ["#library-download", "#library-note"]
       ) {
         assertEquals(await page.locator(id).isVisible(), false);
       }

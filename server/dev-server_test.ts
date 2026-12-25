@@ -1004,3 +1004,28 @@ Deno.test("images: GET lists, POST adds the body under a free name; bad type 415
     await Deno.remove(root, { recursive: true });
   }
 });
+
+Deno.test("zip: a book's download posts back as a new book; anything else is a 400", async () => {
+  const root = await makeBooksRoot();
+  const server = await startServer({ booksRoot: root, port: 0 });
+  const base = `http://localhost:${server.port}/api`;
+  const send = (body: BodyInit) =>
+    fetch(`${base}/import-zip?name=b.zip`, { method: "POST", body });
+  try {
+    const zip = await fetch(`${base}/books/demo-book/zip`);
+    assertEquals(zip.status, 200);
+    const added = await send(await zip.arrayBuffer());
+    assertEquals(added.status, 201);
+    assertEquals(await added.json(), { books: ["demo-book-2"] });
+    assertEquals(
+      await Deno.readTextFile(`${root}/demo-book-2/manuscript.md`),
+      await Deno.readTextFile(`${root}/demo-book/manuscript.md`),
+    );
+    const bad = await send("not a zip");
+    assertEquals(bad.status, 400);
+    await bad.body?.cancel();
+  } finally {
+    await server.stop();
+    await Deno.remove(root, { recursive: true });
+  }
+});

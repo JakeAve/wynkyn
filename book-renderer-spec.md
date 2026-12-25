@@ -3088,19 +3088,32 @@ there is no book behind it. Footer: _Change library…_ at the left (no server
 only), _New book_ at the right, which opens _Create a new manuscript_ over it;
 Cancel there returns to it.
 
-**Downloads, in browser storage only.** Browser storage can be cleared, so there
-the switcher offers the way out: over the editions, the selected book's name
-with _Download book_ (`<slug>.zip`, the book's folder), and under _New book_,
-_Download library_ (`wynkyn-books.zip`, every book under `Books/`, so the
-unzipped folder is one _Open a folder I already have_ takes), then "Your library
-is currently in browser storage and could be cleared by your browser at any
-time.", which is also the crumb's library tooltip. A folder library is already
-on disk and shows none of these.
+**Download book.** Over the switcher's editions, the selected book's name with
+_Download book_: `<slug>.zip`, small enough to keep or send. It holds the book's
+folder (manuscript, `metadata.json`, dictionary, editions, images; history with
+its switch, §7.10) and a `README.txt` saying how to open it with and without
+Wynkyn. The open book's edits are saved first; if they can't be, nothing
+downloads. It is a download, not a share sheet: Chrome's refuses zips.
 
-**Create a new manuscript.** Three rows: _Import a file_ (Word, EPUB, plain
-text, Markdown, HTML), _Import from the web_ (a Project Gutenberg book, a shared
-Google Doc, a web page), _Start blank_. The book switcher's _New manuscript…_
-opens the same dialog once a library has books.
+**Download library, in browser storage only.** Browser storage can be cleared,
+so there the switcher offers the way out: under _New book_, _Download library_
+(`wynkyn-books.zip`, every book under `Books/`, so the unzipped folder is one
+_Open a folder I already have_ takes), then "Your library is currently in
+browser storage and could be cleared by your browser at any time.", which is
+also the crumb's library tooltip. A folder library is already on disk and shows
+none of these.
+
+**Import a Wynkyn book.** _Import a file_ also takes a zip with a book in it (a
+folder with a `manuscript.md`): one from Download book or Download library, or a
+zipped book folder. It has its title and styles already, so nothing is asked: it
+is added as it is and opened (the first of several). A name the library has gets
+`-2`, `-3`, …, never an overwrite. Only a book's own files are taken. A zip with
+no book in it, or with a style file that isn't valid, is refused whole.
+
+**Create a new manuscript.** Three rows: _Import a file_ (a Wynkyn book, Word,
+EPUB, plain text, Markdown, HTML), _Import from the web_ (a Project Gutenberg
+book, a shared Google Doc, a web page), _Start blank_. The book switcher's _New
+manuscript…_ opens the same dialog once a library has books.
 
 **Import from the web.** One address field and _Fetch_. The page fetches the
 address itself when the site lets a web page read it (Standard Ebooks,
@@ -3111,17 +3124,18 @@ paste imports at once. The clipboard's HTML is used when it has paragraphs or
 headings, else its plain text. EPUB is file-only. The title dialog shows the
 address and the manuscript's summary comment names it.
 
-**Choose a book title.** One dialog for all three. Imports show their source
-(file name and size, or the address) above the title field and prefill the title
-from the file's metadata, falling back to the file name; blank starts empty. The
-folder slug is shown live under the field and the book can be renamed later. The
-button reads _Import_ or _Create book_. Under the folder line a **Theme** row of
-small cards, one per theme (§4.13) in its own fonts, in name order, House
-picked; the line under them names the picked theme and describes it. The new
-book's `metadata.json` is the template with that theme applied, the same as
-`bml new <slug> --theme <t>` and `bml import <file> --theme <t>` (an unknown
-theme is an error, never House; a re-import keeps the existing `metadata.json`).
-Blank then opens the editor on a half-title page carrying the title.
+**Choose a book title.** One dialog for all three, a Wynkyn book apart. Imports
+show their source (file name and size, or the address) above the title field and
+prefill the title from the file's metadata, falling back to the file name; blank
+starts empty. The folder slug is shown live under the field and the book can be
+renamed later. The button reads _Import_ or _Create book_. Under the folder line
+a **Theme** row of small cards, one per theme (§4.13) in its own fonts, in name
+order, House picked; the line under them names the picked theme and describes
+it. The new book's `metadata.json` is the template with that theme applied, the
+same as `bml new <slug> --theme <t>` and `bml import <file> --theme <t>` (an
+unknown theme is an error, never House; a re-import keeps the existing
+`metadata.json`). Blank then opens the editor on a half-title page carrying the
+title.
 
 **No wizard.** An import always makes its best guess and opens the editor; the
 editor and preview are the review step. Structural decisions the detector could
@@ -3248,8 +3262,7 @@ instead, unless it already has a name: then a new version with the same files
 takes this one. A named version is kept indefinitely.
 
 **Download book.** The switcher's Download book zips the book without
-`.history/`; its With history switch (browser storage only; the dev server has
-no zip download) includes it.
+`.history/`; its With history switch includes it.
 
 ---
 

@@ -39,7 +39,7 @@ calls it), `bml-language.ts`,
 `editor-insert.ts` + `snippets.ts` (inserting sentinels), `editor-images.ts`
 (dropped/pasted images), `search-panel.ts`, `spelling.ts`, `diagnostics.ts`.
 Outline: `tree-data.ts` (pure) → `tree-view.ts`. Storage in the page:
-`fs-store.ts`, `book-zip.ts`, `preview-cache.ts` (IndexedDB: each segment's
+`fs-store.ts`, `preview-cache.ts` (IndexedDB: each segment's
 laid-out pages by content key, plus a manifest per book + edition that
 `preview.ts` restores from: the book model plans the pages, and the windowed
 view (`preview-view.ts`) fills only the slots near the reader from the store), `web-source.ts` (a web page as an

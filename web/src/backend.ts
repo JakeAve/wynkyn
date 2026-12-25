@@ -22,7 +22,7 @@ import type { EpubResult } from "./style-catalog.ts";
 
 export interface Backend extends HistoryBackend {
   readonly kind: "http" | "local";
-  /** The folder the service runs over; only in-page (the app zips from it). */
+  /** The folder the service runs over; only in-page. */
   readonly store?: BookStore;
   /** The books, and the folders skipped for their names (BookService.list). */
   listBooks(): Promise<{ books: string[]; skipped: string[] }>;
@@ -36,6 +36,9 @@ export interface Backend extends HistoryBackend {
     r: { manuscript: string; images: Record<string, Uint8Array> },
     theme?: string,
   ): Promise<void>;
+  /** The book as one zip, and the books in one (BookService.importZip). */
+  zipBook(book: string, history: boolean): Promise<Uint8Array<ArrayBuffer>>;
+  importZip(bytes: Uint8Array, name: string): Promise<string[]>;
   editions(book: string): Promise<EditionInfo[]>;
   manuscript(book: string): Promise<{ text: string; version: string }>;
   saveManuscript(
@@ -176,6 +179,20 @@ export function httpBackend(): Backend {
           Object.entries(r.images).map(([k, v]) => [k, base64(v)]),
         ),
       }),
+    async zipBook(book, history) {
+      const res = await fetch(
+        `/api/books/${encodeURIComponent(book)}/zip${
+          history ? "?history" : ""
+        }`,
+      );
+      if (!res.ok) throw new ServiceError(res.status, await res.text());
+      return new Uint8Array(await res.arrayBuffer());
+    },
+    importZip: (bytes, name) =>
+      call<{ books: string[] }>(
+        `/api/import-zip?name=${encodeURIComponent(name)}`,
+        { method: "POST", body: new Uint8Array(bytes) },
+      ).then((r) => r.books),
     editions: (book) =>
       call<{ editions: EditionInfo[] }>(editionsUrl(book)).then((r) =>
         r.editions
@@ -368,6 +385,8 @@ export async function localBackend(
         throw new Error("book already exists");
       }
     },
+    zipBook: (book, history) => service.zipBook(book, history),
+    importZip: (bytes, name) => service.importZip(bytes, name),
     editions: (book) => service.editions(book),
     manuscript: (book) => service.manuscript(book),
     saveManuscript: (book, save) => service.saveManuscript(book, save),

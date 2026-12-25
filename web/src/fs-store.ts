@@ -4,7 +4,7 @@
 // handle API either way, so one store serves both.
 import type { BookStore } from "../../server/store.ts";
 import { slugify } from "./editions.ts";
-import { bookFiles } from "./book-zip.ts";
+import { bookFiles, isBookFile } from "../../server/book-zip.ts";
 
 declare global {
   interface FileSystemHandle {
@@ -207,8 +207,8 @@ export const browserFolder = (): Promise<FileSystemDirectoryHandle> =>
   navigator.storage.getDirectory();
 
 // Files picked with <input type="file" webkitdirectory>: every book is a
-// directory with a manuscript.md; its metadata, editions, images and
-// history come along, anything else is left behind. A book is named by its folder,
+// directory with a manuscript.md; its own files (isBookFile)
+// come along, anything else is left behind. A book is named by its folder,
 // slugified; a slug the library already has (or this import already took) is
 // skipped whole, never merged or overwritten. Returns the slugs written and
 // the folder names skipped.
@@ -241,10 +241,7 @@ export async function importBooks(
     const book = slugs.get(root);
     if (book === undefined) continue; // skipped
     const rel = root === "" ? p : p.slice(root.length + 1);
-    if (
-      !/^(manuscript\.md|metadata\.json|editions\/[^/]+\.json|images\/[^/]+|\.history\/(objects|versions)\/[^/]+)$/
-        .test(rel)
-    ) continue;
+    if (!isBookFile(rel)) continue;
     const path = `${book}/${rel}`;
     const data = new Uint8Array(await f.arrayBuffer());
     if (!await store.create(path, data)) await store.write(path, data);
