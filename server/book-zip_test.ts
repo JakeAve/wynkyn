@@ -51,30 +51,37 @@ Deno.test("zipBook: .history/ only when asked", async () => {
 
 Deno.test("importZip: a downloaded book comes back whole, beside one of its name", async () => {
   const src = diskStore(root);
-  const have = new Map([["demo-book/manuscript.md", strToU8("ours")]]);
+  const have = new Map([
+    ["demo-book/manuscript.md", strToU8("ours")],
+    ["demo-book-2/metadata.json", strToU8("no manuscript yet")],
+  ]);
   const service = new BookService({ store: memoryStore(have) });
   try {
     const zip = await zipBook(src, "demo-book");
     assertEquals(await service.importZip(zip, "demo-book.zip"), [
-      "demo-book-2",
+      "demo-book-3",
     ]);
     assertEquals(have.get("demo-book/manuscript.md"), strToU8("ours"));
-    const added = [...have.keys()].filter((k) => k.startsWith("demo-book-2/"));
+    assertEquals(
+      have.get("demo-book-2/metadata.json"),
+      strToU8("no manuscript yet"),
+    );
+    const added = [...have.keys()].filter((k) => k.startsWith("demo-book-3/"));
     assertEquals(
       added.sort(),
-      files.filter((f) => f !== "README.txt").map((f) => `demo-book-2/${f}`),
+      files.filter((f) => f !== "README.txt").map((f) => `demo-book-3/${f}`),
     );
     for (const path of added) {
       assertEquals(
         have.get(path),
         new Uint8Array(
-          (await src.read(path.replace("demo-book-2/", "demo-book/")))!,
+          (await src.read(path.replace("demo-book-3/", "demo-book/")))!,
         ),
       );
     }
     assertEquals(
       await service.importZip(await zipLibrary(src, ["demo-book"]), "x.zip"),
-      ["demo-book-3"],
+      ["demo-book-4"],
       "a library's zip, its books under Books/",
     );
   } finally {

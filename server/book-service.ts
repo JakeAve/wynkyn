@@ -392,7 +392,19 @@ export class BookService {
       );
       const added: string[] = [];
       for (const { slug, files } of books) {
-        const book = freeSlug(slug, taken);
+        // A folder with no manuscript isn't listed but may hold the author's
+        // files: a name is free only when nothing would be written over.
+        const clashes = async (book: string) => {
+          for (const rel of Object.keys(files)) {
+            if (await this.store.exists(`${book}/${rel}`)) return true;
+          }
+          return false;
+        };
+        let book = freeSlug(slug, taken);
+        while (await clashes(book)) {
+          taken.add(book);
+          book = freeSlug(slug, taken);
+        }
         taken.add(book);
         // The manuscript last: a book is listed by it, so a failed import
         // leaves no half a book.
@@ -403,9 +415,8 @@ export class BookService {
             ["manuscript.md", text!] as const,
           ]
         ) {
-          const path = `${book}/${rel}`;
-          if (!await this.store.create(path, data)) {
-            await this.store.write(path, data);
+          if (!await this.store.create(`${book}/${rel}`, data)) {
+            throw new ServiceError(409, "book already exists");
           }
         }
         added.push(book);

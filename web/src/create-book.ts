@@ -1,6 +1,6 @@
 // web/src/create-book.ts — Create a new manuscript (spec §7.9): the create
-// dialog (import a file, a Wynkyn bundle or a web page, copy books in from a folder, or start
-// blank), the title dialog with its theme cards, and the web dialog; plus the
+// dialog (import a file, a Wynkyn bundle or a web page, copy books in from a
+// folder, or start blank), the title dialog with its theme cards, and the web dialog; plus the
 // footer's import notes, the `%% check:` lines an import leaves.
 import type { Backend } from "./backend.ts";
 import { editionHref, slugify } from "./editions.ts";
@@ -152,7 +152,12 @@ export function installCreateBook(
       // same way, to be refused for having no book in it.
       if (isBookZip(bytes) || /\.(zip|wynkyn)$/i.test(src.name)) {
         const [first] = await d.backend().importZip(bytes, src.name);
-        await d.leave(editionHref(first!, null));
+        err.textContent = "";
+        // Staying (an unsaved edit) keeps this page, so it lists the book.
+        if (!await d.leave(editionHref(first!, null))) {
+          dlg.close();
+          d.setBooks((await d.backend().listBooks()).books);
+        }
         return;
       }
       const r = importSource(src.name, bytes, { from: src.from });
