@@ -120,7 +120,7 @@ Deno.test("unzipBooks: only a book's own files, none that leave its folder", () 
       "export/book.pdf": x,
       ".DS_Store": x,
     }),
-    "My Book.zip",
+    "My Book.wynkyn.zip",
   );
   assertEquals(books.map((b) => [b.slug, Object.keys(b.files).sort()]), [
     ["my-book", ["images/a.png", "manuscript.md"]],

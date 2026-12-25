@@ -79,7 +79,7 @@ chromeTest({
         page.waitForEvent("download"),
         page.locator("#book-download").click(),
       ]);
-      assertEquals(download.suggestedFilename(), "demo-book.zip");
+      assertEquals(download.suggestedFilename(), "demo-book.wynkyn.zip");
       const zip = unzipSync(await Deno.readFile((await download.path())!));
       assert("demo-book/manuscript.md" in zip);
       assert(

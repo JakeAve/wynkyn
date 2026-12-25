@@ -418,11 +418,11 @@
         <div class="sw-foot">
           <button id="book-new" class="btn">New book</button>
           <button id="library-download" class="btn" hidden
-            title="Every book, as one zip of a books folder">
+            title="Every book, in one .wynkyn.zip file">
             <svg>
               <use href="#download" />
             </svg>
-            Download library
+            Export library
           </button>
           <span id="book-err" class="sw-err"></span>
           <p id="book-skipped" class="sw-note" hidden></p>
@@ -437,11 +437,11 @@
             history <input id="zip-history" type="checkbox" role="switch"
               class="sw"></label>
           <button id="book-download" class="btn sm"
-            title="The whole book as a small zip, to keep or send. Import a file opens it.">
+            title="The whole book in one small file: text, styles, editions and images. Wynkyn can import it.">
             <svg>
               <use href="#download" />
             </svg>
-            Download book
+            Export bundle
           </button>
         </div>
         <div id="edition-list"></div>
@@ -549,7 +549,7 @@
         <button id="create-import"
           class="choice"><svg class="ico"><use href="#file" /></svg><span>Import a
             file
-            <small>A Wynkyn book (.zip), Word, EPUB, plain text, Markdown or HTML. From Google Docs:
+            <small>Wynkyn bundle (.wynkyn.zip), Word, EPUB, plain text, Markdown or HTML. From Google Docs:
               File › Download › Microsoft Word.</small></span></button>
         <button id="create-folder" class="choice"
           hidden><svg class="ico"><use href="#folder-open" /></svg><span>Import
@@ -566,7 +566,7 @@
             <small>A title page and nothing else.</small></span></button>
       </div>
       <input id="create-file" type="file" hidden
-        accept=".zip,application/zip,.txt,.md,.markdown,.html,.htm,.xhtml,.epub,.docx,text/plain,text/markdown,text/html,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+        accept=".zip,.wynkyn,application/zip,.txt,.md,.markdown,.html,.htm,.xhtml,.epub,.docx,text/plain,text/markdown,text/html,application/epub+zip,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
       <input id="create-dir" type="file" webkitdirectory multiple hidden>
       <div class="ask-foot">
         <span id="create-err" class="sw-err"></span>

@@ -1,5 +1,5 @@
 // web/src/create-book.ts — Create a new manuscript (spec §7.9): the create
-// dialog (import a file, a Wynkyn book or a web page, copy books in from a folder, or start
+// dialog (import a file, a Wynkyn bundle or a web page, copy books in from a folder, or start
 // blank), the title dialog with its theme cards, and the web dialog; plus the
 // footer's import notes, the `%% check:` lines an import leaves.
 import type { Backend } from "./backend.ts";
@@ -147,9 +147,10 @@ export function installCreateBook(
     const err = $("create-err");
     try {
       const bytes = await src.bytes;
-      // A Wynkyn book has its title and styles already: nothing to ask. Any
-      // other .zip goes the same way, to be refused for having no book in it.
-      if (isBookZip(bytes) || /\.zip$/i.test(src.name)) {
+      // A bundle has its title and styles already: nothing to ask. It is known
+      // by its contents, whatever its name; a zip that is not one goes the
+      // same way, to be refused for having no book in it.
+      if (isBookZip(bytes) || /\.(zip|wynkyn)$/i.test(src.name)) {
         const [first] = await d.backend().importZip(bytes, src.name);
         await d.leave(editionHref(first!, null));
         return;

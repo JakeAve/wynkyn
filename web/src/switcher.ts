@@ -1,6 +1,6 @@
 // web/src/switcher.ts — the crumb (Book / Edition · size) and the switcher it
 // opens: books with search, the selected book's editions with Rename, Delete
-// and New edition, the book as a zip, and in browser storage the library as one.
+// and New edition, the book as a bundle, and in browser storage the library as one.
 // Installed once a book and edition are open; app.ts hands in what it owns.
 import type { EditorView } from "@codemirror/view";
 import { parse } from "../../parser/parser.ts";
@@ -413,7 +413,7 @@ export function installSwitcher(d: SwitcherDeps): Switcher {
       await d.sync().flush();
       if (held || d.sync().hasUnsaved()) {
         throw new Error(
-          "Some changes aren't saved, so nothing was downloaded.",
+          "Some changes aren't saved, so nothing was exported.",
         );
       }
     }
@@ -423,9 +423,9 @@ export function installSwitcher(d: SwitcherDeps): Switcher {
     );
   };
   $("book-download").onclick = () =>
-    save(`${selBook}.zip`, zipSelected(selBook));
+    save(`${selBook}.wynkyn.zip`, zipSelected(selBook));
   $("library-download").onclick = () =>
-    save("wynkyn-books.zip", zipLibrary(backend.store!, d.books()));
+    save("library.wynkyn.zip", zipLibrary(backend.store!, d.books()));
 
   $("edition-new").onclick = () => {
     from.replaceChildren(

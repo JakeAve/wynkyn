@@ -1,4 +1,4 @@
-// server/book-zip.ts — a book's folder as one zip, to keep or send (spec
+// server/book-zip.ts — a bundle: a book's folder as one zip, to keep or send (spec
 // §7.9), and back: unzipping gives `<book>/` with its files, which "Import a
 // folder", "Import a file" and `deno task bml` all take as-is.
 import { strToU8, unzipSync, zipSync } from "fflate";
@@ -47,7 +47,8 @@ export async function bookFiles(
   return [...rels.filter(isBookFile), MANUSCRIPT];
 }
 
-const README = `This is a book made with Wynkyn.
+const README =
+  `This is a Wynkyn bundle: a book and everything needed to edit and print it.
 
 To open it in Wynkyn: go to https://jakeave.github.io/wynkyn/app/, choose
 Import a file, and pick the zip this came in.
@@ -120,7 +121,8 @@ export function unzipBooks(
       filter: (f) =>
         f.name.startsWith(root) && isBookFile(f.name.slice(root.length)),
     });
-    const folder = root.split("/").at(-2) ?? name.replace(/\.zip$/i, "");
+    const folder = root.split("/").at(-2) ??
+      name.replace(/(\.wynkyn)?(\.zip)?$/i, "");
     return {
       slug: slugify(folder) || "book",
       files: Object.fromEntries(

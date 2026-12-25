@@ -3046,7 +3046,7 @@ everywhere.
   your books will live. You can change it later." Three rows: _Create a new
   folder_ (recommended; Wynkyn creates a folder on your device), _Open a folder
   I already have_, _Keep books in this browser_ (nothing to set up, but browsers
-  can clear site storage, so download what you want to keep).
+  can clear site storage, so export what you want to keep).
 - **Welcome back**, when the remembered folder's permission has lapsed: Chrome
   asks again before Wynkyn can open it, and only on a click. One large row,
   _Open `<name>` again_, noted with the last book open (`last-book`) when known.
@@ -3088,29 +3088,32 @@ there is no book behind it. Footer: _Change library…_ at the left (no server
 only), _New book_ at the right, which opens _Create a new manuscript_ over it;
 Cancel there returns to it.
 
-**Download book.** Over the switcher's editions, the selected book's name with
-_Download book_: `<slug>.zip`, small enough to keep or send. It holds the book's
-folder (manuscript, `metadata.json`, dictionary, editions, images; history with
-its switch, §7.10) and a `README.txt` saying how to open it with and without
-Wynkyn. The open book's edits are saved first; if they can't be, nothing
-downloads. It is a download, not a share sheet: Chrome's refuses zips.
+**Export bundle.** Over the switcher's editions, the selected book's name with
+_Export bundle_: `<slug>.wynkyn.zip`, small enough to keep or send. It holds the
+book's folder (manuscript, `metadata.json`, dictionary, editions, images;
+history with its switch, §7.10) and a `README.txt` saying how to open it with
+and without Wynkyn. The open book's edits are saved first; if they can't be,
+nothing is exported. It is a download, not a share sheet: Chrome's refuses zips.
 
-**Download library, in browser storage only.** Browser storage can be cleared,
-so there the switcher offers the way out: under _New book_, _Download library_
-(`wynkyn-books.zip`, every book under `Books/`, so the unzipped folder is one
+**Export library, in browser storage only.** Browser storage can be cleared, so
+there the switcher offers the way out: under _New book_, _Export library_
+(`library.wynkyn.zip`, every book under `Books/`, so the unzipped folder is one
 _Open a folder I already have_ takes), then "Your library is currently in
 browser storage and could be cleared by your browser at any time.", which is
 also the crumb's library tooltip. A folder library is already on disk and shows
 none of these.
 
-**Import a Wynkyn book.** _Import a file_ also takes a zip with a book in it (a
-folder with a `manuscript.md`): one from Download book or Download library, or a
-zipped book folder. It has its title and styles already, so nothing is asked: it
-is added as it is and opened (the first of several). A name the library has gets
-`-2`, `-3`, …, never an overwrite. Only a book's own files are taken. A zip with
-no book in it, or with a style file that isn't valid, is refused whole.
+**Import a bundle.** _Import a file_ also takes a bundle. It is known by its
+contents, not its name (`.wynkyn.zip`, `.zip` and `.wynkyn` all do): a zip
+holding a folder with a `manuscript.md`, so a book folder zipped by hand works
+too. There is no marker file; `metadata.json`'s `spec` says which version of the
+format it follows, and a newer one warns as any book's does. It has its title
+and styles already, so nothing is asked: it is added as it is and opened (the
+first of several). A name the library has gets `-2`, `-3`, …, never an
+overwrite. Only a book's own files are taken. A zip with no book in it, or with
+a style file that isn't valid, is refused whole.
 
-**Create a new manuscript.** Three rows: _Import a file_ (a Wynkyn book, Word,
+**Create a new manuscript.** Three rows: _Import a file_ (a Wynkyn bundle, Word,
 EPUB, plain text, Markdown, HTML), _Import from the web_ (a Project Gutenberg
 book, a shared Google Doc, a web page), _Start blank_. The book switcher's _New
 manuscript…_ opens the same dialog once a library has books.
@@ -3124,18 +3127,18 @@ paste imports at once. The clipboard's HTML is used when it has paragraphs or
 headings, else its plain text. EPUB is file-only. The title dialog shows the
 address and the manuscript's summary comment names it.
 
-**Choose a book title.** One dialog for all three, a Wynkyn book apart. Imports
-show their source (file name and size, or the address) above the title field and
-prefill the title from the file's metadata, falling back to the file name; blank
-starts empty. The folder slug is shown live under the field and the book can be
-renamed later. The button reads _Import_ or _Create book_. Under the folder line
-a **Theme** row of small cards, one per theme (§4.13) in its own fonts, in name
-order, House picked; the line under them names the picked theme and describes
-it. The new book's `metadata.json` is the template with that theme applied, the
-same as `bml new <slug> --theme <t>` and `bml import <file> --theme <t>` (an
-unknown theme is an error, never House; a re-import keeps the existing
-`metadata.json`). Blank then opens the editor on a half-title page carrying the
-title.
+**Choose a book title.** One dialog for all three; a bundle asks nothing.
+Imports show their source (file name and size, or the address) above the title
+field and prefill the title from the file's metadata, falling back to the file
+name; blank starts empty. The folder slug is shown live under the field and the
+book can be renamed later. The button reads _Import_ or _Create book_. Under the
+folder line a **Theme** row of small cards, one per theme (§4.13) in its own
+fonts, in name order, House picked; the line under them names the picked theme
+and describes it. The new book's `metadata.json` is the template with that theme
+applied, the same as `bml new <slug> --theme <t>` and
+`bml import <file> --theme <t>` (an unknown theme is an error, never House; a
+re-import keeps the existing `metadata.json`). Blank then opens the editor on a
+half-title page carrying the title.
 
 **No wizard.** An import always makes its best guess and opens the editor; the
 editor and preview are the review step. Structural decisions the detector could
@@ -3261,7 +3264,7 @@ printer"). When nothing changed since the latest version, Now names that one
 instead, unless it already has a name: then a new version with the same files
 takes this one. A named version is kept indefinitely.
 
-**Download book.** The switcher's Download book zips the book without
+**Export bundle.** The switcher's Export bundle zips the book without
 `.history/`; its With history switch includes it.
 
 ---
