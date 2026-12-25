@@ -732,13 +732,13 @@ control's tooltip and `kbd` show its key as the platform writes it
   in a `span` after its icon); until a book is chosen it shows the library step
   alone (nothing on the dev server).
 - **Switcher** (`#switcher`): books left, the selected book's editions right.
-  The books foot holds New book; in browser storage only, Download library
-  (download icon) under it and the note "Your library is currently in browser
-  storage and could be cleared by your browser at any time." in `--fs-xs`
-  `--muted`, and over the editions a head (`#eds-head`) naming the selected book
-  in Alegreya 500 `--muted` with a small Download book at its right, and before
-  it a "With history" switch (§6.4) in `--fs-sm` `--muted` that adds the book's
-  `.history` folder to the zip.
+  Over the editions a head (`#eds-head`) names the selected book in Alegreya 500
+  `--muted` with a small Export bundle at its right, and before it a "With
+  history" switch (§6.4) in `--fs-sm` `--muted` that adds the book's `.history`
+  folder to the zip. The books foot holds New book; in browser storage only,
+  Export library (download icon) under it and the note "Your library is
+  currently in browser storage and could be cleared by your browser at any
+  time." in `--fs-xs` `--muted`.
 - **Pane header** (`--h-pane` at least, `.pane-head`): the pane's own controls
   at left in small sizes, `--s-2` apart; its expand button
   (`.btn.sm.icon

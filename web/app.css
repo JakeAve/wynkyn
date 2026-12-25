@@ -366,7 +366,7 @@ kbd {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Download book's "With history" switch, at the right beside it. */
+/* Export bundle's "With history" switch, at the right beside it. */
 #eds-head .eds-history {
   display: flex;
   align-items: center;

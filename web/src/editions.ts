@@ -1,12 +1,12 @@
 // web/src/editions.ts — pure helpers for the book/edition switcher (no DOM).
-import { type EditionInfo, editionToken } from "../../server/editions.ts";
+import {
+  type EditionInfo,
+  editionToken,
+  slugify,
+} from "../../server/editions.ts";
 import type { OnlySpan } from "../../parser/types.ts";
 
-export type { EditionInfo };
-
-export function slugify(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
-}
+export { type EditionInfo, slugify };
 
 // A slug for a new edition that no existing one has: `caslon`, then
 // `caslon-2`, `caslon-3`… "default" names the unnamed edition, so never it.

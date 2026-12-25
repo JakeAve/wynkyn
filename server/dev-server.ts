@@ -200,6 +200,13 @@ export async function startServer(
         ? Response.json({ ok: true }, { status: 201 })
         : new Response("book already exists", { status: 409 });
     }
+    if (path === "/api/import-zip" && req.method === "POST") {
+      const books = await service.importZip(
+        new Uint8Array(await req.arrayBuffer()),
+        url.searchParams.get("name") ?? "",
+      );
+      return Response.json({ books }, { status: 201 });
+    }
     if (path === "/api/fonts" && req.method === "GET") {
       return Response.json({ installed: await installedFonts() });
     }
@@ -209,6 +216,13 @@ export async function startServer(
 
     if ((p = m(/^\/api\/books\/([^/]+)$/)) && req.method === "GET") {
       return Response.json(await service.build(p[0]!, edition));
+    }
+
+    if ((p = m(/^\/api\/books\/([^/]+)\/zip$/)) && req.method === "GET") {
+      return new Response(
+        await service.zipBook(p[0]!, url.searchParams.has("history")),
+        { headers: { "content-type": "application/zip" } },
+      );
     }
 
     // Build in a style the caller passes, writing nothing (try on, §4.13).

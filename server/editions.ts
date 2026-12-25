@@ -15,6 +15,11 @@ export function safeName(name: string): boolean {
   return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name) && !name.includes("..");
 }
 
+/** A name as a folder or file name; "" when it has no letter or digit. */
+export function slugify(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
 /** The edition's metadata file, relative to the library root (a store path). */
 export function metadataKey(
   book: string,

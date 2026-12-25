@@ -36,8 +36,8 @@ server, so run `build:site` first or it is skipped.
 
 ## What runs in the browser there
 
-- Print and Export EPUB run in the page; `web/src/book-zip.ts` zips a book for
-  download out of browser storage.
+- Print and Export EPUB run in the page; so do `server/book-zip.ts`'s zips, a
+  book's and the library's.
 - Browsers without the File System Access API (Firefox, Safari, Brave by
   default) get a notice pointing at Chrome or Edge, then the same Welcome with
   the folder buttons tagged Chromium only (a click fails with the browser's own

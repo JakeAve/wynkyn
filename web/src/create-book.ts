@@ -1,12 +1,13 @@
 // web/src/create-book.ts — Create a new manuscript (spec §7.9): the create
-// dialog (import a file or a web page, copy books in from a folder, or start
-// blank), the title dialog with its theme cards, and the web dialog; plus the
+// dialog (import a file, a Wynkyn bundle or a web page, copy books in from a
+// folder, or start blank), the title dialog with its theme cards, and the web dialog; plus the
 // footer's import notes, the `%% check:` lines an import leaves.
 import type { Backend } from "./backend.ts";
 import { editionHref, slugify } from "./editions.ts";
 import { titleCase } from "../../server/editions.ts";
 import { importBooks } from "./fs-store.ts";
 import { importSource } from "../../server/import/mod.ts";
+import { isBookZip } from "../../server/book-zip.ts";
 import { arrowKeys, themeCard } from "./panel-themes.ts";
 import { THEMES } from "../../metadata/themes.ts";
 import {
@@ -146,6 +147,19 @@ export function installCreateBook(
     const err = $("create-err");
     try {
       const bytes = await src.bytes;
+      // A bundle has its title and styles already: nothing to ask. It is known
+      // by its contents, whatever its name; a zip that is not one goes the
+      // same way, to be refused for having no book in it.
+      if (isBookZip(bytes) || /\.(zip|wynkyn)$/i.test(src.name)) {
+        const [first] = await d.backend().importZip(bytes, src.name);
+        err.textContent = "";
+        // Staying (an unsaved edit) keeps this page, so it lists the book.
+        if (!await d.leave(editionHref(first!, null))) {
+          dlg.close();
+          d.setBooks((await d.backend().listBooks()).books);
+        }
+        return;
+      }
       const r = importSource(src.name, bytes, { from: src.from });
       err.textContent = "";
       dlg.close();

@@ -39,7 +39,7 @@ const WELCOME: Rows = [
     "lib-browser",
     KEEP,
     "Nothing to set up. Browsers can clear site storage, so " +
-    "<b>download what you want to keep</b>.",
+    "<b>export what you want to keep</b>.",
   ],
 ];
 const BACK: Rows = [
@@ -57,7 +57,7 @@ const FROM_FOLDER: Rows = [
   [
     "lib-browser",
     KEEP,
-    "Browsers can clear site storage, so download what you want to keep.",
+    "Browsers can clear site storage, so export what you want to keep.",
   ],
 ];
 
