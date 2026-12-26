@@ -33,6 +33,9 @@ server, so run `build:site` first or it is skipped.
 - **GitHub Pages** serves it under `/wynkyn/`, so `.github/workflows/pages.yml`
   builds with `--base=/wynkyn/`, which prefixes those root-absolute links
   (`rebase` in `scripts/build-site.ts`).
+  It is the official address: canonical links, `og:` tags, the sitemap and
+  `/llms.txt` name it in full, in both builds. Crawlers read `robots.txt` only
+  at a host's root, so the copy under `/wynkyn/` does nothing.
 
 ## What runs in the browser there
 
