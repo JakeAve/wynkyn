@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>https://wynkyn.jakeave.deno.net/</loc>
+    <loc>https://jakeave.github.io/wynkyn/</loc>
   </url>
   <url>
-    <loc>https://wynkyn.jakeave.deno.net/about/</loc>
+    <loc>https://jakeave.github.io/wynkyn/about/</loc>
   </url>
   <url>
-    <loc>https://wynkyn.jakeave.deno.net/faq/</loc>
+    <loc>https://jakeave.github.io/wynkyn/faq/</loc>
   </url>
   <url>
-    <loc>https://wynkyn.jakeave.deno.net/app/</loc>
+    <loc>https://jakeave.github.io/wynkyn/app/</loc>
   </url>
 </urlset>

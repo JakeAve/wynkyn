@@ -6,8 +6,8 @@
 > book out with Paged.js, shows the real pages live, prints them imposed into
 > folded signatures, and writes a reflowable EPUB.
 
-If an author says "I'm on wynkyn.jakeave.deno.net, help me with my book", this
-page is where to start. The app itself is at /app/ (the root is the site's
+If an author says "I'm on jakeave.github.io/wynkyn, help me with my book", this
+page is where to start. The app itself is at https://jakeave.github.io/wynkyn/app/ (the root is the site's
 front page). It is static: nothing is stored on this site. In
 Chrome, Edge or Brave the app opens a folder on the author's own machine (File
 System Access API) and rereads it on change, so editing the files on disk is
@@ -28,16 +28,16 @@ only; the author can download a book as a zip from the app.
 `metadata.json` carries a top-level `"spec"` (currently `0.6`), the version of
 the spec below that the file complies with. A file without it predates the
 key. The app warns when a book is newer than the app, and keeps unknown keys.
-A new book starts from the house style: /templates/metadata.json
+A new book starts from the house style: https://jakeave.github.io/wynkyn/templates/metadata.json
 
 ## Read these
 
-- /spec.md — the full specification. For helping an author, read §3 (the BML
+- https://jakeave.github.io/wynkyn/spec.md — the full specification. For helping an author, read §3 (the BML
   language: syntax, sentinels, front/body/back matter, cross-references) and
   §4 (the metadata.json schema, section by section). §1, §2 and §5 onward
   describe the application's own architecture and build plan; skip them
   unless you are working on Wynkyn itself.
-- /convert-manuscript.md — the recipe for turning a plain-text source (a
+- https://jakeave.github.io/wynkyn/convert-manuscript.md — the recipe for turning a plain-text source (a
   Project Gutenberg download, a pasted draft, an OCR'd scan) into a
   well-shaped BML manuscript, with the finishing checks.
 
