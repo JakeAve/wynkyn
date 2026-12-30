@@ -1371,10 +1371,13 @@ Pullquote text and attributions are flush. `body` is the whole text block
 hyphenation for the book's `language` (the template ships with it on, since
 justified text without it sets rivers). No word is split across two pages: a
 paragraph that would be is wrapped without hyphenation on the first of them
-(`renderer/hyphen-breaks.js`). Titles and headings set in the text's weight,
-never the browser's bold; a book that wants them bold says
-`"font-weight": "bold"`. Titles, numbers and headings never hyphenate whatever
-`body` says, and the base stylesheet allows no fragment under three letters
+(`renderer/hyphen-breaks.js`). Where a paragraph is too short for the `widows`
+and `orphans` in force, an earlier paragraph on the page is spaced by up to
+0.02em to gain or lose a line, or the paragraph moves whole
+(`renderer/widows.js`). Titles and headings set in the text's weight, never the
+browser's bold; a book that wants them bold says `"font-weight": "bold"`.
+Titles, numbers and headings never hyphenate whatever `body` says, and the base
+stylesheet allows no fragment under three letters
 (`hyphenate-limit-chars: 6 3 3`). Display matter (half-title, title-page,
 copyright, dedication, epigraph, colophon) sets lines, not prose: its paragraphs
 take `text-indent` from the section, none by default, so

@@ -6,6 +6,7 @@ const SOURCES = [
   "./folios.js",
   "./plates.js",
   "./hyphen-breaks.js",
+  "./widows.js",
   "../web/src/frame/main.ts",
 ];
 

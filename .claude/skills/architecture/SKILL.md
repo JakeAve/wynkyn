@@ -25,7 +25,7 @@ pure        pure          pure+2 js     disk, Chrome   browser only
 - `renderer/` is tree → HTML body (`render(doc, opts)`) plus `base.css` and
   classic scripts that run inside Paged.js as handlers: `plates.js`
   (full-page illustrations as plates), `hyphen-breaks.js` (no word split
-  across pages) and `folios.js` (the page map: folios,
+  across pages), `widows.js` (no lone last line atop a page) and `folios.js` (the page map: folios,
   TOC and ref numbers, running heads). `toHtml` inlines them, `web/src/app.ts`
   imports them, and Deno imports them for tests.
 - `server/` owns every side effect, behind one seam: `store.ts`'s `BookStore`

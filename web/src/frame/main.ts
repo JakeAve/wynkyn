@@ -3,6 +3,7 @@
 // the pages go back as strings. Protocol: ../layout-protocol.ts.
 import "../../../renderer/plates.js";
 import "../../../renderer/hyphen-breaks.js";
+import "../../../renderer/widows.js";
 import "../../../renderer/folios.js";
 import type { PageNumberingConfig } from "../../../metadata/css-generator.ts";
 import type {
