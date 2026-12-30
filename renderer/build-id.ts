@@ -5,4 +5,4 @@
 // renderer/widows.js and web/src/frame/main.ts.
 // build-id_test.ts fails when it is stale;
 // `UPDATE_GOLDEN=1 deno test -A renderer/build-id_test.ts` rewrites it.
-export const BUILD_ID = "d4294ca0b92b8d07";
+export const BUILD_ID = "6439d1915194b782";

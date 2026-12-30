@@ -53,16 +53,20 @@ chromeTest({
   name: "a paragraph too short to split never leaves a widow",
   ignore: !hasChrome,
   async fn() {
-    // 10 lines a page: each paragraph starts with 2 of them left.
+    // Each page: a paragraph that may gain or lose a line, a spacer, then the
+    // one that lands at the foot.
     const body = Array.from(
-      { length: 20 },
-      (_, i) => `<div></div><p>${words(10 + i)}</p>`,
+      { length: 40 },
+      (_, i) =>
+        `<p class=b>${words(20 + (i % 17))}</p><div></div><p>${
+          words(10 + (i % 20))
+        }</p>`,
     ).join("");
     const widows = await paginate(
       await read("./widows.js"),
       "@page{size:300px 240px;margin:20px}body{font:14px/20px serif}" +
         "p{margin:0;text-align:justify}" +
-        "div{height:160px;break-before:page}",
+        ".b{break-before:page}div{height:60px}",
       body,
     );
     assertEquals(widows, 0);

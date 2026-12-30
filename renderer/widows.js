@@ -13,7 +13,7 @@ Paged.registerHandlers(
       const p = (node?.nodeType === Node.TEXT_NODE ? node.parentElement : node)
         ?.closest("p");
       if (!p || !this.isWidowed(p, bounds)) return;
-      this.fix(p, rendered, bounds);
+      this.fix(p, rendered, bounds, layout);
       // null, not undefined: Paged.js keeps the old range on undefined.
       return layout.findOverflow(rendered, bounds) ?? null;
     }
@@ -47,7 +47,24 @@ Paged.registerHandlers(
         tail < (parseInt(getComputedStyle(p).widows) || 2);
     }
 
-    fix(p, rendered, bounds) {
+    // Where the cut lands now. Paged.js asks no handler again, so a cut that
+    // splits a word or widows another paragraph can't be accepted.
+    clean(rendered, bounds, layout) {
+      const cut = layout.findOverflow(rendered, bounds);
+      if (!cut) return true;
+      const { startContainer: node, startOffset: at } = cut;
+      const letter = /[\p{L}\p{N}\u00AD]/u;
+      if (
+        node.nodeType === Node.TEXT_NODE && at > 0 &&
+        letter.test(node.textContent[at - 1]) &&
+        letter.test(node.textContent[at] ?? "")
+      ) return false;
+      const el = node.nodeType === Node.TEXT_NODE ? node.parentElement : node;
+      const p = el.closest("p");
+      return !p || !this.isWidowed(p, bounds);
+    }
+
+    fix(p, rendered, bounds, layout) {
       const earlier = [...rendered.querySelectorAll("p")]
         .filter((q) =>
           q !== p && !q.dataset.splitFrom && !q.dataset.widowFix &&
@@ -63,7 +80,7 @@ Paged.registerHandlers(
           const after = this.lines(q, bounds);
           if (
             after.tail === 0 && Math.abs(after.head - before) === 1 &&
-            !this.isWidowed(p, bounds)
+            !this.isWidowed(p, bounds) && this.clean(rendered, bounds, layout)
           ) {
             q.dataset.widowFix = String(em);
             return;
