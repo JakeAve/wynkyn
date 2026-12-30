@@ -5,6 +5,7 @@ const SOURCES = [
   "../vendor/pagedjs/paged.js",
   "./folios.js",
   "./plates.js",
+  "./hyphen-breaks.js",
   "../web/src/frame/main.ts",
 ];
 

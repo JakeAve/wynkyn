@@ -1369,8 +1369,10 @@ heading or break) and the drop-cap paragraph stay flush and tight whatever
 Pullquote text and attributions are flush. `body` is the whole text block
 (`.bml`); `"hyphens": "auto"` there turns on the browser's dictionary
 hyphenation for the book's `language` (the template ships with it on, since
-justified text without it sets rivers). Titles and headings set in the text's
-weight, never the browser's bold; a book that wants them bold says
+justified text without it sets rivers). No word is split across two pages: a
+paragraph that would be is wrapped without hyphenation on the first of them
+(`renderer/hyphen-breaks.js`). Titles and headings set in the text's weight,
+never the browser's bold; a book that wants them bold says
 `"font-weight": "bold"`. Titles, numbers and headings never hyphenate whatever
 `body` says, and the base stylesheet allows no fragment under three letters
 (`hyphenate-limit-chars: 6 3 3`). Display matter (half-title, title-page,

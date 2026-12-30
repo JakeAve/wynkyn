@@ -2,6 +2,7 @@
 // driver made long-lived. One request at a time, each by a fresh Previewer;
 // the pages go back as strings. Protocol: ../layout-protocol.ts.
 import "../../../renderer/plates.js";
+import "../../../renderer/hyphen-breaks.js";
 import "../../../renderer/folios.js";
 import type { PageNumberingConfig } from "../../../metadata/css-generator.ts";
 import type {
