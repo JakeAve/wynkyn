@@ -45,12 +45,11 @@ A client with an unsaved edit does not reload itself; its status says
 | --- | --- | --- |
 | `deno test -A <file>` | the files you touched | the inner loop: this is what you run |
 | `deno task test:fast` | everything without Chrome (`SKIP_CHROME=1`), ~10 s | pre-commit hook; CI's Ubuntu `unit` job |
-| `deno task test` | all, Chrome included, ~2.5 min | pre-push hook (after `build:site`), the check that counts; CI's macOS `e2e` shards only report |
+| `deno task test` | all, Chrome included, ~2.5 min | pre-push hook (after `build:site`); CI's `e2e` shards |
 
 The pre-push hook runs the whole Chrome suite, so every push waits ~2.5 min;
-CI's e2e shards repeat it but aren't required, because a shard can sit
-unstarted for want of a macOS runner. Don't run the suite by hand to "make
-sure", and never push from two worktrees at once: suites in several
+CI's e2e shards repeat it on Linux and are required to merge. Don't run the suite by
+hand to "make sure", and never push from two worktrees at once: suites in several
 worktrees starve each other of CPU, which is how a passing test times out
 and a session spends an hour on a race that isn't one. Run the files you
 changed while working; the push runs the rest. The Chrome tests are the ones that know
@@ -128,7 +127,7 @@ it would catch and check no test already catches it.
 
 ### Tests that hold on CI
 
-CI's macOS runners are slower than a laptop, and unevenly so: a step that
+CI's runners are slower than a laptop, and unevenly so: a step that
 takes 40 ms here took 45 s there. A test that reads the page at a guessed
 moment passes here for months and then fails on `main`. Every rule below
 comes from a real red run.
@@ -230,23 +229,19 @@ brought in: fix it there too.
 
 ## CI
 
-`.github/workflows/ci.yml` runs every job at once: `fmt`, `lint`, `types`
-and `unit` on Ubuntu, and four `e2e (n/4)` shards on macOS, where Chrome is
-preinstalled and the golden page maps get their font rasterisation. Each
-shard builds the site and runs the Chrome and macOS-only test files
+`.github/workflows/ci.yml` runs every job at once: `fmt`, `lint`, `types`,
+`unit` and four `e2e (n/4)` shards, all on Ubuntu, whose runner image ships
+Google Chrome. Each shard builds the site and runs the Chrome test files
 `scripts/shard.ts` gives it: `server/pagination_test.ts` alone (it is twice
 any other), the rest spread by size. A new Chrome test file joins a shard by
-importing the harness, a macOS-only one by reading `Deno.build.os`; nothing
-to list.
+importing the harness; nothing to list.
 
-`gate` needs the Ubuntu jobs and is the only check the `main` ruleset
-requires; a new required job goes in its `needs`. The e2e shards are left
-out: macOS runners are scarce enough that one in four has gone unstarted
-for its whole 15 min. The Chrome suite's guarantee is the pre-push hook
-instead, which is why `main` requires branches to be up to date: bring a
-branch up to date by rebasing locally and pushing, so the hook runs on what
-merges. GitHub's Update branch button and `gh pr update-branch` merge on the
-server and skip it.
+`gate` needs every other job and is the only check the `main` ruleset
+requires; a new required job goes in its `needs`. macOS-only tests
+(`server/local-fonts_test.ts`) run in the pre-push hook alone. `main` also
+requires branches to be up to date: bring a branch up to date by rebasing or
+merging locally and pushing, so the hook runs on what merges. GitHub's Update
+branch button and `gh pr update-branch` merge on the server and skip it.
 
 The committed `.claude/settings.json` runs `.claude/hooks/fmt-lint.ts` after
 every Edit or Write: it formats the file and hands lint errors back. It

@@ -57,9 +57,9 @@ jobs:
 
   e2e:
     name: e2e (${{ matrix.shard }}/4)
-    # macOS: golden page maps were generated there, and its runners ship
-    # Chrome. scripts/shard.ts picks this shard's Chrome and macOS-only files.
-    runs-on: macos-latest
+    # The runner image ships Google Chrome. scripts/shard.ts picks this
+    # shard's Chrome test files.
+    runs-on: ubuntu-latest
     # A hung download or test fails here, not at 6 h.
     timeout-minutes: 15
     strategy:
@@ -81,13 +81,10 @@ jobs:
           files=$(deno run --allow-read --allow-run=git scripts/shard.ts ${{ matrix.shard }} 4)
           deno task test $files
 
-  # e2e is not in needs: macOS runners are scarce enough that a shard can sit
-  # unstarted for 15 min, so the Chrome suite is the pre-push hook's job and
-  # e2e here only reports.
   gate:
     # Without always() a failed need skips gate, and skipped counts as passing.
     if: always()
-    needs: [fmt, lint, types, unit]
+    needs: [fmt, lint, types, unit, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

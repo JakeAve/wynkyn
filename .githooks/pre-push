@@ -1,6 +1,6 @@
 #!/bin/sh
-# The whole suite, Chrome included: CI's e2e shards only report, because
-# macOS runners are too scarce to make them required.
+# The whole suite, Chrome included, on macOS: CI's e2e shards run on Linux,
+# which skips the macOS-only tests.
 export PATH="$HOME/.deno/bin:$PATH"
 
 # Deleting a remote branch pushes nothing to test.
